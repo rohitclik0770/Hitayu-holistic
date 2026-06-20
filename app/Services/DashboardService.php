@@ -15,7 +15,7 @@ class DashboardService
     {
         return new DashboardData(
             metrics: $this->dashboardRepository->metrics(),
-            recentOrders: $this->dashboardRepository->recentOrders(8),
+            recentOrders: $this->dashboardRepository->recentOrders(10),
             failedWebhooks: $this->dashboardRepository->failedWebhooks(5),
             exceptions: $this->dashboardRepository->openShipmentExceptions(5),
         );
