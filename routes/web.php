@@ -132,6 +132,6 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     ];
 
     foreach ($placeholderRoutes as $name) {
-        Route::view('/'.$name, 'crm.placeholder', ['title' => str($name)->replace(['-', '.'], ' ')->title()])->name($name);
+        Route::view('/'.$name, 'crm.placeholder', ['title' => str($name)->replace(['-', '.'], ' ')->title()->toString()])->name($name);
     }
 });
