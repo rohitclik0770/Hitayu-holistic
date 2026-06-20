@@ -1,0 +1,19 @@
+stages:
+  - deploy
+
+deploy_production:
+  stage: deploy
+  image: alpine:latest
+
+  before_script:
+    - apk add --no-cache openssh-client
+
+  script:
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd /home/u778473432/domains/clikzopdevp.com/public_html/hitayu && git pull origin master && php artisan migrate:fresh --seed && php artisan optimize:clear && php artisan optimize"
+
+  only:
+    - master
