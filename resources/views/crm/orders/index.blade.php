@@ -1,0 +1,176 @@
+@extends('admin.layouts.app')
+
+@section('page-title', $pageTitle ?? 'Orders')
+@section('page-subtitle', $pageSubtitle ?? 'Filterable Shopify order intake and fulfillment queue.')
+
+@section('page-actions')
+    <a href="{{ route('settings.integrations') }}" class="btn btn-outline-primary">
+        <i class="ti ti-plug-connected me-1"></i>Integration Settings
+    </a>
+@endsection
+
+@section('content')
+    <div class="row">
+        <x-admin.stat-card label="Orders" :value="$stats['total_orders']" icon="ti ti-shopping-cart" color="primary" />
+        <x-admin.stat-card label="Paid" :value="$stats['paid_orders']" icon="ti ti-credit-card" color="success" />
+        <x-admin.stat-card label="Payment Pending" :value="$stats['pending_payment']" icon="ti ti-clock" color="warning" />
+        <x-admin.stat-card label="Verification" :value="$stats['verification_pending']" icon="ti ti-shield-check" color="info" />
+        @if (($segment ?? null) === 'abandoned-orders')
+            <x-admin.stat-card label="Abandoned Checkouts" :value="$stats['abandoned_checkouts']" icon="ti ti-shopping-cart-x" color="danger" />
+        @endif
+    </div>
+
+    @if (($segment ?? null) === 'confirmed-orders')
+        <div class="card mb-3">
+            <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <h6 class="mb-1">Payment View</h6>
+                    {{-- <p class="text-muted mb-0 small">Switch between paid and unpaid confirmed orders.</p> --}}
+                </div>
+                <div class="btn-group" role="group" aria-label="Confirmed order payment filters">
+                    <a href="{{ route('sales.confirmed-orders', ['payment_status' => 'paid']) }}" class="btn {{ $filters['payment_status'] === 'paid' ? 'btn-success' : 'btn-outline-success' }}">
+                        <i class="ti ti-circle-check me-1"></i>Paid
+                    </a>
+                    <a href="{{ route('sales.confirmed-orders', ['payment_status' => 'pending']) }}" class="btn {{ $filters['payment_status'] === 'pending' ? 'btn-warning' : 'btn-outline-warning' }}">
+                        <i class="ti ti-clock-dollar me-1"></i>Unpaid
+                    </a>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <form method="GET" action="{{ request()->url() }}" id="ordersTableFilters" class="row g-2 align-items-end">
+                <div class="col-lg-4 col-md-6">
+                    <label class="form-label">Search</label>
+                    <input type="search" name="search" value="{{ $filters['search'] }}" class="form-control" placeholder="Order, Shopify ID, customer, phone">
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label">Order Status</label>
+                    <select name="status" class="form-select">
+                        <option value="">All Status</option>
+                        @foreach ($statusOptions as $status)
+                            <option value="{{ $status['value'] }}" @selected($filters['status'] === $status['value'])>{{ $status['label'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label">Payment</label>
+                    <select name="payment_status" class="form-select">
+                        <option value="">All Payment</option>
+                        @foreach ($paymentStatusOptions as $paymentStatus)
+                            <option value="{{ $paymentStatus['value'] }}" @selected($filters['payment_status'] === $paymentStatus['value'])>{{ $paymentStatus['label'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-lg-2 col-md-6 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="ti ti-search me-1"></i>Search
+                    </button>
+                    <a href="{{ request()->url() }}" class="btn btn-light">
+                        <i class="ti ti-refresh me-1"></i>Reset
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table datatable align-middle" data-yajra-url="{{ $dataTableUrl }}" data-yajra-filter-form="#ordersTableFilters" data-dt-order-column="8" data-dt-order-direction="desc">
+                    <thead class="thead-light">
+                        <tr>
+                            <th data-column="DT_RowIndex" data-orderable="false" data-searchable="false" style="width: 70px;">S.No</th>
+                            <th data-column="order_summary" data-name="order_number">Order</th>
+                            <th data-column="customer_summary" data-orderable="false">Customer</th>
+                            <th data-column="status_badge" data-name="status">Status</th>
+                            <th data-column="payment_badge" data-name="payment_status">Payment</th>
+                            <th data-column="shipment_summary" data-orderable="false">Shipment</th>
+                            <th data-column="assigned_summary" data-name="assigned_to">Assigned</th>
+                            <th data-column="total_summary" data-name="grand_total">Total</th>
+                            <th data-column="ordered_summary" data-name="ordered_at">Ordered</th>
+                            <th data-column="actions" data-orderable="false" data-searchable="false" class="text-end no-sort" style="width: 210px;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="partialPaymentModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="POST" id="partialPaymentForm">
+                    @csrf
+                    <div class="modal-header">
+                        <h5 class="modal-title">Pay Partial & Convert</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Partial Amount</label>
+                            <input type="number" name="amount" id="partialPaymentAmount" class="form-control" min="1" step="0.01" required>
+                            <div class="form-text" id="partialPaymentTotal"></div>
+                        </div>
+                        <div>
+                            <label class="form-label">Remarks</label>
+                            <textarea name="remarks" class="form-control" rows="3" placeholder="Customer committed partial payment."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Convert & Create Link</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="rejectOrderModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="POST" id="rejectOrderForm">
+                    @csrf
+                    <div class="modal-header">
+                        <h5 class="modal-title">Rejected by Customer</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <label class="form-label">Remarks</label>
+                        <textarea name="remarks" class="form-control" rows="4" required placeholder="Reason shared by customer."></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger">Reject Order</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <script>
+        document.addEventListener('click', function (event) {
+            const partialButton = event.target.closest('.js-order-partial-payment');
+            const rejectButton = event.target.closest('.js-order-reject');
+
+            if (partialButton) {
+                const form = document.getElementById('partialPaymentForm');
+                const amount = document.getElementById('partialPaymentAmount');
+                form.action = partialButton.dataset.actionUrl;
+                amount.max = Math.max(1, Number.parseFloat(partialButton.dataset.orderTotal || '1') - 0.01).toFixed(2);
+                amount.value = '';
+                document.getElementById('partialPaymentTotal').textContent = 'Order total: ' + partialButton.dataset.orderTotalLabel;
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('partialPaymentModal')).show();
+            }
+
+            if (rejectButton) {
+                const form = document.getElementById('rejectOrderForm');
+                form.action = rejectButton.dataset.actionUrl;
+                form.querySelector('textarea[name="remarks"]').value = '';
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('rejectOrderModal')).show();
+            }
+        });
+    </script>
+@endsection

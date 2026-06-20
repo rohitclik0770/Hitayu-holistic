@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <!-- Meta Tags -->
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description"
+        content="Dreams POS is a powerful Bootstrap based Inventory Management Admin Template designed for businesses, offering seamless invoicing, project tracking, and estimates.">
+    <meta name="keywords"
+        content="inventory management, admin dashboard, bootstrap template, invoicing, estimates, business management, responsive admin, POS system">
+    <meta name="author" content="Dreams Technologies">
+    <meta name="robots" content="index, follow">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    @stack('title')
+
+    <!-- <script src="/admin/js/theme-script.js" type="4eb94832f85929b2ef942c65-text/javascript"></script> -->
+
+    <!-- Favicon -->
+    <link rel="shortcut icon" type="image/x-icon" href="{{ asset('favicon/favicon.ico') }}">
+
+    <!-- Apple Touch Icon -->
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('favicon/apple-touch-icon.png') }}">
+
+    <!-- Bootstrap CSS -->
+    <link rel="stylesheet" href="/admin/css/bootstrap.min.css">
+
+    <!-- Datetimepicker CSS -->
+    <link rel="stylesheet" href="/admin/css/bootstrap-datetimepicker.min.css">
+
+    <!-- animation CSS -->
+    <link rel="stylesheet" href="/admin/css/animate.css">
+
+    <!-- Feathericon CSS -->
+    <link rel="stylesheet" href="/admin/css/feather.css">
+
+    <!-- Select2 CSS -->
+    <link rel="stylesheet" href="/admin/css/select2.min.css">
+
+    <!-- Quill CSS -->
+    <link rel="stylesheet" href="/admin/css/quill.snow.css">
+
+    <!-- Bootstrap Tagsinput CSS -->
+    <link rel="stylesheet" href="/admin/css/bootstrap-tagsinput.css">
+
+    <!-- Tabler Icon CSS -->
+    <link rel="stylesheet" href="/admin/css/tabler-icons.min.css">
+
+    <!-- Datatable CSS -->
+    {{-- <link rel="stylesheet" href="/admin/css/dataTables.bootstrap5.min.css"> --}}
+
+    <link rel="stylesheet" href="/dataTables/datatables.min.css">
+    {{-- <link rel="stylesheet" href="https://cdn.datatables.net/buttons/1.7.1/css/buttons.bootstrap4.min.css"> --}}
+
+    <!-- Fontawesome CSS -->
+    <link rel="stylesheet" href="/admin/css/fontawesome.min.css">
+    <link rel="stylesheet" href="/admin/css/all.min.css">
+
+    <!-- Color Picker Css -->
+    <link rel="stylesheet" href="/admin/css/nano.min.css">
+
+    <!-- Main CSS -->
+    <link rel="stylesheet" href="/admin/css/style.css">
+
+    <style>
+        .section-btn.active,
+        .sidebar-section-tab.active {
+            box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.15);
+            font-weight: 600;
+        }
+
+        .sidebar-section-tabs {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
+        }
+
+        .sidebar-section-tab {
+            min-height: 38px;
+            justify-content: center;
+            border-radius: 8px !important;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+
+        .sidebar-section-tab i {
+            font-size: 15px;
+        }
+
+        .company-sidebar-icon {
+            width: 34px;
+            height: 34px;
+            object-fit: contain;
+        }
+
+        .staff-management-menu {
+            min-width: min(760px, calc(100vw - 32px));
+            padding: 14px;
+        }
+
+        .staff-menu-group {
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            border-radius: 8px;
+            background: #fff;
+            height: 100%;
+            padding: 12px;
+        }
+
+        .staff-menu-group-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #495057;
+            text-transform: uppercase;
+        }
+
+        .staff-menu-group-title i {
+            color: #198754;
+            font-size: 16px;
+        }
+
+        .staff-menu-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 8px;
+        }
+
+        .staff-menu-link {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 58px;
+            padding: 10px;
+            border-radius: 8px;
+            color: #1f2937;
+            background: #f8f9fa;
+            border: 1px solid rgba(0, 0, 0, 0.06);
+        }
+
+        .staff-menu-link:hover {
+            color: #198754;
+            background: #eef8f2;
+            border-color: rgba(25, 135, 84, 0.2);
+        }
+
+        .staff-menu-link .link-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: #fff;
+            color: #198754;
+            box-shadow: 0 4px 12px rgba(25, 135, 84, 0.08);
+            flex: 0 0 auto;
+        }
+
+        .staff-menu-link p {
+            margin: 0;
+            font-weight: 600;
+            line-height: 1.2;
+        }
+
+        .staff-menu-link small {
+            color: #6c757d;
+            display: block;
+            font-size: 11px;
+            margin-top: 2px;
+        }
+
+        .staff-sidebar-label {
+            padding: 8px 14px 4px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #6c757d;
+            text-transform: uppercase;
+        }
+
+        .permission-section {
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 8px;
+            background: #f8fafc;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+
+        .permission-toolbar {
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 8px;
+            background: #f8fafc;
+            padding: 8px 10px 0;
+            margin-bottom: 8px;
+        }
+
+        .role-permission-master-modal .modal-content {
+            border: 0;
+            border-radius: 8px;
+        }
+
+        .role-permission-master-modal .modal-body {
+            max-height: calc(100vh - 190px);
+            overflow: auto;
+            background: #f8fafc;
+        }
+
+        .role-permission-master-summary {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(110px, 150px)) minmax(220px, 1fr);
+            gap: 8px;
+            align-items: stretch;
+            margin-bottom: 10px;
+        }
+
+        .role-permission-master-summary > div {
+            min-height: 52px;
+            padding: 9px 10px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 8px;
+            background: #fff;
+        }
+
+        .role-permission-master-summary .summary-value {
+            display: block;
+            color: #0f172a;
+            font-size: 18px;
+            font-weight: 700;
+            line-height: 1;
+        }
+
+        .role-permission-master-summary .summary-label {
+            display: block;
+            margin-top: 4px;
+            color: #64748b;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .permission-search-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+            padding: 0 !important;
+        }
+
+        .permission-search-wrap i {
+            position: absolute;
+            left: 12px;
+            color: #64748b;
+            z-index: 1;
+        }
+
+        .permission-search-wrap .form-control {
+            height: 100%;
+            min-height: 52px;
+            padding-left: 36px;
+            border: 0;
+            border-radius: 8px;
+            box-shadow: none;
+        }
+
+        .permission-section-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+
+        .permission-section-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 0;
+            color: #0f172a;
+            font-size: 13px;
+            font-weight: 700;
+            white-space: nowrap;
+            flex: 1;
+        }
+
+        .permission-section-title::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            margin-left: 10px;
+            background: rgba(15, 23, 42, 0.08);
+        }
+
+        .permission-section-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex: 0 0 auto;
+        }
+
+        .permission-section-actions .btn {
+            min-height: 28px;
+            padding: 4px 9px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            color: #334155;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .permission-section .row {
+            --bs-gutter-x: 6px;
+            --bs-gutter-y: 6px;
+        }
+
+        .permission-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 5px;
+            width: 100%;
+        }
+
+        .operation-permission-grid {
+            grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+        }
+
+        .permission-item.is-hidden,
+        .permission-group-row.is-hidden {
+            display: none !important;
+        }
+
+        .permission-group-row {
+            display: grid;
+            grid-template-columns: minmax(155px, 190px) 1fr;
+            gap: 0;
+            align-items: stretch;
+            overflow: hidden;
+            margin-bottom: 6px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 8px;
+            background: #fff;
+        }
+
+        .permission-group-row:first-of-type {
+            margin-top: 0;
+        }
+
+        .permission-card {
+            min-height: 30px;
+            width: 100%;
+            margin: 0;
+            padding: 5px 8px 5px 9px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 6px;
+            background: #f8fafc;
+            color: #1e293b;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+        }
+
+        .role-permission-master-modal .permission-card {
+            min-height: 44px;
+        }
+
+        .role-permission-master-modal .operation-permission-grid .permission-card {
+            min-height: 40px;
+            background: #fff;
+        }
+
+        .permission-card:hover {
+            border-color: rgba(25, 135, 84, 0.35);
+            background: #f3fbf6;
+            box-shadow: none;
+        }
+
+        .permission-card .form-check-input:checked {
+            background-color: #198754;
+            border-color: #198754;
+        }
+
+        .permission-card .form-check-input {
+            margin-top: 0;
+            flex: 0 0 auto;
+        }
+
+        .permission-card .fw-semibold {
+            font-size: 12px;
+            line-height: 1.2;
+            font-weight: 600 !important;
+        }
+
+        .permission-card small {
+            display: block;
+            margin-top: 2px;
+            font-size: 10.5px;
+            line-height: 1.25;
+        }
+
+        .permission-group-title {
+            display: flex;
+            align-items: center;
+            min-height: 100%;
+            margin: 0 !important;
+            padding: 8px 10px;
+            border-right: 1px solid rgba(15, 23, 42, 0.08);
+            background: #f1f5f9;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: none;
+            line-height: 1.25;
+        }
+
+        .permission-group-row > .permission-grid {
+            padding: 6px;
+        }
+
+        .permission-matrix-table {
+            margin: 0;
+            background: #fff;
+            color: #1e293b;
+            font-size: 12px;
+            font-family: inherit;
+        }
+
+        .permission-matrix-table th {
+            padding: 8px 10px;
+            background: #f1f5f9;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: none;
+            border-color: rgba(15, 23, 42, 0.08);
+            line-height: 1.2;
+        }
+
+        .permission-matrix-table td {
+            padding: 8px 10px;
+            border-color: rgba(15, 23, 42, 0.08);
+            font-size: 12px;
+            vertical-align: middle;
+            line-height: 1.25;
+        }
+
+        .permission-matrix-module {
+            min-width: 160px;
+            color: #1e293b;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0;
+        }
+
+        .permission-matrix-check {
+            width: 16px;
+            height: 16px;
+            margin: 0;
+        }
+
+        .permission-matrix-table .form-check-input:checked {
+            background-color: #198754;
+            border-color: #198754;
+        }
+
+        .permission-matrix-na {
+            color: #94a3b8;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .permission-config-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 14px;
+            margin-top: 8px;
+            margin-bottom: 10px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 8px;
+            background: #fff;
+        }
+
+        .permission-config-copy {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .permission-config-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: #e8f5ee;
+            color: #198754;
+            font-size: 18px;
+            flex: 0 0 auto;
+        }
+
+        .permission-config-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 0 0 auto;
+        }
+
+        .permission-config-toggle {
+            min-height: 36px;
+            white-space: nowrap;
+        }
+
+        .permission-config-status {
+            display: inline-flex;
+            align-items: center;
+            min-height: 28px;
+            padding: 4px 9px;
+            border-radius: 999px;
+            background: #e8f5ee;
+            color: #198754;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .permission-config-panel {
+            padding: 10px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 8px;
+            background: #f8fafc;
+        }
+
+        @media (min-width: 1400px) {
+            .permission-section .col-xl-3 {
+                width: 20%;
+            }
+        }
+
+        @media (max-width: 767.98px) {
+            .permission-group-row {
+                grid-template-columns: 1fr;
+                gap: 4px;
+            }
+
+            .permission-group-title {
+                border-right: 0;
+                border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+                min-height: auto;
+            }
+
+            .permission-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .role-permission-master-summary {
+                grid-template-columns: 1fr;
+            }
+
+            .permission-section-heading {
+                align-items: stretch;
+                flex-direction: column;
+            }
+
+            .permission-section-actions {
+                justify-content: flex-end;
+            }
+
+            .permission-config-card,
+            .permission-config-actions {
+                align-items: stretch;
+                flex-direction: column;
+            }
+
+            .permission-config-actions,
+            .permission-config-actions .btn {
+                width: 100%;
+            }
+
+            .permission-config-status {
+                justify-content: center;
+                width: 100%;
+            }
+        }
+
+    </style>
+
+    <script src="/admin/js/jquery-3.7.1.min.js"></script>
+
+</head>
+
+<body>
+
+    @include('layout.partials.global-loader')
+    @php
+        $canViewMainDashboard = @user_can_view_dashboard('dashboard');
+        $canViewInventoryDashboard = @user_can_view_dashboard('inventory_dashboard');
+        $canViewDispatchDashboard = @user_can_view_dashboard('dispatch_dashboard');
+        /*
+        $canViewServiceDashboard = user_can_view_dashboard('service_dashboard');
+        */
+        $hasSalesModule = user_can([
+            'leads.view',
+            'sales.leads',
+            'sales.leads.add',
+            'sales.quotes',
+            'sales.quotes.requested',
+            'sales.quotes.generated',
+            'sales.pi',
+            'sales.pi.requested',
+            'sales.pi.generated',
+        ]);
+        $hasStaffModule = user_can([
+            'staff.vp',
+            'staff.coordinator',
+            'staff.sales_team',
+            'staff.inventory_staff',
+            'staff.designations',
+            'staff.office_team',
+        ]);
+        $hasMastersModule = user_can([
+            'masters.customers',
+            'masters.partner_management',
+            'masters.general',
+            'masters.product_master',
+            'masters.vendor',
+            'masters.vehicle',
+            'masters.warehouse',
+            'masters.settings',
+            'masters.service_masters',
+        ]);
+        /*
+        $hasServicesModule =
+            $canViewServiceDashboard || user_can(['services.checklist', 'services.management', 'services.expense']);
+        */
+        $canUseAttendance = user_can('employee.attendance');
+        $canUseLocationTracking = user_can('employee.location_tracking');
+        $hasEmployeeModule = $canUseAttendance || $canUseLocationTracking;
+        $hasInventoryModule =
+            $canViewInventoryDashboard ||
+            user_can([
+                'inventory.po.generate',
+                'inventory.po.pending',
+                'inventory.po.generated',
+                'inventory.po.purchases',
+                'inventory.po.mrn',
+                'inventory.po.partial',
+                'inventory.po.complete',
+                'inventory.po.mrn_product_wise',
+                'inventory.purchase_return.add',
+                'inventory.purchase_return.challan',
+                'inventory.orders.new',
+                'inventory.orders.pending',
+                'inventory.orders.completed',
+                'inventory.orders.cancelled',
+                'inventory.pick_ticket.view',
+                'inventory.sale_return',
+                'inventory.current_stock',
+                'inventory.transfer',
+                'inventory.challans',
+                'inventory.generate_po',
+                'inventory.pending_approval',
+                'inventory.generated_po',
+                'inventory.purchase_mrn',
+                'inventory.purchase_return',
+                'sales.orders',
+                'sales.sale_return',
+            ]);
+        $hasDispatchModule = user_can([
+            'dispatch.pick_ticket',
+            'dispatch.plan',
+            'dispatch.ready_to_deliver',
+            'dispatch.delivered',
+        ]);
+        $hasDispatchAccess = $canViewDispatchDashboard || $hasDispatchModule;
+        $canManageCustomers = user_can('masters.customers');
+        $canManagePartners = user_can('masters.partner_management');
+        $canManageGeneralMasters = user_can('masters.general');
+        $canManageProductMasters = user_can('masters.product_master');
+        $canManageVendor = user_can('masters.vendor');
+        $canManageVehicle = user_can('masters.vehicle');
+        $canManageWarehouse = user_can('masters.warehouse');
+        $canManageSettings = user_can('masters.settings');
+        $canManageServiceMasters = user_can('masters.service_masters');
+        $leadStatuses = $leadStatuses ?? collect();
+    @endphp
+    @php
+        $profileImage = $profileImage ?? asset('admin/images/avator1.jpg');
+        $profileName = $profileName ?? 'User';
+        $profileRole = $profileRole ?? 'User';
+        $attendanceButtonLabel = $attendanceButtonLabel ?? 'Start Day';
+        $attendanceButtonType = $attendanceButtonType ?? 'day_start';
+        $attendanceButtonDisabled = $attendanceButtonDisabled ?? false;
+        $sidebarSections = [
+            [
+                'key' => 'all',
+                'label' => 'All',
+                'icon' => 'ti ti-layout-grid',
+                'enabled' => true,
+                'show_in_header' => false,
+            ],
+            // [
+            //     'key' => 'sales',
+            //     'label' => 'Sales Panel',
+            //     'short_label' => 'Sales',
+            //     'icon' => 'ti ti-shopping-cart-check',
+            //     'enabled' => true,
+            //     'show_in_header' => true,
+            // ],
+            [
+                'key' => 'ecommerce',
+                'label' => 'IVR Calling',
+                'short_label' => 'E-com',
+                'icon' => 'ti ti-headset',
+                'enabled' => true,
+                'show_in_header' => true,
+            ],
+            [
+                'key' => 'orders',
+                'label' => 'Shopify orders',
+                'short_label' => 'orders',
+                'icon' => 'ti ti-shopping-cart-check',
+                'enabled' => true,
+                'show_in_header' => true,
+            ],
+            [
+                'key' => 'dispatch',
+                'label' => 'Shiprocket Tracking',
+                'icon' => 'ti ti-truck-delivery',
+                'enabled' => true,
+                'show_in_header' => true,
+            ],
+            // [
+            //     'key' => 'integrations',
+            //     'label' => 'Integrations',
+            //     'short_label' => 'ERP',
+            //     'icon' => 'ti ti-plug-connected',
+            //     'enabled' => true,
+            //     'show_in_header' => true,
+            // ],
+        ];
+        $sidebarSections = array_values(array_filter($sidebarSections, fn ($section) => $section['enabled'] ?? true));
+        $headerSections = array_values(array_filter($sidebarSections, fn ($section) => $section['show_in_header'] ?? false));
+    @endphp
+    <!-- Main Wrapper -->
+    <div class="main-wrapper">
+
+        <!-- Header -->
+        <div class="header">
+            <div class="main-header">
+
+                <!-- Logo -->
+                <div class="header-left active">
+                    <a href="/" class="logo logo-normal">
+                        <img src="/admin/images/logo.webp" alt="Img" style="height: 45px; width: 45px;">
+                    </a>
+                    <a href="/" class="logo logo-white">
+                        <img src="/admin/images/logo-white.svg" alt="Img">
+                    </a>
+                    <a href="/" class="logo-small">
+                        <img src="/admin/images/logo.webp" alt="Img" class="company-sidebar-icon">
+                    </a>
+                    <a href="/" class="logo-small-white">
+                        <img src="/admin/images/logo.webp" alt="Img" class="company-sidebar-icon">
+                    </a>
+                </div>
+                <!-- /Logo -->
+
+                <a id="mobile_btn" class="mobile_btn" href="#sidebar">
+                    <span class="bar-icon">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </span>
+                </a>
+
+                <!-- Header Menu -->
+                <ul class="nav user-menu ps-3">
+                    <div class="d-flex align-items-center gap-2 flex-grow-1">
+                        <!-- Left Buttons -->
+                        <div class="d-flex gap-2 flex-wrap">
+                            @foreach ($headerSections as $section)
+                                <li class="nav-item">
+                                    <button class="btn btn-sm btn-primary section-btn section-control d-inline-flex align-items-center gap-1"
+                                        data-section="{{ $section['key'] }}"
+                                        type="button">
+                                        <i class="{{ $section['icon'] }}"></i>{{ $section['label'] }}
+                                    </button>
+                                </li>
+                            @endforeach
+                        </div>
+                        <!-- Right Buttons -->
+                        <div class="d-flex gap-2 ms-auto">
+
+
+                        </div>
+                    </div>
+                    <!-- /Search -->
+
+                    <!-- Select Store -->
+                    <li class="nav-item dropdown has-arrow main-drop select-store-dropdown">
+
+                    </li>
+                    <!-- /Select Store -->
+
+                    <!-- Add New - Default/All Sections -->
+                    @if ($canUseAttendance)
+                        <li class="nav-item">
+                            <form action="{{ route('attendance.punch') }}" method="POST"
+                                class="d-inline attendance-punch-form">
+                                @csrf
+                                <input type="hidden" name="type" value="{{ $attendanceButtonType }}">
+                                <input type="hidden" name="latitude" class="attendanceLatitude">
+                                <input type="hidden" name="longitude" class="attendanceLongitude">
+                                <input type="hidden" name="accuracy" class="attendanceAccuracy">
+                                <input type="hidden" name="source" value="crm">
+                                <input type="hidden" name="location_name" class="attendanceLocationName"
+                                    value="Browser Geolocation">
+                                <button type="submit"
+                                    class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                                    {{ $attendanceButtonDisabled ? 'disabled' : '' }}>
+                                    <i class="ti ti-circle-plus"></i>{{ $attendanceButtonLabel }}
+                                </button>
+                            </form>
+                        </li>
+                    @endif
+                    <li class="nav-item dropdown link-nav" data-section="all ecommerce sales">
+                        <a href="javascript:void(0);"
+                            class="btn btn-success btn-md d-inline-flex align-items-center gap-1"
+                            data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                            <i class="ti ti-bolt"></i>
+                            Masters
+                        </a>
+                        <div class="dropdown-menu dropdown-xl dropdown-menu-center staff-management-menu">
+                            <div class="row g-3">
+                                <div class="col-lg-6">
+                                    <div class="staff-menu-group">
+                                        <div class="staff-menu-group-title">
+                                            {{-- <i class="ti ti-file-plus"></i> --}}
+                                        </div>
+                                        <div class="staff-menu-grid">
+                                            <a href="{{ route('masters.lead-statuses.index') }}" class="staff-menu-link">
+                                                <span class="link-icon"><i class="ti ti-cash"></i></span>
+                                                <span><p>Lead Status</p></span>
+                                            </a>
+                                            <a href="{{ route('products') }}" class="staff-menu-link">
+                                                <span class="link-icon"><i class="ti ti-clock-dollar"></i></span>
+                                                <span><p>Products</p></span>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-lg-6">
+                                    <div class="staff-menu-group">
+                                        <div class="staff-menu-group-title">
+                                            {{-- <i class="ti ti-bell-ringing"></i> --}}
+                                        </div>
+                                        <div class="staff-menu-grid">
+                                            <a href="{{ route('erp.rbac.index') }}" class="staff-menu-link">
+                                                <span class="link-icon"><i class="ti ti-message-2-share"></i></span>
+                                                <span><p>User management</p></span>
+                                            </a>
+                                            <a href="{{ route('customers') }}" class="staff-menu-link">
+                                                <span class="link-icon"><i class="ti ti-users"></i></span>
+                                                <span><p>Customers</p></span>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </li>
+                    <li class="nav-item dropdown link-nav" data-section="integrations">
+                        <a href="javascript:void(0);"
+                            class="btn btn-danger btn-md d-inline-flex align-items-center gap-1"
+                            data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                            <i class="ti ti-plug"></i>
+                            ERP Links
+                        </a>
+                            <div class="dropdown-menu dropdown-xl dropdown-menu-center">
+                                <div class="row g-2">
+                                    <div class="col">
+                                        <a href="{{ route('integrations.shopify') }}" class="link-item">
+                                            <span class="link-icon"><i class="ti ti-brand-shopify"></i></span>
+                                            <p>Shopify</p>
+                                        </a>
+                                    </div>
+                                    <div class="col">
+                                        <a href="{{ route('integrations.payment-gateway') }}" class="link-item">
+                                            <span class="link-icon"><i class="ti ti-credit-card"></i></span>
+                                            <p>Payment Gateway</p>
+                                        </a>
+                                    </div>
+                                    <div class="col">
+                                        <a href="{{ route('settings.integrations') }}" class="link-item">
+                                            <span class="link-icon"><i class="ti ti-settings"></i></span>
+                                            <p>Settings</p>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </li>
+
+
+                    <!-- Flag -->
+
+
+                    </li>
+                    <!-- /Flag -->
+
+                    <li class="nav-item nav-item-box">
+                        <a href="javascript:void(0);" id="btnFullscreen">
+                            <i class="ti ti-maximize"></i>
+                        </a>
+                    </li>
+
+                    @if ($canManageSettings)
+                        <li class="nav-item nav-item-box">
+                            <a href="{{ route('settings') }}"><i class="ti ti-settings"></i></a>
+                        </li>
+                    @endif
+                    <li class="nav-item dropdown has-arrow main-drop profile-nav">
+                        <a href="javascript:void(0);" class="nav-link userset" data-bs-toggle="dropdown">
+                            <span class="user-info p-0">
+                                <span class="user-letter">
+                                    <img src="{{ $profileImage }}" alt="Img" class="img-fluid">
+                                </span>
+                            </span>
+                        </a>
+                        <div class="dropdown-menu menu-drop-user">
+                            <div class="profileset d-flex align-items-center">
+                                <span class="user-img me-2">
+                                    <img src="{{ $profileImage }}" alt="Img">
+                                </span>
+                                <div>
+                                    <h6 class="fw-medium">{{ $profileName }}</h6>
+                                    <p>{{ $profileRole }}</p>
+                                </div>
+                            </div>
+                            <a class="dropdown-item" href="{{ route('profile') }}"><i
+                                    class="ti ti-user-circle me-2"></i>MyProfile</a>
+                            <a class="dropdown-item" href="{{ route('settings') }}"><i
+                                    class="ti ti-settings-2 me-2"></i>Settings</a>
+                            <hr class="my-2">
+                            <a class="dropdown-item logout" href="{{ route('logout') }}"><i
+                                    class="ti ti-logout me-2"></i>Logout</a>
+                        </div>
+                    </li>
+                </ul>
+                <!-- /Header Menu -->
+
+                <!-- Mobile Menu -->
+                <div class="dropdown mobile-user-menu">
+                    <a href="javascript:void(0);" class="nav-link dropdown-toggle" data-bs-toggle="dropdown"
+                        aria-expanded="false"><i class="fa fa-ellipsis-v"></i></a>
+                    <div class="dropdown-menu dropdown-menu-right">
+                        <a class="dropdown-item" href="{{ route('profile') }}">My Profile</a>
+                        <a class="dropdown-item" href="{{ route('settings') }}">Settings</a>
+                        <a class="dropdown-item" href="{{ route('logout') }}"
+                            onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
+                            Logout
+                        </a>
+                    </div>
+                </div>
+                <!-- /Mobile Menu -->
+            </div>
+        </div>
+        <!-- /Header -->
+
+        <!-- Sidebar -->
+        <div class="sidebar" id="sidebar">
+            <!-- Logo -->
+            <div class="sidebar-logo">
+                <a href="/" class="logo logo-normal">
+                    <img src="/admin/images/logo.png" alt="Img" style="height: 45px; width: 45px;">
+                </a>
+                <a href="/" class="logo logo-white">
+                    <img src="/admin/images/logo.png" alt="Img">
+                </a>
+                <a href="/" class="logo-small">
+                    <img src="/admin/images/logo.png" alt="Img" class="company-sidebar-icon">
+                </a>
+                <a href="/" class="logo-small-white">
+                    <img src="/admin/images/logo.png" alt="Img" class="company-sidebar-icon">
+                </a>
+                <a id="toggle_btn" href="javascript:void(0);">
+                    <i data-feather="chevrons-left" class="feather-16"></i>
+                </a>
+            </div>
+            <!-- /Logo -->
+            <div class="modern-profile p-3 pb-0">
+                <div class="text-center rounded bg-light p-3 mb-4 user-profile">
+                    <div class="avatar avatar-lg online mb-3">
+                        <img src="/admin/images/customer15.jpg" alt="Img" class="img-fluid rounded-circle">
+                    </div>
+                    <h6 class="fs-14 fw-bold mb-1">Adrian Herman</h6>
+                    <p class="fs-12 mb-0">System Admin</p>
+                </div>
+                <div class="sidebar-nav mb-3">
+                    <ul class="nav nav-tabs nav-tabs-solid nav-tabs-rounded bg-transparent sidebar-section-tabs"
+                        role="tablist">
+                        @foreach ($sidebarSections as $section)
+                            <li class="nav-item" role="presentation">
+                                <a class="nav-link border-0 sidebar-section-tab section-control d-inline-flex align-items-center gap-1"
+                                    href="javascript:void(0);"
+                                    data-section="{{ $section['key'] }}"
+                                    role="tab"
+                                    aria-selected="false">
+                                    <i class="{{ $section['icon'] }}"></i>{{ $section['short_label'] ?? $section['label'] }}
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
+            <div class="sidebar-header p-3 pb-0 pt-2">
+                <div class="text-center rounded bg-light p-2 mb-4 sidebar-profile d-flex align-items-center">
+                    <div class="avatar avatar-md onlin">
+                        <img src="/admin/images/customer15.jpg" alt="Img" class="img-fluid rounded-circle">
+                    </div>
+                    <div class="text-start sidebar-profile-info ms-2">
+                        <h6 class="fs-14 fw-bold mb-1">Adrian Herman</h6>
+                        <p class="fs-12">System Admin</p>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center justify-content-between menu-item mb-3">
+                    <div>
+                        <a href="/" class="btn btn-sm btn-icon bg-light">
+                            <i class="ti ti-layout-grid-remove"></i>
+                        </a>
+                    </div>
+                    <div>
+                        <a href="chat.html" class="btn btn-sm btn-icon bg-light">
+                            <i class="ti ti-brand-hipchat"></i>
+                        </a>
+                    </div>
+                    <div>
+                        <a href="email.html" class="btn btn-sm btn-icon bg-light position-relative">
+                            <i class="ti ti-message"></i>
+                        </a>
+                    </div>
+                    <div class="notification-item">
+                        <a href="activities.html" class="btn btn-sm btn-icon bg-light position-relative">
+                            <i class="ti ti-bell"></i>
+                            <span class="notification-status-dot"></span>
+                        </a>
+                    </div>
+                    <div class="me-0">
+                        <a href="general-settings.html" class="btn btn-sm btn-icon bg-light">
+                            <i class="ti ti-settings"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div class="sidebar-inner slimscroll">
+                <div id="sidebar-menu" class="sidebar-menu">
+                    <ul>
+                        <li class="submenu-open">
+                            <h6 class="submenu-hdr">Main</h6>
+                            <ul>
+                                <li class="active" data-section="all sales ecommerce dispatch integrations">
+                                    <a href="{{ route('dashboard') }}"><i
+                                            class="ti ti-layout-grid fs-16 me-2"></i><span>Dashboard</span></a>
+                                </li>
+                                {{-- <li class="submenu mt-2" data-section="sales">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-building-store fs-16 me-2"></i><span>ERP Control</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('erp.dashboard') }}">ERP Dashboard</a></li>
+                                        <li><a href="{{ route('erp.orders.segment', 'all-orders') }}">All Orders</a></li>
+                                        <li><a href="{{ route('erp.orders.segment', 'shopify-orders') }}">Shopify Orders</a></li>
+                                        <li><a href="{{ route('erp.orders.segment', 'manual-orders') }}">Manual Orders</a></li>
+                                        <li><a href="{{ route('erp.orders.segment', 'paid-orders') }}">Paid Orders</a></li>
+                                        <li><a href="{{ route('erp.orders.segment', 'unpaid-orders') }}">Unpaid Orders</a></li>
+                                        <li><a href="{{ route('erp.orders.segment', 'abandoned-orders') }}">Abandoned Orders</a></li>
+                                        <li><a href="{{ route('erp.calling') }}">Calling Team</a></li>
+                                        <li><a href="{{ route('erp.packing') }}">Packing</a></li>
+                                        <li><a href="{{ route('erp.shiprocket.segment', 'shipments') }}">Shiprocket</a></li>
+                                        <li><a href="{{ route('erp.payments') }}">Payments</a></li>
+                                        <li><a href="{{ route('products') }}">Products</a></li>
+                                        <li><a href="{{ route('erp.reports') }}">Reports</a></li>
+                                        <li><a href="{{ route('erp.rbac.index') }}">Roles & Permissions</a></li>
+                                        <li><a href="{{ route('erp.settings') }}">Settings</a></li>
+                                        <li><a href="{{ route('erp.logs') }}">Logs</a></li>
+                                    </ul>
+                                </li> --}}
+                                <li class="submenu mt-2" data-section="sales">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-shopping-cart-check fs-16 me-2"></i><span>Sales Panel</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('leads.segment', 'new') }}">New Leads</a></li>
+                                        <li><a href="{{ route('leads.segment', 'assigned') }}">Assigned Leads</a></li>
+                                        <li><a href="{{ route('leads.segment', 'follow-ups') }}">Follow-ups</a></li>
+                                        <li><a href="{{ route('leads.segment', 'payment-pending') }}">Payment Pending Leads</a></li>
+                                        <li><a href="{{ route('leads.segment', 'ivr') }}">IVR Leads</a></li>
+                                        <li><a href="{{ route('leads.segment', 'shopify') }}">Shopify Leads</a></li>
+                                        <li><a href="{{ route('leads.segment', 'converted') }}">Converted Leads</a></li>
+                                        <li><a href="{{ route('leads.segment', 'rejected-cancelled') }}">Rejected / Cancelled Leads</a></li>
+                                        <li><a href="{{ route('leads.index') }}">All Leads</a></li>
+                                    </ul>
+                                </li>
+                                <li class="submenu" data-section="sales">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-users fs-16 me-2"></i><span>Order Staff</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('erp.orders.segment', 'assigned-orders') }}">Assigned Orders Dashboard</a></li>
+                                        <li><a href="{{ route('erp.orders.segment', 'paid-orders') }}">Converted Orders</a></li>
+                                        <li><a href="{{ route('erp.orders.segment', 'unpaid-orders') }}">Payment Pending Orders</a></li>
+                                        <li><a href="{{ route('erp.orders.segment', 'abandoned-orders') }}">Follow-up Queue</a></li>
+                                    </ul>
+                                </li>
+                                {{-- <li class="submenu mt-2" data-section="masters">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-adjustments fs-16 me-2"></i><span>Masters</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('masters.lead-statuses.index') }}">Lead Status</a></li>
+                                    </ul>
+                                </li> --}}
+                                <li class="submenu" data-section="ecommerce">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-headset fs-16 me-2"></i><span>IVR Calling</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('ecommerce.calling-queue') }}">Calling Queue</a></li>
+                                        <li><a href="{{ route('ecommerce.aditi') }}">Aditi</a></li>
+                                        <li><a href="{{ route('ecommerce.shivad') }}">Shivad</a></li>
+                                        <li><a href="{{ route('ecommerce.shubham') }}">Shubham</a></li>
+                                        <li><a href="{{ route('ecommerce.tanu') }}">Tanu</a></li>
+                                        <li><a href="{{ route('ecommerce.sagar') }}">Sagar</a></li>
+                                        <li><a href="{{ route('ecommerce.priya') }}">Priya</a></li>
+                                        <li><a href="{{ route('ecommerce.archana') }}">Archana</a></li>
+                                        <li><a href="{{ route('ecommerce.ankita-kumari') }}">Ankita Kumari</a></li>
+                                    </ul>
+                                </li>
+                                <li class="submenu" data-section="ecommerce">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-file-plus fs-16 me-2"></i><span>Place Order</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('ecommerce.create-order-pay-now') }}">Create Order & Pay Now</a></li>
+                                        <li><a href="{{ route('ecommerce.create-order-pay-later') }}">Create Order & Pay Later</a></li>
+                                        <li><a href="{{ route('ecommerce.follow-up-reminder') }}">Follow Up With Reminder</a></li>
+                                        <li><a href="{{ route('ecommerce.cancel-with-remarks') }}">Cancel With Remarks</a></li>
+                                    </ul>
+                                </li>
+                                <li class="submenu" data-section="orders">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-headset fs-16 me-2"></i><span>Orders</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                       <li><a href="{{ route('sales.confirmed-orders') }}">Confirmed Orders</a></li>
+                                        <li><a href="{{ route('sales.abandoned-orders') }}">Abandoned Orders</a></li>
+                                        <li><a href="{{ route('sales.customer-rejected') }}">Rejected By Customer</a></li>
+                                     <li><a href="{{ route('sales.cancelled-with-remarks') }}">Cancelled With Remarks</a></li>
+                                    </ul>
+                                </li>
+                                <li class="submenu" data-section="dispatch">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-truck-delivery fs-16 me-2"></i><span>Dispatch Flow</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('dispatch-dashboard') }}">Dispatch Dashboard</a></li>
+                                        <li><a href="{{ route('dispatch.transport') }}">Transport</a></li>
+                                        <li><a href="{{ route('dispatch.ready-to-dispatch') }}">Ready To Dispatch</a></li>
+                                        <li><a href="{{ route('dispatch.pickup-pending') }}">Pickup Pending</a></li>
+                                        <li><a href="{{ route('dispatch.pickup-accepted') }}">Pickup Accepted</a></li>
+                                        <li><a href="{{ route('dispatch.shipped') }}">Shipped</a></li>
+                                        <li><a href="{{ route('dispatch.in-transit') }}">In Transit</a></li>
+                                        <li><a href="{{ route('dispatch.reached-destination') }}">Reached Destination</a></li>
+                                        <li><a href="{{ route('dispatch.out-for-delivery') }}">Out For Delivery</a></li>
+                                        <li><a href="{{ route('dispatch.delivered') }}">Delivered</a></li>
+                                        <li><a href="{{ route('dispatch.not-delivered') }}">Not Delivered</a></li>
+                                        <li><a href="{{ route('dispatch.return-to-origin') }}">Return To Origin</a></li>
+                                    </ul>
+                                </li>
+                                <li class="submenu" data-section="integrations">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-plug-connected fs-16 me-2"></i><span>Hitayu ERP Links</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('integrations.shopify') }}">Shopify</a></li>
+                                        <li><a href="{{ route('integrations.payment-gateway') }}">Payment Gateway</a></li>
+                                        <li><a href="{{ route('notifications.index') }}">Notifications</a></li>
+                                        <li><a href="{{ route('settings.integrations') }}">Integration Settings</a></li>
+                                    </ul>
+                                </li>
+                                <li data-section="all sales ecommerce dispatch integrations masters">
+                                    <a href="{{ route('logout') }}"><i
+                                            class="ti ti-logout fs-16 me-2"></i><span>Logout</span> </a>
+                                </li>
+                            </ul>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+        </div>
+        <!-- /Main Wrapper -->
+
+        @if (class_exists(\App\Support\UserAccess::class) && class_exists(\App\Models\Designation::class) && view()->exists('admin.partials.bulk-role-permissions-modal'))
+            @include('admin.partials.bulk-role-permissions-modal', [
+                'dashboardOptions' => \App\Support\UserAccess::dashboardOptions(),
+                'modulePermissionGroups' => \App\Support\UserAccess::modulePermissionGroups(),
+                'actionPermissionGroups' => \App\Support\UserAccess::actionPermissionGroups(),
+                'dataScopeOptions' => \App\Support\UserAccess::dataScopeOptions(),
+                'permissionRolePresets' => \App\Support\UserAccess::permissionRolePresetOptions(),
+                'bulkPermissionUserTypes' => \App\Support\UserAccess::bulkAssignableUserTypes(),
+                'designations' => $permissionDesignations ?? collect(),
+                'hideBulkPermissionDescriptions' => true,
+            ])
+        @endif
+
+        <script>
+            $(document).on('click', '.permission-select-section, .permission-clear-section', function() {
+                const $section = $(this).closest('[data-permission-section]');
+                const $checkboxes = $section.find('.permission-checkbox').not('.bulk-permission-checkbox');
+
+                if (!$checkboxes.length) {
+                    return;
+                }
+
+                $checkboxes.prop('checked', $(this).hasClass('permission-select-section'));
+                $checkboxes.first().trigger('change');
+            });
+
+            $(document).on('change', '.permission-checkbox, .data-scope-select', function() {
+                $(this).closest('form').find('.permissions-customized').val('1');
+            });
+
+            $(document).on('click', '.permission-select-section, .permission-clear-section', function() {
+                $(this).closest('form').find('.permissions-customized').val('1');
+            });
+
+            $(document).on('show.bs.modal', '.modal', function() {
+                $(this).find('form .permissions-customized').val('0');
+            });
+
+            $(function() {
+                const userId = {{ auth()->id() ?? 'null' }};
+                const storageKey = userId ? 'hitayu_active_section_' + userId : 'hitayu_active_section_guest';
+                const availableSections = $('.section-control').map(function() {
+                    return $(this).data('section');
+                }).get().filter(function(section, index, sections) {
+                    return sections.indexOf(section) === index;
+                });
+                const savedSection = @json(auth()->user()?->active_section);
+                const browserSection = window.localStorage ? window.localStorage.getItem(storageKey) : null;
+                let currentSection = savedSection || browserSection || 'all';
+
+                if (currentSection !== 'all' && !availableSections.includes(currentSection)) {
+                    currentSection = availableSections.includes(browserSection) ? browserSection : 'all';
+                }
+
+                function sectionAllows($item, section) {
+                    const allowed = String($item.attr('data-section')).split(/\s+/);
+                    return section === 'all' || allowed.includes(section) || allowed.includes('all');
+                }
+
+                function setSidebarSection(section, persist = true) {
+                    if (!availableSections.includes(section)) {
+                        section = 'all';
+                    }
+
+                    if (window.localStorage) {
+                        window.localStorage.setItem(storageKey, section);
+                    }
+
+                    // Save to database via AJAX
+                    if (persist && userId) {
+                        $.ajax({
+                            url: '/user-active-section',
+                            type: 'PUT',
+                            headers: {
+                                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                                'Content-Type': 'application/json'
+                            },
+                            data: JSON.stringify({
+                                active_section: section
+                            }),
+                            error: function() {}
+                        });
+                    }
+
+                    // Update sidebar visibility
+                    $('#sidebar-menu [data-section]').each(function() {
+                        if (sectionAllows($(this), section)) {
+                            $(this).show();
+                        } else {
+                            $(this).hide();
+                        }
+                    });
+
+                    // Update section-aware header actions
+                    $('.link-nav[data-section]').each(function() {
+                        if (sectionAllows($(this), section)) {
+                            $(this).show();
+                        } else {
+                            $(this).hide();
+                        }
+                    });
+
+                    // Update active button styling
+                    $('.section-control').removeClass('active').attr('aria-selected', 'false');
+                    $('.section-control').filter(function() {
+                        return $(this).data('section') === section;
+                    }).addClass('active').attr('aria-selected', 'true');
+
+                    currentSection = section;
+                }
+
+                $('.section-control').on('click', function(e) {
+                    e.preventDefault();
+                    setSidebarSection($(this).data('section'));
+                });
+
+                // Apply the last selected section on page load without changing it.
+                setSidebarSection(currentSection || 'all', false);
+
+                // Prevent sidebar from closing when clicking menu items
+                $('#sidebar-menu').on('click', 'a', function(e) {
+                    e.stopPropagation();
+                });
+
+                // Prevent sidebar item clicks from causing collapse
+                $(document).on('click', '#sidebar-menu li', function(e) {
+                    e.stopPropagation();
+                });
+
+                // Prevent submenu from collapsing sidebar
+                $('.submenu-open').on('click', function(e) {
+                    e.stopPropagation();
+                });
+
+                $('.attendance-punch-form').on('submit', function(e) {
+                    e.preventDefault();
+
+                    if (!navigator.geolocation) {
+                        alert('Geolocation is not supported by this browser.');
+                        return;
+                    }
+
+                    const form = this;
+                    const button = form.querySelector('button[type="submit"]');
+
+                    if (button) {
+                        button.disabled = true;
+                    }
+
+                    navigator.geolocation.getCurrentPosition(
+                        function(position) {
+                            $(form).find('.attendanceLatitude').val(position.coords.latitude);
+                            $(form).find('.attendanceLongitude').val(position.coords.longitude);
+                            $(form).find('.attendanceAccuracy').val(position.coords.accuracy || '');
+                            form.submit();
+                        },
+                        function() {
+                            if (button) {
+                                button.disabled = false;
+                            }
+                            alert('Please allow location access to punch attendance.');
+                        }, {
+                            enableHighAccuracy: true,
+                            timeout: 10000,
+                            maximumAge: 0
+                        }
+                    );
+                });
+            });
+        </script>

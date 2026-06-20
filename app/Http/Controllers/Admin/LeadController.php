@@ -1,0 +1,148 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\LeadActionRequest;
+use App\Http\Requests\StoreLeadRequest;
+use App\Models\Lead;
+use App\Models\Product;
+use App\Models\StatusMaster;
+use App\Models\User;
+use App\Services\LeadManagementService;
+use App\Support\PermissionRegistrar;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
+
+class LeadController extends Controller
+{
+    public function index(Request $request, LeadManagementService $leadManagementService, ?string $segment = null): View
+    {
+        $query = Lead::query()
+            ->with(['customer', 'order', 'ivrCall', 'assignee', 'product', 'productVariant'])
+            ->when($segment && $segment !== 'all', fn ($query) => $this->applySegment($query, $segment))
+            ->when($request->filled('source'), fn ($query) => $query->where('source', $request->string('source')))
+            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
+            ->when($request->filled('payment_status'), fn ($query) => $query->where('payment_status', $request->string('payment_status')))
+            ->when($request->filled('assigned_to'), fn ($query) => $query->where('assigned_to', $request->integer('assigned_to')))
+            ->when($request->filled('date_from'), fn ($query) => $query->whereDate('created_at', '>=', $request->date('date_from')))
+            ->when($request->filled('date_to'), fn ($query) => $query->whereDate('created_at', '<=', $request->date('date_to')))
+            ->when($request->filled('search'), function ($query) use ($request): void {
+                $search = (string) $request->string('search');
+                $query->where(function ($query) use ($search): void {
+                    $query->where('lead_number', 'like', "%{$search}%")
+                        ->orWhere('customer_name', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%")
+                        ->orWhere('source_reference', 'like', "%{$search}%")
+                        ->orWhereHas('order', fn ($orderQuery) => $orderQuery->where('order_number', 'like', "%{$search}%"));
+                });
+            })
+            ->latest();
+
+        return view('admin.leads.index', [
+            'leads' => $query->get(),
+            'stats' => $leadManagementService->stats(),
+            'segment' => $segment ?: 'all',
+            'sources' => Lead::SOURCES,
+            'statuses' => $this->leadStatuses(),
+            'paymentStatuses' => Lead::PAYMENT_STATUSES,
+            'users' => User::query()->orderBy('name')->get(['id', 'name']),
+            'productCatalog' => $this->productCatalog(),
+            'filters' => $request->only(['search', 'source', 'status', 'payment_status', 'assigned_to', 'date_from', 'date_to']),
+        ]);
+    }
+
+    public function store(StoreLeadRequest $request, LeadManagementService $leadManagementService): RedirectResponse
+    {
+        $lead = $leadManagementService->createManual($request->validated(), Auth::user());
+
+        return redirect()->route('leads.show', $lead)->with('success', 'Lead created successfully.');
+    }
+
+    public function show(Lead $lead): View
+    {
+        return view('admin.leads.show', [
+            'lead' => $lead->load(['customer.addresses', 'customer.orders.items', 'order.items', 'order.payments', 'ivrCall', 'assignee', 'product', 'productVariant', 'assignments.assignee', 'followups.user', 'activities.user']),
+            'users' => User::query()->orderBy('name')->get(['id', 'name']),
+            'statuses' => $this->leadStatuses(),
+        ]);
+    }
+
+    public function action(LeadActionRequest $request, Lead $lead, LeadManagementService $leadManagementService): RedirectResponse
+    {
+        $action = $request->validated('action');
+        $this->ensureActionAllowed($action);
+        $updatedLead = $leadManagementService->handleAction($lead, $action, $request->validated(), Auth::user());
+
+        return redirect()->route('leads.show', $updatedLead)->with('success', 'Lead action saved successfully.');
+    }
+
+    private function applySegment($query, string $segment): void
+    {
+        match ($segment) {
+            'new' => $query->where('status', 'new'),
+            'assigned' => $query->whereNotNull('assigned_to')->open(),
+            'follow-ups' => $query->where('status', 'follow_up'),
+            'payment-pending' => $query->where('status', 'payment_pending'),
+            'ivr' => $query->where('source', 'ivr'),
+            'shopify' => $query->where('source', 'shopify'),
+            'converted' => $query->where('status', 'converted'),
+            'rejected-cancelled' => $query->whereIn('status', ['rejected', 'cancelled']),
+            default => null,
+        };
+    }
+
+    private function ensureActionAllowed(string $action): void
+    {
+        $permission = match ($action) {
+            'convert' => 'leads.convert',
+            'reject', 'cancel' => 'leads.cancel',
+            'reassign' => 'leads.assign',
+            'follow_up', 'reminder', 'complete_followup' => 'leads.followups.manage',
+            default => 'leads.edit',
+        };
+
+        abort_unless(PermissionRegistrar::userCan($permission), 403);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function leadStatuses(): array
+    {
+        $statuses = StatusMaster::query()
+            ->where('module', 'lead')
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->pluck('label', 'code')
+            ->all();
+
+        return $statuses ?: Lead::STATUSES;
+    }
+
+    private function productCatalog(): array
+    {
+        return Product::query()
+            ->with(['variants' => fn ($query) => $query->orderBy('name')->orderBy('id')])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Product $product): array => [
+                'id' => $product->id,
+                'name' => $product->name,
+                'sku' => $product->sku,
+                'status' => $product->status,
+                'variants' => $product->variants->map(fn ($variant): array => [
+                    'id' => $variant->id,
+                    'name' => $variant->name ?: 'Default variant',
+                    'sku' => $variant->sku ?: $product->sku,
+                    'price' => (float) $variant->price,
+                    'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
+                    'available' => $product->status === 'active' && (int) data_get($variant->meta, 'quantity_available', 0) > 0,
+                ])->values()->all(),
+            ])
+            ->values()
+            ->all();
+    }
+}

@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Order;
+use App\Models\PaymentLink;
+use Illuminate\Support\Str;
+
+class PayUService
+{
+    public function __construct(
+        private readonly PaymentService $paymentService,
+    ) {}
+
+    public function generatePaymentLink(Order $order): PaymentLink
+    {
+        return $this->paymentService->createPaymentLink(
+            $order,
+            'payu',
+            url('/payu/checkout/'.$order->id)
+        );
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function checkoutPayload(Order $order, PaymentLink $paymentLink): array
+    {
+        $key = (string) config('services.payu.key');
+        $salt = (string) config('services.payu.salt');
+        $txnid = $paymentLink->link_id ?: 'payu-'.$paymentLink->id.'-'.Str::random(8);
+        $amount = number_format((float) $paymentLink->amount, 2, '.', '');
+        $productInfo = 'Order '.$order->order_number;
+        $firstname = $order->customer?->name ?: 'Customer';
+        $email = $order->customer?->email ?: 'customer'.$order->id.'@example.com';
+
+        if (! $paymentLink->link_id) {
+            $paymentLink->update(['link_id' => $txnid]);
+        }
+
+        return [
+            'key' => $key,
+            'txnid' => $txnid,
+            'amount' => $amount,
+            'productinfo' => $productInfo,
+            'firstname' => $firstname,
+            'email' => $email,
+            'phone' => $order->customer?->phone ?: '',
+            'surl' => route('payu.response'),
+            'furl' => route('payu.response'),
+            'hash' => hash('sha512', implode('|', [
+                $key,
+                $txnid,
+                $amount,
+                $productInfo,
+                $firstname,
+                $email,
+                '', '', '', '', '', '', '', '', '', '',
+                $salt,
+            ])),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function responseHashIsValid(array $payload): bool
+    {
+        $salt = (string) config('services.payu.salt');
+        $hash = (string) ($payload['hash'] ?? '');
+
+        if ($salt === '' || $hash === '') {
+            return false;
+        }
+
+        $expected = hash('sha512', implode('|', [
+            $salt,
+            (string) ($payload['status'] ?? ''),
+            '', '', '', '', '', '', '', '', '', '',
+            (string) ($payload['email'] ?? ''),
+            (string) ($payload['firstname'] ?? ''),
+            (string) ($payload['productinfo'] ?? ''),
+            (string) ($payload['amount'] ?? ''),
+            (string) ($payload['txnid'] ?? ''),
+            (string) config('services.payu.key'),
+        ]));
+
+        return hash_equals($expected, $hash);
+    }
+}

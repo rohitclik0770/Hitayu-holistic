@@ -1,0 +1,192 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Customer;
+use App\Models\IvrAgentProfile;
+use App\Models\IvrCall;
+use App\Models\Order;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class OrderPageArchitectureTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_authenticated_user_can_view_order_index_through_policy_and_service_layer(): void
+    {
+        $user = User::factory()->create();
+        $order = Order::factory()->create(['order_number' => '#9001']);
+
+        $this->actingAs($user)
+            ->get(route('orders'))
+            ->assertOk()
+            ->assertSee('table datatable', false)
+            ->assertSee('data-yajra-url', false)
+            ->assertDontSee('&laquo; Previous', false);
+
+        $this->actingAs($user)
+            ->getJson(route('orders', ['draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee($order->order_number);
+    }
+
+    public function test_sales_order_submenu_routes_render_real_order_datatable(): void
+    {
+        $user = User::factory()->create();
+        $order = Order::factory()->create([
+            'order_number' => '#9002',
+            'payment_status' => 'paid',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('sales.confirmed-orders'))
+            ->assertOk()
+            ->assertSee('Confirmed Orders')
+            ->assertSee('table datatable', false)
+            ->assertSee('data-yajra-url', false)
+            ->assertDontSee('Reserved CRM module');
+
+        $this->actingAs($user)
+            ->getJson(route('sales.confirmed-orders', ['draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee($order->order_number);
+    }
+
+    public function test_confirmed_orders_provide_paid_and_unpaid_buttons(): void
+    {
+        $user = User::factory()->create();
+        $paidOrder = Order::factory()->create([
+            'order_number' => '#9101',
+            'payment_status' => 'paid',
+        ]);
+        $unpaidOrder = Order::factory()->create([
+            'order_number' => '#9102',
+            'payment_status' => 'pending',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('sales.confirmed-orders', ['payment_status' => 'pending']))
+            ->assertOk()
+            ->assertSee('Paid')
+            ->assertSee('Unpaid');
+
+        $this->actingAs($user)
+            ->getJson(route('sales.confirmed-orders', ['payment_status' => 'pending', 'draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee('Call Customer via IVR')
+            ->assertSee('Pay Now & Convert', false)
+            ->assertSee('Pay Later & Convert', false)
+            ->assertSee('Pay Partial & Convert', false)
+            ->assertSee('Rejected by Customer')
+            ->assertSee($unpaidOrder->order_number)
+            ->assertDontSee($paidOrder->order_number);
+    }
+
+    public function test_paid_confirmed_orders_do_not_show_calling_or_assignment_actions(): void
+    {
+        $user = User::factory()->create();
+        $paidOrder = Order::factory()->create([
+            'order_number' => '#9103',
+            'payment_status' => 'paid',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('sales.confirmed-orders', ['payment_status' => 'paid']))
+            ->assertOk()
+            ->assertDontSee('Call Customer via IVR');
+
+        $this->actingAs($user)
+            ->getJson(route('sales.confirmed-orders', ['payment_status' => 'paid', 'draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee($paidOrder->order_number)
+            ->assertSee('View Order')
+            ->assertDontSee('Call Customer via IVR')
+            ->assertDontSee('Pay Now & Convert', false)
+            ->assertDontSee('Assign Staff');
+    }
+
+    public function test_unpaid_order_can_be_queued_for_ivr_round_robin_calling(): void
+    {
+        $user = User::factory()->create();
+        $executive = User::factory()->create(['name' => 'IVR Executive']);
+        $orderStaffRole = Role::create(['name' => 'order_staff', 'label' => 'Order Staff']);
+        $adminRole = Role::create(['name' => 'admin', 'label' => 'Administrator']);
+        $executive->roles()->attach($orderStaffRole);
+        $customer = Customer::create([
+            'name' => 'Calling Customer',
+            'phone' => '+919999999999',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'payment_status' => 'pending',
+        ]);
+
+        IvrAgentProfile::create([
+            'user_id' => $executive->id,
+            'executive_number' => '+918888888888',
+            'is_available' => true,
+            'priority' => 1,
+            'max_open_calls' => 10,
+        ]);
+        $adminExecutive = User::factory()->create(['name' => 'Admin Executive']);
+        $adminExecutive->roles()->attach([$orderStaffRole->id, $adminRole->id]);
+        IvrAgentProfile::create([
+            'user_id' => $adminExecutive->id,
+            'executive_number' => '+917777777777',
+            'is_available' => true,
+            'priority' => 0,
+            'max_open_calls' => 10,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('orders.call-customer', $order))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'assigned_to' => $executive->id,
+        ]);
+
+        $this->assertDatabaseHas('ivr_calls', [
+            'order_id' => $order->id,
+            'assigned_to' => $executive->id,
+            'direction' => 'outbound',
+            'status' => 'queued',
+            'customer_number' => '+919999999999',
+        ]);
+
+        $this->assertSame(1, IvrCall::where('order_id', $order->id)->count());
+    }
+
+    public function test_abandoned_orders_show_shopify_abandoned_checkout_rows(): void
+    {
+        $user = User::factory()->create();
+        $checkoutOrder = Order::factory()->create([
+            'order_number' => 'CHK-token-123',
+            'source' => 'shopify_abandoned_checkout',
+            'source_reference' => 'token-123',
+            'payment_status' => 'pending',
+        ]);
+        $pendingOrder = Order::factory()->create([
+            'order_number' => '#9201',
+            'source' => 'shopify',
+            'payment_status' => 'pending',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('sales.abandoned-orders'))
+            ->assertOk()
+            ->assertSee('Abandoned Orders')
+            ->assertSee('Abandoned Checkouts');
+
+        $this->actingAs($user)
+            ->getJson(route('sales.abandoned-orders', ['draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee($checkoutOrder->order_number)
+            ->assertDontSee($pendingOrder->order_number);
+    }
+}

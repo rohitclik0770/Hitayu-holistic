@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Services;
+
+use App\DTOs\OrderFilterData;
+use App\Models\Order;
+use App\Repositories\Contracts\OrderRepositoryInterface;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
+use Illuminate\Http\JsonResponse;
+use Yajra\DataTables\Facades\DataTables;
+
+class OrderDataTableService
+{
+    public function __construct(
+        private readonly OrderRepositoryInterface $orderRepository,
+        private readonly OrderAssignmentService $orderAssignmentService,
+    ) {}
+
+    public function response(OrderFilterData $filters): JsonResponse
+    {
+        $assignees = $this->orderAssignmentService->orderStaffUsers();
+
+        return DataTables::eloquent($this->orderRepository->query($filters))
+            ->addIndexColumn()
+            ->addColumn('order_summary', fn (Order $order): string => view('crm.orders.partials.order-summary', compact('order'))->render())
+            ->addColumn('customer_summary', fn (Order $order): string => view('crm.orders.partials.customer-summary', compact('order'))->render())
+            ->addColumn('status_badge', fn (Order $order): string => $this->badge($this->value($order->status), $this->statusClass($this->value($order->status))))
+            ->addColumn('payment_badge', fn (Order $order): string => $this->badge($this->value($order->payment_status), $this->paymentClass($this->value($order->payment_status))))
+            ->addColumn('shipment_summary', fn (Order $order): string => str($this->value($order->shipment?->current_status) ?: 'Not created')->replace('_', ' ')->title()->toString())
+            ->addColumn('assigned_summary', fn (Order $order): string => view('crm.orders.partials.assigned-summary', ['order' => $order])->render())
+            ->addColumn('total_summary', fn (Order $order): string => ($order->currency ?: 'INR').' '.number_format((float) $order->grand_total, 2))
+            ->addColumn('ordered_summary', fn (Order $order): string => $this->formatDate($order->ordered_at))
+            ->addColumn('actions', fn (Order $order): string => view('crm.orders.partials.actions', [
+                'order' => $order,
+                'assigneeOptions' => $assignees,
+                'segment' => $filters->segment,
+            ])->render())
+            ->filterColumn('order_summary', fn ($query, string $keyword) => $query->where('order_number', 'like', "%{$keyword}%"))
+            ->filterColumn('customer_summary', function ($query, string $keyword): void {
+                $query->whereHas('customer', fn ($customerQuery) => $customerQuery
+                    ->where('name', 'like', "%{$keyword}%")
+                    ->orWhere('email', 'like', "%{$keyword}%")
+                    ->orWhere('phone', 'like', "%{$keyword}%"));
+            })
+            ->rawColumns(['order_summary', 'customer_summary', 'status_badge', 'payment_badge', 'assigned_summary', 'actions'])
+            ->toJson();
+    }
+
+    private function badge(?string $value, string $class): string
+    {
+        return '<span class="badge bg-'.$class.'">'.e(str($value)->replace('_', ' ')->title()->toString()).'</span>';
+    }
+
+    private function value(mixed $value): ?string
+    {
+        return $value instanceof \BackedEnum ? $value->value : ($value ? (string) $value : null);
+    }
+
+    private function formatDate(mixed $value): string
+    {
+        if ($value instanceof CarbonInterface) {
+            return $value->format('d M Y');
+        }
+
+        if (is_string($value) && $value !== '') {
+            return Carbon::parse($value)->format('d M Y');
+        }
+
+        return '-';
+    }
+
+    private function statusClass(?string $status): string
+    {
+        return match ($status) {
+            'VERIFICATION_PENDING', 'PAYMENT_PENDING', 'PICKING', 'PICKUP_SCHEDULED' => 'warning',
+            'VERIFIED', 'PAYMENT_PAID', 'PACKED', 'SHIPMENT_CREATED', 'AWB_ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY' => 'info',
+            'DELIVERED' => 'success',
+            'CANCELLED', 'REFUNDED', 'NDR', 'RTO_INITIATED', 'RTO_RECEIVED' => 'danger',
+            default => 'secondary',
+        };
+    }
+
+    private function paymentClass(?string $payment): string
+    {
+        return match ($payment) {
+            'paid' => 'success',
+            'pending', 'authorized' => 'warning',
+            'failed', 'refunded' => 'danger',
+            default => 'secondary',
+        };
+    }
+}

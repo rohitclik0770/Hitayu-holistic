@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\WebhookRequest;
+use App\Jobs\ProcessNotificationStatusWebhookJob;
+use App\Jobs\ProcessShiprocketTrackingJob;
+use App\Services\IvrCallService;
+use App\Services\LeadManagementService;
+use App\Services\PaymentGatewayService;
+use App\Services\ShopifyWebhookService;
+use App\Services\WebhookLogService;
+use Illuminate\Http\JsonResponse;
+
+class WebhookController extends Controller
+{
+    public function shopifyOrderCreated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'orders/create');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyOrderUpdated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'orders/updated');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyOrderCancelled(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'orders/cancelled');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyRefundCreated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'refunds/create');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyProductCreated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'products/create');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyProductUpdated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'products/update');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyProductDeleted(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'products/delete');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shiprocketTracking(WebhookRequest $request, WebhookLogService $webhookLogService): JsonResponse
+    {
+        $webhookLogService->record($request, 'shiprocket', 'tracking');
+        ProcessShiprocketTrackingJob::dispatch($request->payload());
+
+        return response()->json(['status' => 'queued']);
+    }
+
+    public function shiprocketNdr(WebhookRequest $request, WebhookLogService $webhookLogService): JsonResponse
+    {
+        $webhookLogService->record($request, 'shiprocket', 'ndr');
+        ProcessShiprocketTrackingJob::dispatch($request->payload());
+
+        return response()->json(['status' => 'queued']);
+    }
+
+    public function razorpay(WebhookRequest $request, PaymentGatewayService $service): JsonResponse
+    {
+        $event = $service->receive($request, 'razorpay');
+
+        return response()->json(['status' => $event->wasRecentlyCreated ? 'queued' : 'duplicate']);
+    }
+
+    public function cashfree(WebhookRequest $request, PaymentGatewayService $service): JsonResponse
+    {
+        $event = $service->receive($request, 'cashfree');
+
+        return response()->json(['status' => $event->wasRecentlyCreated ? 'queued' : 'duplicate']);
+    }
+
+    public function whatsappStatus(WebhookRequest $request, WebhookLogService $webhookLogService): JsonResponse
+    {
+        $webhookLogService->record($request, 'whatsapp', 'status');
+        ProcessNotificationStatusWebhookJob::dispatch('whatsapp', $request->payload());
+
+        return response()->json(['status' => 'queued']);
+    }
+
+    public function smsStatus(WebhookRequest $request, WebhookLogService $webhookLogService): JsonResponse
+    {
+        $webhookLogService->record($request, 'sms', 'status');
+        ProcessNotificationStatusWebhookJob::dispatch('sms', $request->payload());
+
+        return response()->json(['status' => 'queued']);
+    }
+
+    public function ivrCallStatus(WebhookRequest $request, WebhookLogService $webhookLogService, IvrCallService $ivrCallService, LeadManagementService $leadManagementService): JsonResponse
+    {
+        $webhookLogService->record($request, 'ivr', 'call-status');
+        $call = $ivrCallService->receiveWebhook($request->payload());
+        $lead = $leadManagementService->createOrUpdateFromIvr($call);
+
+        return response()->json([
+            'status' => 'received',
+            'call_id' => $call->id,
+            'lead_id' => $lead->id,
+            'lead_number' => $lead->lead_number,
+            'assigned_to' => $call->assignee?->name,
+        ]);
+    }
+}
