@@ -17,25 +17,8 @@ use App\Http\Controllers\Admin\UserPreferenceController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\IvrWebhookController;
 use App\Http\Controllers\PayUCheckoutController;
-use App\Support\PermissionRegistrar;
 use Illuminate\Support\Facades\Route;
 
-if (! function_exists('user_can')) {
-    /**
-     * @param  string|array<int, string>  $permissions
-     */
-    function user_can(string|array $permissions): bool
-    {
-        return PermissionRegistrar::userCan($permissions);
-    }
-}
-
-if (! function_exists('user_can_view_dashboard')) {
-    function user_can_view_dashboard(string $dashboard): bool
-    {
-        return PermissionRegistrar::userCan($dashboard.'.view');
-    }
-}
 Route::middleware('guest')->group(function (): void {
     Route::get('/', [LoginController::class, 'show'])->name('login');
     Route::get('/login', [LoginController::class, 'show']);
