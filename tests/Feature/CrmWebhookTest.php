@@ -4,9 +4,13 @@ namespace Tests\Feature;
 
 use App\Enums\ShipmentStatus;
 use App\Jobs\ImportShopifyAbandonedCheckoutJob;
+use App\Jobs\ImportShopifyCustomerJob;
 use App\Jobs\ImportShopifyOrderJob;
 use App\Jobs\ImportShopifyProductJob;
+use App\Jobs\SyncShopifyInventoryLevelJob;
 use App\Models\Order;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Shipment;
 use App\Services\ShiprocketTrackingService;
 use App\Services\ShopifyProductImportService;
@@ -116,6 +120,163 @@ class CrmWebhookTest extends TestCase
 
         $this->assertDatabaseCount('webhook_logs', 1);
         Queue::assertPushedOn('shopify-webhooks', ImportShopifyProductJob::class);
+    }
+
+    public function test_shopify_product_webhook_imports_immediately_when_queue_is_disabled(): void
+    {
+        Queue::fake();
+        config(['services.shopify.webhook_queue_enabled' => false]);
+
+        $payload = [
+            'id' => 457,
+            'title' => 'Giloy Juice',
+            'status' => 'active',
+            'variants' => [
+                [
+                    'id' => 790,
+                    'title' => '1 L',
+                    'sku' => 'GILOY-1L',
+                    'price' => '399.00',
+                    'inventory_item_id' => 123456,
+                    'inventory_quantity' => 14,
+                ],
+            ],
+        ];
+
+        $this->postJson('/api/webhooks/shopify/products/create', $payload, [
+            'X-Shopify-Webhook-Id' => 'product-hook-457',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        Queue::assertNotPushed(ImportShopifyProductJob::class);
+        $this->assertDatabaseHas('products', [
+            'shopify_product_id' => '457',
+            'name' => 'Giloy Juice',
+        ]);
+        $this->assertDatabaseHas('product_variants', [
+            'shopify_variant_id' => '790',
+            'sku' => 'GILOY-1L',
+        ]);
+
+        $variant = ProductVariant::where('shopify_variant_id', '790')->firstOrFail();
+        $this->assertSame(14, data_get($variant->meta, 'quantity_available'));
+        $this->assertSame('123456', data_get($variant->meta, 'inventory_item_id'));
+    }
+
+    public function test_shopify_customer_webhook_is_queued_for_ingestion(): void
+    {
+        Queue::fake();
+
+        $payload = [
+            'id' => 765,
+            'first_name' => 'Riya',
+            'last_name' => 'Sharma',
+            'email' => 'riya@example.com',
+        ];
+
+        $this->postJson('/api/webhooks/shopify/customers/create', $payload, [
+            'X-Shopify-Webhook-Id' => 'customer-hook-765',
+        ])->assertOk();
+
+        $this->assertDatabaseCount('webhook_logs', 1);
+        Queue::assertPushedOn('shopify-webhooks', ImportShopifyCustomerJob::class);
+    }
+
+    public function test_shopify_customer_webhook_imports_immediately_when_queue_is_disabled(): void
+    {
+        Queue::fake();
+        config(['services.shopify.webhook_queue_enabled' => false]);
+
+        $payload = [
+            'id' => 766,
+            'first_name' => 'Asha',
+            'last_name' => 'Verma',
+            'email' => 'asha@example.com',
+            'phone' => '9999999999',
+            'tags' => 'repeat, wellness',
+            'default_address' => [
+                'name' => 'Asha Verma',
+                'phone' => '9999999999',
+                'address1' => 'Market Road',
+                'city' => 'Mumbai',
+                'province' => 'Maharashtra',
+                'country' => 'India',
+                'zip' => '400001',
+            ],
+        ];
+
+        $this->postJson('/api/webhooks/shopify/customers/update', $payload, [
+            'X-Shopify-Webhook-Id' => 'customer-hook-766',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        Queue::assertNotPushed(ImportShopifyCustomerJob::class);
+        $this->assertDatabaseHas('customers', [
+            'shopify_customer_id' => '766',
+            'email' => 'asha@example.com',
+            'phone' => '9999999999',
+        ]);
+        $this->assertDatabaseHas('customer_addresses', [
+            'address1' => 'Market Road',
+            'pincode' => '400001',
+        ]);
+    }
+
+    public function test_shopify_inventory_webhook_is_queued_for_sync(): void
+    {
+        Queue::fake();
+
+        $payload = [
+            'inventory_item_id' => 123456,
+            'location_id' => 999,
+            'available' => 8,
+        ];
+
+        $this->postJson('/api/webhooks/shopify/inventory-levels/update', $payload, [
+            'X-Shopify-Webhook-Id' => 'inventory-hook-123456',
+        ])->assertOk();
+
+        $this->assertDatabaseCount('webhook_logs', 1);
+        Queue::assertPushedOn('shopify-webhooks', SyncShopifyInventoryLevelJob::class);
+    }
+
+    public function test_shopify_inventory_webhook_updates_variant_immediately_when_queue_is_disabled(): void
+    {
+        Queue::fake();
+        config(['services.shopify.webhook_queue_enabled' => false]);
+
+        $product = Product::create([
+            'shopify_product_id' => '457',
+            'name' => 'Giloy Juice',
+            'status' => 'active',
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'shopify_variant_id' => '790',
+            'sku' => 'GILOY-1L',
+            'name' => '1 L',
+            'price' => 399.00,
+            'meta' => [
+                'inventory_item_id' => '123456',
+                'quantity_available' => 14,
+            ],
+        ]);
+
+        $payload = [
+            'inventory_item_id' => 123456,
+            'location_id' => 999,
+            'available' => 8,
+        ];
+
+        $this->postJson('/api/webhooks/shopify/inventory-levels/update', $payload, [
+            'X-Shopify-Webhook-Id' => 'inventory-hook-direct-123456',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        Queue::assertNotPushed(SyncShopifyInventoryLevelJob::class);
+        $variant->refresh();
+        $this->assertSame(8, data_get($variant->meta, 'quantity_available'));
+        $this->assertSame(999, data_get($variant->meta, 'inventory_level.location_id'));
     }
 
     public function test_shopify_checkout_webhook_is_queued_for_abandoned_order_ingestion(): void

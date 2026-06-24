@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Jobs\ImportShopifyAbandonedCheckoutJob;
+use App\Jobs\ImportShopifyCustomerJob;
 use App\Jobs\ImportShopifyOrderJob;
 use App\Jobs\ImportShopifyProductJob;
+use App\Jobs\SyncShopifyInventoryLevelJob;
 use App\Models\WebhookLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -40,6 +42,14 @@ class ShopifyWebhookService
             $this->handleProductWebhook($log, $payload);
         }
 
+        if ($log->wasRecentlyCreated && str_starts_with($topic, 'customers/')) {
+            $this->handleCustomerWebhook($log);
+        }
+
+        if ($log->wasRecentlyCreated && str_starts_with($topic, 'inventory_levels/')) {
+            $this->handleInventoryWebhook($log, $payload);
+        }
+
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'checkouts/')) {
             $this->handleCheckoutWebhook($log);
         }
@@ -70,6 +80,31 @@ class ShopifyWebhookService
         }
 
         app(ShopifyProductImportService::class)->importPayload($payload, $log);
+    }
+
+    private function handleCustomerWebhook(WebhookLog $log): void
+    {
+        if ($this->queueEnabled()) {
+            ImportShopifyCustomerJob::dispatch($log->id)->onQueue('shopify-webhooks');
+
+            return;
+        }
+
+        app(ShopifyAdminCustomerSyncService::class)->importWebhook($log);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function handleInventoryWebhook(WebhookLog $log, array $payload): void
+    {
+        if ($this->queueEnabled()) {
+            SyncShopifyInventoryLevelJob::dispatch($log->id)->onQueue('shopify-webhooks');
+
+            return;
+        }
+
+        app(ShopifyProductImportService::class)->importInventoryPayload($payload, $log);
     }
 
     private function handleCheckoutWebhook(WebhookLog $log): void

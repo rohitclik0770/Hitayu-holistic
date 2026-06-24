@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use App\Models\WebhookLog;
 use Illuminate\Support\Arr;
 
 class ShopifyAdminCustomerSyncService
@@ -48,6 +49,28 @@ class ShopifyAdminCustomerSyncService
         return ['imported' => $imported, 'pages' => $pages];
     }
 
+    public function importWebhook(WebhookLog $webhookLog): ?Customer
+    {
+        $payload = $this->arrayValue($webhookLog->payload);
+
+        if ($webhookLog->topic === 'customers/delete') {
+            $customer = Customer::where('shopify_customer_id', $this->stringValue(Arr::get($payload, 'id')))->first();
+
+            if ($customer instanceof Customer) {
+                $customer->delete();
+            }
+
+            $webhookLog->update(['status' => 'processed', 'processed_at' => now()]);
+
+            return $customer;
+        }
+
+        $customer = $this->upsertCustomer($payload);
+        $webhookLog->update(['status' => 'processed', 'processed_at' => now()]);
+
+        return $customer;
+    }
+
     /**
      * @param  array<string, mixed>  $response
      * @return list<array<string, mixed>>
@@ -82,13 +105,14 @@ class ShopifyAdminCustomerSyncService
         $defaultAddress = $this->arrayValue(Arr::get($payload, 'default_address', []));
         $name = trim($firstName.' '.$lastName) ?: $this->stringValue(Arr::get($defaultAddress, 'name'), 'Shopify Customer');
 
-        $customer = Customer::updateOrCreate(
+        $customer = Customer::withTrashed()->updateOrCreate(
             ['shopify_customer_id' => $customerId],
             [
                 'name' => $name,
                 'email' => $this->nullableString(Arr::get($payload, 'email')),
                 'phone' => $this->nullableString(Arr::get($payload, 'phone') ?: Arr::get($defaultAddress, 'phone')),
                 'tags' => array_values(array_filter(array_map('trim', explode(',', $this->stringValue(Arr::get($payload, 'tags')))))),
+                'deleted_at' => null,
             ]
         );
 

@@ -14,6 +14,10 @@ Route::prefix('webhooks')->name('api.webhooks.')->group(function (): void {
     Route::post('shopify/products/create', [WebhookController::class, 'shopifyProductCreated'])->name('shopify.products.create');
     Route::post('shopify/products/update', [WebhookController::class, 'shopifyProductUpdated'])->name('shopify.products.update');
     Route::post('shopify/products/delete', [WebhookController::class, 'shopifyProductDeleted'])->name('shopify.products.delete');
+    Route::post('shopify/customers/create', [WebhookController::class, 'shopifyCustomerCreated'])->name('shopify.customers.create');
+    Route::post('shopify/customers/update', [WebhookController::class, 'shopifyCustomerUpdated'])->name('shopify.customers.update');
+    Route::post('shopify/customers/delete', [WebhookController::class, 'shopifyCustomerDeleted'])->name('shopify.customers.delete');
+    Route::post('shopify/inventory-levels/update', [WebhookController::class, 'shopifyInventoryLevelUpdated'])->name('shopify.inventory-levels.update');
 
     Route::post('shiprocket/tracking', [WebhookController::class, 'shiprocketTracking'])->name('shiprocket.tracking');
     Route::post('shiprocket/ndr', [WebhookController::class, 'shiprocketNdr'])->name('shiprocket.ndr');

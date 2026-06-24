@@ -45,6 +45,44 @@ class ShopifyProductImportService
     }
 
     /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function importInventoryPayload(array $payload, ?WebhookLog $webhookLog = null): ?ProductVariant
+    {
+        $inventoryItemId = $this->nullableString(Arr::get($payload, 'inventory_item_id'));
+
+        if ($inventoryItemId === null) {
+            $webhookLog?->update(['status' => 'skipped', 'processed_at' => now()]);
+
+            return null;
+        }
+
+        $variant = ProductVariant::query()
+            ->where('meta->inventory_item_id', $inventoryItemId)
+            ->orWhere('meta->inventory_item_id', (int) $inventoryItemId)
+            ->first();
+
+        if (! $variant instanceof ProductVariant) {
+            $webhookLog?->update(['status' => 'skipped', 'processed_at' => now()]);
+
+            return null;
+        }
+
+        $meta = is_array($variant->meta) ? $variant->meta : [];
+        $meta['inventory_item_id'] = $inventoryItemId;
+
+        if (is_numeric(Arr::get($payload, 'available'))) {
+            $meta['quantity_available'] = (int) Arr::get($payload, 'available');
+        }
+
+        $meta['inventory_level'] = $payload;
+        $variant->update(['meta' => $meta]);
+        $webhookLog?->update(['status' => 'processed', 'processed_at' => now()]);
+
+        return $variant;
+    }
+
+    /**
      * @param  array<string, mixed>  $node
      */
     public function importGraphqlProduct(array $node): Product
@@ -103,10 +141,30 @@ class ShopifyProductImportService
                 'sku' => $this->nullableString(Arr::get($payload, 'sku')),
                 'price' => $this->floatValue(Arr::get($payload, 'price.amount', Arr::get($payload, 'price'))),
                 'weight' => $this->nullableFloat(Arr::get($payload, 'weight')),
-                'meta' => $payload,
+                'meta' => $this->variantMeta($payload),
                 'deleted_at' => null,
             ]
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function variantMeta(array $payload): array
+    {
+        $meta = $payload;
+        $quantity = Arr::get($payload, 'quantity_available', Arr::get($payload, 'quantityAvailable', Arr::get($payload, 'inventory_quantity')));
+
+        if (is_numeric($quantity)) {
+            $meta['quantity_available'] = (int) $quantity;
+        }
+
+        if (($inventoryItemId = $this->nullableString(Arr::get($payload, 'inventory_item_id'))) !== null) {
+            $meta['inventory_item_id'] = $inventoryItemId;
+        }
+
+        return $meta;
     }
 
     /**
