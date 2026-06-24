@@ -86,12 +86,12 @@ class OrderController extends Controller
         $this->authorize('view', $order);
 
         try {
-            $paymentLink = $orderActionService->payPartial($order, $request->amount(), $request->remarks('Customer confirmed order with partial payment.'));
+            $transaction = $orderActionService->payPartial($order, $request->amount(), $request->remarks('Customer confirmed order with partial payment.'));
         } catch (InvalidArgumentException $exception) {
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Partial payment link is ready: '.$paymentLink->url);
+        return back()->with('success', 'Partial payment recorded: '.($transaction->currency ?: 'INR').' '.number_format((float) $transaction->amount, 2).'. Shipment handoff created.');
     }
 
     public function reject(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse

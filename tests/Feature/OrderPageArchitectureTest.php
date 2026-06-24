@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
+use App\Models\PaymentTransaction;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -217,5 +218,103 @@ class OrderPageArchitectureTest extends TestCase
             ->assertOk()
             ->assertSee($codOrder->order_number)
             ->assertDontSee($checkoutOrder->order_number);
+    }
+
+    public function test_cod_recovery_row_exposes_customer_response_actions(): void
+    {
+        $user = User::factory()->create();
+        $codOrder = Order::factory()->create([
+            'order_number' => '#COD-9301',
+            'source' => 'shopify',
+            'payment_status' => 'pending',
+            'raw_payload' => [
+                'financial_status' => 'pending',
+                'payment_gateway_names' => ['Cash on Delivery (COD)'],
+            ],
+        ]);
+
+        $this->actingAs($user)
+            ->getJson(route('sales.abandoned-orders', ['recovery_type' => 'cod', 'draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee($codOrder->order_number)
+            ->assertSee('Pay Later')
+            ->assertSee('Record Partial')
+            ->assertSee('Rejected by Customer', false);
+    }
+
+    public function test_cod_pay_later_confirms_order_and_creates_shipment_handoff(): void
+    {
+        $user = User::factory()->create();
+        $order = Order::factory()->create([
+            'payment_status' => 'pending',
+            'source' => 'shopify',
+            'raw_payload' => [
+                'payment_gateway_names' => ['Cash on Delivery (COD)'],
+            ],
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('orders.pay-later', $order), [
+                'remarks' => 'Customer confirmed COD.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'payment_status' => 'pending',
+            'status' => 'SHIPMENT_CREATED',
+        ]);
+        $this->assertContains('converted_to_order', $order->refresh()->tags);
+        $this->assertDatabaseHas('shipments', [
+            'order_id' => $order->id,
+            'current_status' => 'created',
+        ]);
+        $this->assertDatabaseHas('order_status_histories', [
+            'order_id' => $order->id,
+            'to_status' => 'CONFIRMED',
+        ]);
+        $this->assertDatabaseHas('order_status_histories', [
+            'order_id' => $order->id,
+            'to_status' => 'SHIPMENT_CREATED',
+        ]);
+    }
+
+    public function test_cod_partial_payment_records_collection_and_creates_shipment_handoff(): void
+    {
+        $user = User::factory()->create();
+        $order = Order::factory()->create([
+            'payment_status' => 'pending',
+            'grand_total' => 1500.00,
+            'source' => 'shopify',
+            'raw_payload' => [
+                'payment_gateway_names' => ['Cash on Delivery (COD)'],
+            ],
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('orders.pay-partial', $order), [
+                'amount' => 500,
+                'remarks' => 'Customer paid partial amount by UPI.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'payment_status' => 'authorized',
+            'status' => 'SHIPMENT_CREATED',
+        ]);
+        $this->assertDatabaseHas('payments', [
+            'order_id' => $order->id,
+            'provider' => 'manual_collection',
+            'status' => 'authorized',
+            'amount' => 500.00,
+        ]);
+        $this->assertSame(1, PaymentTransaction::where('order_id', $order->id)->where('amount', 500.00)->count());
+        $this->assertDatabaseHas('shipments', [
+            'order_id' => $order->id,
+            'current_status' => 'created',
+        ]);
     }
 }

@@ -73,7 +73,7 @@ class PayUService
             return false;
         }
 
-        $expected = hash('sha512', implode('|', [
+        $hashParts = [
             $salt,
             (string) ($payload['status'] ?? ''),
             '', '', '', '', '', '', '', '', '', '',
@@ -83,8 +83,28 @@ class PayUService
             (string) ($payload['amount'] ?? ''),
             (string) ($payload['txnid'] ?? ''),
             (string) config('services.payu.key'),
-        ]));
+        ];
+
+        if (isset($payload['additionalCharges']) && $payload['additionalCharges'] !== '') {
+            array_unshift($hashParts, (string) $payload['additionalCharges']);
+        }
+
+        $expected = hash('sha512', implode('|', $hashParts));
 
         return hash_equals($expected, $hash);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function responseIsAuthentic(array $payload, PaymentLink $paymentLink): bool
+    {
+        $txnid = (string) ($payload['txnid'] ?? '');
+        $amount = (float) ($payload['amount'] ?? 0);
+
+        return $txnid !== ''
+            && hash_equals((string) $paymentLink->link_id, $txnid)
+            && abs($amount - (float) $paymentLink->amount) < 0.01
+            && $this->responseHashIsValid($payload);
     }
 }

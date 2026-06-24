@@ -8,7 +8,9 @@ use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
 use App\Models\OrderAssignment;
+use App\Models\Payment;
 use App\Models\PaymentLink;
+use App\Models\PaymentTransaction;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -20,6 +22,8 @@ class OrderActionService
         private readonly OrderAssignmentService $orderAssignmentService,
         private readonly OrderWorkflowService $orderWorkflowService,
         private readonly PayUService $payUService,
+        private readonly CashfreeService $cashfreeService,
+        private readonly ShiprocketService $shiprocketService,
     ) {}
 
     public function convert(Order $order, string $remarks): Order
@@ -38,17 +42,23 @@ class OrderActionService
         return $order->paymentLinks()
             ->whereIn('status', ['created', 'sent'])
             ->latest('id')
-            ->first() ?: $this->payUService->generatePaymentLink($order->fresh());
+            ->first() ?: $this->generatePaymentLink($order->fresh());
     }
 
     public function payLater(Order $order, string $remarks): Order
     {
-        $order->forceFill(['payment_status' => PaymentStatus::Pending])->save();
+        return DB::transaction(function () use ($order, $remarks): Order {
+            $order->forceFill(['payment_status' => PaymentStatus::Pending])->save();
+            $confirmed = $this->markConverted($order->refresh(), $remarks, [
+                'payment_option' => 'pay_later',
+                'payment_mode' => 'cod',
+            ]);
 
-        return $this->markConverted($order, $remarks);
+            return $this->createShipmentHandoff($confirmed, 'COD pay later confirmed. Shipment handoff created.');
+        });
     }
 
-    public function payPartial(Order $order, float $amount, string $remarks): PaymentLink
+    public function payPartial(Order $order, float $amount, string $remarks): PaymentTransaction
     {
         if ($this->paymentValue($order) === PaymentStatus::Paid->value) {
             throw new InvalidArgumentException('This order is already paid.');
@@ -58,11 +68,56 @@ class OrderActionService
             throw new InvalidArgumentException('Partial payment amount must be less than the order total.');
         }
 
-        $this->markConverted($order, $remarks);
-        $paymentLink = $this->payUService->generatePaymentLink($order->fresh());
-        $paymentLink->update(['amount' => $amount]);
+        return DB::transaction(function () use ($order, $amount, $remarks): PaymentTransaction {
+            $payment = Payment::create([
+                'order_id' => $order->id,
+                'provider' => 'manual_collection',
+                'provider_payment_id' => 'manual_'.$order->id.'_'.Str::lower(Str::random(12)),
+                'status' => PaymentStatus::Authorized,
+                'amount' => $amount,
+                'currency' => $order->currency ?: 'INR',
+                'raw_payload' => [
+                    'payment_option' => 'pay_partial',
+                    'remarks' => $remarks,
+                    'recorded_by' => auth()->id(),
+                ],
+                'paid_at' => now(),
+            ]);
 
-        return $paymentLink->fresh();
+            $transaction = PaymentTransaction::create([
+                'order_id' => $order->id,
+                'payment_id' => $payment->id,
+                'provider' => 'manual_collection',
+                'transaction_id' => $payment->provider_payment_id,
+                'payment_mode' => 'partial_cod_collection',
+                'status' => PaymentStatus::Authorized->value,
+                'amount' => $amount,
+                'currency' => $order->currency ?: 'INR',
+                'gateway_response' => [
+                    'remarks' => $remarks,
+                    'recorded_by' => auth()->id(),
+                ],
+                'transaction_at' => now(),
+            ]);
+
+            $order->forceFill(['payment_status' => PaymentStatus::Authorized])->save();
+            $confirmed = $this->markConverted($order->refresh(), $remarks, [
+                'payment_option' => 'pay_partial',
+                'payment_mode' => 'partial_cod_collection',
+                'partial_amount' => $amount,
+            ]);
+            $this->createShipmentHandoff($confirmed, 'COD partial payment confirmed. Shipment handoff created.');
+
+            return $transaction->fresh();
+        });
+    }
+
+    private function generatePaymentLink(Order $order): PaymentLink
+    {
+        return match (strtolower((string) config('services.payment_provider', 'payu'))) {
+            'cashfree' => $this->cashfreeService->generatePaymentLink($order),
+            default => $this->payUService->generatePaymentLink($order),
+        };
     }
 
     public function reject(Order $order, string $remarks): Order
@@ -107,11 +162,11 @@ class OrderActionService
         return $assignee;
     }
 
-    private function markConverted(Order $order, string $remarks): Order
+    private function markConverted(Order $order, string $remarks, array $meta = []): Order
     {
         $targetStatus = $this->paymentValue($order) === PaymentStatus::Paid->value
             ? OrderStatus::VerificationPending
-            : OrderStatus::PaymentPending;
+            : OrderStatus::Confirmed;
 
         $order->forceFill([
             'tags' => array_values(array_unique(array_filter([...(array) $order->tags, 'converted_to_order']))),
@@ -121,6 +176,21 @@ class OrderActionService
         return $this->orderWorkflowService->transition($order->refresh(), $targetStatus, $remarks, [
             'action' => 'convert_to_order',
             'source' => $order->source,
+        ] + $meta);
+    }
+
+    private function createShipmentHandoff(Order $order, string $note): Order
+    {
+        $shipment = $this->shiprocketService->createShipmentPlaceholder($order);
+
+        $shipment->forceFill([
+            'current_status' => 'created',
+            'current_status_at' => now(),
+        ])->save();
+
+        return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::ShipmentCreated, $note, [
+            'action' => 'shiprocket_handoff',
+            'shipment_id' => $shipment->id,
         ]);
     }
 

@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\ShipmentController;
 use App\Http\Controllers\Admin\UserPreferenceController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\CashfreeCheckoutController;
 use App\Http\Controllers\IvrWebhookController;
 use App\Http\Controllers\PayUCheckoutController;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +28,8 @@ Route::middleware('guest')->group(function (): void {
 Route::match(['get', 'post'], '/webhook', IvrWebhookController::class)->name('ivr.public-webhook');
 Route::get('/payu/checkout/{order}', [PayUCheckoutController::class, 'checkout'])->name('payu.checkout');
 Route::post('/payu/response', [PayUCheckoutController::class, 'response'])->name('payu.response');
+Route::get('/cashfree/checkout/{order}', [CashfreeCheckoutController::class, 'checkout'])->name('cashfree.checkout');
+Route::get('/cashfree/return/{order}', [CashfreeCheckoutController::class, 'returned'])->name('cashfree.return');
 
 Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/dashboard', CrmDashboardController::class)->name('dashboard');

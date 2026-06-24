@@ -4,6 +4,10 @@
     $isConverted = in_array('converted_to_order', (array) $order->tags, true);
     $isUnpaid = $payment !== 'paid';
     $isConfirmedUnpaid = ($segment ?? null) === 'confirmed-orders' && $isUnpaid;
+    $gateways = array_map('strtolower', (array) data_get($order->raw_payload, 'payment_gateway_names', []));
+    $gateway = strtolower((string) data_get($order->raw_payload, 'gateway', ''));
+    $isCodOrder = $order->source === 'shopify' && (str_contains($gateway, 'cod') || str_contains($gateway, 'cash on delivery') || collect($gateways)->contains(fn ($value) => str_contains($value, 'cod') || str_contains($value, 'cash on delivery')));
+    $showCodVerificationActions = $isUnpaid && ! $isConverted && ($isConfirmedUnpaid || (($segment ?? null) === 'abandoned-orders' && $isCodOrder));
     $openPaymentLink = $order->paymentLinks->first(fn ($link) => in_array($link->status, ['created', 'sent'], true));
 @endphp
 
@@ -16,7 +20,7 @@
             <a href="{{ route('orders.show', $order) }}" class="dropdown-item">
                 <i class="ti ti-eye me-1"></i>View Order
             </a>
-            @if ($isConfirmedUnpaid)
+            @if ($showCodVerificationActions)
                 <div class="dropdown-divider"></div>
                 <form method="POST" action="{{ route('orders.call-customer', $order) }}">
                     @csrf
@@ -33,13 +37,13 @@
                 </form>
                 <form method="POST" action="{{ route('orders.pay-later', $order) }}">
                     @csrf
-                    <input type="hidden" name="remarks" value="Pay Later and convert from confirmed unpaid order.">
+                    <input type="hidden" name="remarks" value="COD accepted. Customer will pay at delivery.">
                     <button type="submit" class="dropdown-item">
-                        <i class="ti ti-clock-dollar me-1"></i>Pay Later & Convert
+                        <i class="ti ti-clock-dollar me-1"></i>Pay Later / Keep COD
                     </button>
                 </form>
                 <button type="button" class="dropdown-item js-order-partial-payment" data-action-url="{{ route('orders.pay-partial', $order) }}" data-order-total="{{ number_format((float) $order->grand_total, 2, '.', '') }}" data-order-total-label="{{ $order->currency ?: 'INR' }} {{ number_format((float) $order->grand_total, 2) }}">
-                    <i class="ti ti-cash me-1"></i>Pay Partial & Convert
+                    <i class="ti ti-cash me-1"></i>Record Partial & Confirm
                 </button>
                 <div class="dropdown-divider"></div>
                 <button type="button" class="dropdown-item text-danger js-order-reject" data-action-url="{{ route('orders.reject', $order) }}">

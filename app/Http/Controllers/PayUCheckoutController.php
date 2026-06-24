@@ -36,11 +36,13 @@ class PayUCheckoutController extends Controller
         $paymentLink = PaymentLink::query()->where('link_id', $payload['txnid'] ?? null)->first();
         $order = $paymentLink?->order;
         $status = strtolower((string) ($payload['status'] ?? 'failed'));
-        $isPaid = $status === 'success' && $payUService->responseHashIsValid($payload);
+        $isPaid = $paymentLink !== null
+            && $status === 'success'
+            && $payUService->responseIsAuthentic($payload, $paymentLink);
 
         if ($order) {
             Payment::updateOrCreate(
-                ['provider' => 'payu', 'provider_payment_id' => $payload['mihpayid'] ?? $payload['txnid'] ?? null],
+                ['provider' => 'payu', 'provider_payment_id' => (string) ($payload['mihpayid'] ?? $payload['txnid'])],
                 [
                     'order_id' => $order->id,
                     'provider_order_id' => $payload['txnid'] ?? null,

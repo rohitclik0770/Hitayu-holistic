@@ -74,6 +74,7 @@ class OrderDataTableService
     {
         return match ($status) {
             'VERIFICATION_PENDING', 'PAYMENT_PENDING', 'PICKING', 'PICKUP_SCHEDULED' => 'warning',
+            'CONFIRMED' => 'success',
             'VERIFIED', 'PAYMENT_PAID', 'PACKED', 'SHIPMENT_CREATED', 'AWB_ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY' => 'info',
             'DELIVERED' => 'success',
             'CANCELLED', 'REFUNDED', 'NDR', 'RTO_INITIATED', 'RTO_RECEIVED' => 'danger',

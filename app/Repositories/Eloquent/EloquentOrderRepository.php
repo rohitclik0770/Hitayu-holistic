@@ -85,7 +85,11 @@ class EloquentOrderRepository implements OrderRepositoryInterface
     {
         return match ($segment) {
             'confirmed-orders' => $query
-                ->where('payment_status', PaymentStatus::Paid->value)
+                ->where(function (Builder $query): void {
+                    $query
+                        ->where('payment_status', PaymentStatus::Paid->value)
+                        ->orWhereJsonContains('tags', 'converted_to_order');
+                })
                 ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value]),
             'abandoned-orders' => $query
                 ->where('payment_status', PaymentStatus::Pending->value)

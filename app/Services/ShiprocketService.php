@@ -13,7 +13,7 @@ class ShiprocketService
             ['order_id' => $order->id],
             [
                 'current_status' => 'created',
-                'current_shipping_status' => 'created',
+                'current_status_at' => now(),
             ]
         );
     }

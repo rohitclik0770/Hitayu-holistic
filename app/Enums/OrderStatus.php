@@ -6,6 +6,7 @@ enum OrderStatus: string
 {
     case ShopifyReceived = 'SHOPIFY_RECEIVED';
     case OrderCreated = 'ORDER_CREATED';
+    case Confirmed = 'CONFIRMED';
     case PaymentPending = 'PAYMENT_PENDING';
     case PaymentPaid = 'PAYMENT_PAID';
     case VerificationPending = 'VERIFICATION_PENDING';
