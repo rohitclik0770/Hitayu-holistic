@@ -32,14 +32,44 @@ class ShopifyWebhookService
         }
 
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'orders/')) {
-            ImportShopifyOrderJob::dispatch($log->id)->onQueue('shopify-webhooks');
+            $this->handleOrderWebhook($log);
         }
 
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'products/')) {
-            ImportShopifyProductJob::dispatch($log->id)->onQueue('shopify-webhooks');
+            $this->handleProductWebhook($log, $payload);
         }
 
         return $log;
+    }
+
+    private function handleOrderWebhook(WebhookLog $log): void
+    {
+        if ($this->queueEnabled()) {
+            ImportShopifyOrderJob::dispatch($log->id)->onQueue('shopify-webhooks');
+
+            return;
+        }
+
+        app(ShopifyOrderImportService::class)->import($log);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function handleProductWebhook(WebhookLog $log, array $payload): void
+    {
+        if ($this->queueEnabled()) {
+            ImportShopifyProductJob::dispatch($log->id)->onQueue('shopify-webhooks');
+
+            return;
+        }
+
+        app(ShopifyProductImportService::class)->importPayload($payload, $log);
+    }
+
+    private function queueEnabled(): bool
+    {
+        return (bool) config('services.shopify.webhook_queue_enabled', true);
     }
 
     private function isAuthentic(Request $request): bool

@@ -41,6 +41,46 @@ class CrmWebhookTest extends TestCase
         Queue::assertPushed(ImportShopifyOrderJob::class, 1);
     }
 
+    public function test_shopify_order_webhook_imports_immediately_when_queue_is_disabled(): void
+    {
+        Queue::fake();
+        config(['services.shopify.webhook_queue_enabled' => false]);
+
+        $payload = [
+            'id' => 124,
+            'name' => '#1002',
+            'email' => 'customer@example.com',
+            'phone' => '9876543210',
+            'financial_status' => 'paid',
+            'total_price' => '1200.00',
+            'line_items' => [],
+            'customer' => [
+                'id' => 321,
+                'first_name' => 'Test',
+                'last_name' => 'Customer',
+                'email' => 'customer@example.com',
+                'phone' => '9876543210',
+            ],
+        ];
+
+        $this->postJson('/api/webhooks/shopify/orders/create', $payload, [
+            'X-Shopify-Webhook-Id' => 'hook-124',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        Queue::assertNotPushed(ImportShopifyOrderJob::class);
+        $this->assertDatabaseHas('orders', [
+            'shopify_order_id' => '124',
+            'order_number' => '#1002',
+        ]);
+        $this->assertDatabaseHas('webhook_logs', [
+            'provider' => 'shopify',
+            'topic' => 'orders/create',
+            'event_id' => 'hook-124',
+            'status' => 'processed',
+        ]);
+    }
+
     public function test_shopify_product_webhook_is_queued_for_ingestion(): void
     {
         Queue::fake();
