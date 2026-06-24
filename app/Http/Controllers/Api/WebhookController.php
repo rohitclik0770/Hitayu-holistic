@@ -43,6 +43,20 @@ class WebhookController extends Controller
         return response()->json(['status' => $log->status]);
     }
 
+    public function shopifyCheckoutCreated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'checkouts/create');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyCheckoutUpdated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'checkouts/update');
+
+        return response()->json(['status' => $log->status]);
+    }
+
     public function shopifyProductCreated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
     {
         $log = $service->receive($request, 'products/create');

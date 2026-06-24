@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\ImportShopifyAbandonedCheckoutJob;
 use App\Jobs\ImportShopifyOrderJob;
 use App\Jobs\ImportShopifyProductJob;
 use App\Models\WebhookLog;
@@ -39,6 +40,10 @@ class ShopifyWebhookService
             $this->handleProductWebhook($log, $payload);
         }
 
+        if ($log->wasRecentlyCreated && str_starts_with($topic, 'checkouts/')) {
+            $this->handleCheckoutWebhook($log);
+        }
+
         return $log;
     }
 
@@ -65,6 +70,17 @@ class ShopifyWebhookService
         }
 
         app(ShopifyProductImportService::class)->importPayload($payload, $log);
+    }
+
+    private function handleCheckoutWebhook(WebhookLog $log): void
+    {
+        if ($this->queueEnabled()) {
+            ImportShopifyAbandonedCheckoutJob::dispatch($log->id)->onQueue('shopify-webhooks');
+
+            return;
+        }
+
+        app(ShopifyAbandonedCheckoutSyncService::class)->importWebhook($log);
     }
 
     private function queueEnabled(): bool

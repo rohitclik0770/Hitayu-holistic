@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\WebhookLog;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,22 @@ class ShopifyAbandonedCheckoutSyncService
         } while ($remaining > 0 && $pageInfo !== null);
 
         return ['imported' => $imported, 'pages' => $pages];
+    }
+
+    public function importWebhook(WebhookLog $webhookLog): ?Order
+    {
+        $checkout = $this->arrayValue($webhookLog->payload);
+
+        if ($this->isCompletedCheckout($checkout)) {
+            $webhookLog->update(['status' => 'skipped', 'processed_at' => now()]);
+
+            return null;
+        }
+
+        $order = $this->import($checkout);
+        $webhookLog->update(['status' => 'processed', 'processed_at' => now()]);
+
+        return $order;
     }
 
     /**

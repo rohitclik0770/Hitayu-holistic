@@ -9,6 +9,8 @@ Route::prefix('webhooks')->name('api.webhooks.')->group(function (): void {
     Route::post('shopify/orders/updated', [WebhookController::class, 'shopifyOrderUpdated'])->name('shopify.orders.updated');
     Route::post('shopify/orders/cancelled', [WebhookController::class, 'shopifyOrderCancelled'])->name('shopify.orders.cancelled');
     Route::post('shopify/refunds/create', [WebhookController::class, 'shopifyRefundCreated'])->name('shopify.refunds.create');
+    Route::post('shopify/checkouts/create', [WebhookController::class, 'shopifyCheckoutCreated'])->name('shopify.checkouts.create');
+    Route::post('shopify/checkouts/update', [WebhookController::class, 'shopifyCheckoutUpdated'])->name('shopify.checkouts.update');
     Route::post('shopify/products/create', [WebhookController::class, 'shopifyProductCreated'])->name('shopify.products.create');
     Route::post('shopify/products/update', [WebhookController::class, 'shopifyProductUpdated'])->name('shopify.products.update');
     Route::post('shopify/products/delete', [WebhookController::class, 'shopifyProductDeleted'])->name('shopify.products.delete');

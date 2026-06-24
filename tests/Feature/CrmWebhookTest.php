@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ShipmentStatus;
+use App\Jobs\ImportShopifyAbandonedCheckoutJob;
 use App\Jobs\ImportShopifyOrderJob;
 use App\Jobs\ImportShopifyProductJob;
 use App\Models\Order;
@@ -115,6 +116,73 @@ class CrmWebhookTest extends TestCase
 
         $this->assertDatabaseCount('webhook_logs', 1);
         Queue::assertPushedOn('shopify-webhooks', ImportShopifyProductJob::class);
+    }
+
+    public function test_shopify_checkout_webhook_is_queued_for_abandoned_order_ingestion(): void
+    {
+        Queue::fake();
+
+        $payload = [
+            'id' => 555,
+            'token' => 'checkout-token-555',
+            'email' => 'abandoned@example.com',
+            'total_price' => '799.00',
+            'line_items' => [],
+        ];
+
+        $this->postJson('/api/webhooks/shopify/checkouts/create', $payload, [
+            'X-Shopify-Webhook-Id' => 'checkout-hook-555',
+        ])->assertOk();
+
+        $this->assertDatabaseCount('webhook_logs', 1);
+        Queue::assertPushedOn('shopify-webhooks', ImportShopifyAbandonedCheckoutJob::class);
+    }
+
+    public function test_shopify_checkout_webhook_imports_immediately_when_queue_is_disabled(): void
+    {
+        Queue::fake();
+        config(['services.shopify.webhook_queue_enabled' => false]);
+
+        $payload = [
+            'id' => 556,
+            'token' => 'checkout-token-556',
+            'email' => 'abandoned@example.com',
+            'phone' => '7777777777',
+            'subtotal_price' => '799.00',
+            'total_discounts' => '0.00',
+            'total_tax' => '0.00',
+            'total_price' => '799.00',
+            'payment_due' => '799.00',
+            'currency' => 'INR',
+            'line_items' => [
+                [
+                    'id' => 999,
+                    'product_id' => 888,
+                    'variant_id' => 777,
+                    'title' => 'Herbal Pack',
+                    'sku' => 'HERBAL-1',
+                    'price' => '799.00',
+                    'quantity' => 1,
+                ],
+            ],
+        ];
+
+        $this->postJson('/api/webhooks/shopify/checkouts/update', $payload, [
+            'X-Shopify-Webhook-Id' => 'checkout-hook-556',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        Queue::assertNotPushed(ImportShopifyAbandonedCheckoutJob::class);
+        $this->assertDatabaseHas('orders', [
+            'source' => 'shopify_abandoned_checkout',
+            'source_reference' => 'checkout-token-556',
+            'order_number' => 'CHK-checkout-token-556',
+            'payment_status' => 'pending',
+        ]);
+        $this->assertDatabaseHas('order_items', [
+            'shopify_line_item_id' => '999',
+            'sku' => 'HERBAL-1',
+        ]);
     }
 
     public function test_shopify_storefront_product_payload_is_imported(): void
