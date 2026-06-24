@@ -94,13 +94,13 @@
         </div>
     </div>
 
-    {{-- <div class="alert alert-info d-flex align-items-start gap-2">
+    <div class="alert alert-info d-flex align-items-start gap-2">
         <i class="ti ti-webhook fs-20 mt-1"></i>
         <div>
-            <strong>Webhook:</strong>
+            <div><strong>IVR Webhook:</strong> Share this URL with the IVR provider.</div>
             <code>{{ url('/webhook') }}?mobileno=#CNUM#&Time=#START#&VMN=#VMN#&END=#END#&DURATION=#DURATION#&EXENO=#EXENO#&RFN=#RFN#&STAT=#STAT#&REC=#REC#</code>
         </div>
-    </div> --}}
+    </div>
 
     <div class="row g-3">
         @forelse ($calls as $call)
