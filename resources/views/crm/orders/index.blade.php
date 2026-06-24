@@ -16,23 +16,25 @@
         <x-admin.stat-card label="Payment Pending" :value="$stats['pending_payment']" icon="ti ti-clock" color="warning" />
         <x-admin.stat-card label="Verification" :value="$stats['verification_pending']" icon="ti ti-shield-check" color="info" />
         @if (($segment ?? null) === 'abandoned-orders')
-            <x-admin.stat-card label="Abandoned Checkouts" :value="$stats['abandoned_checkouts']" icon="ti ti-shopping-cart-x" color="danger" />
+            <x-admin.stat-card label="Recovery Orders" :value="$stats['recovery_orders']" icon="ti ti-shopping-cart-x" color="danger" />
         @endif
     </div>
 
-    @if (($segment ?? null) === 'confirmed-orders')
+    @if (($segment ?? null) === 'abandoned-orders')
         <div class="card mb-3">
             <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div>
-                    <h6 class="mb-1">Payment View</h6>
-                    {{-- <p class="text-muted mb-0 small">Switch between paid and unpaid confirmed orders.</p> --}}
+                    <h6 class="mb-1">Recovery Type</h6>
                 </div>
-                <div class="btn-group" role="group" aria-label="Confirmed order payment filters">
-                    <a href="{{ route('sales.confirmed-orders', ['payment_status' => 'paid']) }}" class="btn {{ $filters['payment_status'] === 'paid' ? 'btn-success' : 'btn-outline-success' }}">
-                        <i class="ti ti-circle-check me-1"></i>Paid
+                <div class="btn-group" role="group" aria-label="Recovery type filters">
+                    <a href="{{ route('sales.abandoned-orders') }}" class="btn {{ $filters['recovery_type'] === '' ? 'btn-primary' : 'btn-outline-primary' }}">
+                        <i class="ti ti-list me-1"></i>All
                     </a>
-                    <a href="{{ route('sales.confirmed-orders', ['payment_status' => 'pending']) }}" class="btn {{ $filters['payment_status'] === 'pending' ? 'btn-warning' : 'btn-outline-warning' }}">
-                        <i class="ti ti-clock-dollar me-1"></i>Unpaid
+                    <a href="{{ route('sales.abandoned-orders', ['recovery_type' => 'abandoned']) }}" class="btn {{ $filters['recovery_type'] === 'abandoned' ? 'btn-danger' : 'btn-outline-danger' }}">
+                        <i class="ti ti-shopping-cart-x me-1"></i>Abandoned
+                    </a>
+                    <a href="{{ route('sales.abandoned-orders', ['recovery_type' => 'cod']) }}" class="btn {{ $filters['recovery_type'] === 'cod' ? 'btn-warning' : 'btn-outline-warning' }}">
+                        <i class="ti ti-cash me-1"></i>COD
                     </a>
                 </div>
             </div>
@@ -42,6 +44,9 @@
     <div class="card mb-3">
         <div class="card-body">
             <form method="GET" action="{{ request()->url() }}" id="ordersTableFilters" class="row g-2 align-items-end">
+                @if (($segment ?? null) === 'abandoned-orders' && $filters['recovery_type'] !== '')
+                    <input type="hidden" name="recovery_type" value="{{ $filters['recovery_type'] }}">
+                @endif
                 <div class="col-lg-4 col-md-6">
                     <label class="form-label">Search</label>
                     <input type="search" name="search" value="{{ $filters['search'] }}" class="form-control" placeholder="Order, Shopify ID, customer, phone">

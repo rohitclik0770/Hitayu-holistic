@@ -17,6 +17,16 @@ class CrmWebhookTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.shopify.webhook_queue_enabled' => true,
+            'services.shopify.webhook_secret' => '',
+        ]);
+    }
+
     public function test_shopify_order_webhook_is_idempotent(): void
     {
         Queue::fake();

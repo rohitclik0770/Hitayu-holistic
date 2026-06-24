@@ -55,7 +55,7 @@ class OrderPageArchitectureTest extends TestCase
             ->assertSee($order->order_number);
     }
 
-    public function test_confirmed_orders_provide_paid_and_unpaid_buttons(): void
+    public function test_confirmed_orders_show_only_paid_orders(): void
     {
         $user = User::factory()->create();
         $paidOrder = Order::factory()->create([
@@ -68,21 +68,17 @@ class OrderPageArchitectureTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('sales.confirmed-orders', ['payment_status' => 'pending']))
+            ->get(route('sales.confirmed-orders'))
             ->assertOk()
-            ->assertSee('Paid')
-            ->assertSee('Unpaid');
+            ->assertDontSee('Unpaid');
 
         $this->actingAs($user)
-            ->getJson(route('sales.confirmed-orders', ['payment_status' => 'pending', 'draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->getJson(route('sales.confirmed-orders', ['draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()
-            ->assertSee('Call Customer via IVR')
-            ->assertSee('Pay Now & Convert', false)
-            ->assertSee('Pay Later & Convert', false)
-            ->assertSee('Pay Partial & Convert', false)
-            ->assertSee('Rejected by Customer')
-            ->assertSee($unpaidOrder->order_number)
-            ->assertDontSee($paidOrder->order_number);
+            ->assertSee($paidOrder->order_number)
+            ->assertDontSee($unpaidOrder->order_number)
+            ->assertDontSee('Call Customer via IVR')
+            ->assertDontSee('Pay Now & Convert', false);
     }
 
     public function test_paid_confirmed_orders_do_not_show_calling_or_assignment_actions(): void
@@ -171,22 +167,55 @@ class OrderPageArchitectureTest extends TestCase
             'source_reference' => 'token-123',
             'payment_status' => 'pending',
         ]);
+        $codOrder = Order::factory()->create([
+            'order_number' => '#COD-9201',
+            'source' => 'shopify',
+            'payment_status' => 'pending',
+            'raw_payload' => [
+                'financial_status' => 'pending',
+                'payment_gateway_names' => ['Cash on Delivery (COD)'],
+            ],
+        ]);
         $pendingOrder = Order::factory()->create([
             'order_number' => '#9201',
             'source' => 'shopify',
             'payment_status' => 'pending',
+        ]);
+        $paidOrder = Order::factory()->create([
+            'order_number' => '#9202',
+            'source' => 'shopify',
+            'payment_status' => 'paid',
+            'raw_payload' => [
+                'payment_gateway_names' => ['Cash on Delivery (COD)'],
+            ],
         ]);
 
         $this->actingAs($user)
             ->get(route('sales.abandoned-orders'))
             ->assertOk()
             ->assertSee('Abandoned Orders')
-            ->assertSee('Abandoned Checkouts');
+            ->assertSee('Recovery Orders')
+            ->assertSee('Abandoned')
+            ->assertSee('COD');
 
         $this->actingAs($user)
             ->getJson(route('sales.abandoned-orders', ['draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()
             ->assertSee($checkoutOrder->order_number)
-            ->assertDontSee($pendingOrder->order_number);
+            ->assertSee($codOrder->order_number)
+            ->assertDontSee($pendingOrder->order_number)
+            ->assertDontSee($paidOrder->order_number);
+
+        $this->actingAs($user)
+            ->getJson(route('sales.abandoned-orders', ['recovery_type' => 'abandoned', 'draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee($checkoutOrder->order_number)
+            ->assertDontSee($codOrder->order_number);
+
+        $this->actingAs($user)
+            ->getJson(route('sales.abandoned-orders', ['recovery_type' => 'cod', 'draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee($codOrder->order_number)
+            ->assertDontSee($checkoutOrder->order_number);
     }
 }

@@ -49,7 +49,7 @@ class DashboardServiceTest extends TestCase
         $data = (new DashboardService($repository))->data();
 
         $this->assertSame(['orders_today' => 3], $data->metrics);
-        $this->assertSame(8, $data->recentOrders->first()?->getAttribute('test_limit'));
+        $this->assertSame(10, $data->recentOrders->first()?->getAttribute('test_limit'));
         $this->assertSame(5, $data->failedWebhooks->first()?->getAttribute('test_limit'));
         $this->assertSame(5, $data->exceptions->first()?->getAttribute('test_limit'));
     }

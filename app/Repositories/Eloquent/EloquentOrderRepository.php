@@ -73,7 +73,8 @@ class EloquentOrderRepository implements OrderRepositoryInterface
             })
             ->when($filters->status, fn (Builder $query, string $status): Builder => $query->where('status', $status))
             ->when($filters->paymentStatus, fn (Builder $query, string $paymentStatus): Builder => $query->where('payment_status', $paymentStatus))
-            ->when($filters->segment, fn (Builder $query, string $segment): Builder => $this->applySegment($query, $segment));
+            ->when($filters->segment, fn (Builder $query, string $segment): Builder => $this->applySegment($query, $segment))
+            ->when($filters->segment === 'abandoned-orders' && $filters->recoveryType, fn (Builder $query): Builder => $this->applyRecoveryType($query, (string) $filters->recoveryType));
     }
 
     /**
@@ -84,11 +85,15 @@ class EloquentOrderRepository implements OrderRepositoryInterface
     {
         return match ($segment) {
             'confirmed-orders' => $query
+                ->where('payment_status', PaymentStatus::Paid->value)
                 ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value]),
             'abandoned-orders' => $query
-                ->where('source', 'shopify_abandoned_checkout')
                 ->where('payment_status', PaymentStatus::Pending->value)
-                ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value]),
+                ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
+                ->where(function (Builder $query): void {
+                    $query->where('source', 'shopify_abandoned_checkout')
+                        ->orWhere(fn (Builder $query): Builder => $this->codOrderScope($query));
+                }),
             'customer-rejected' => $query
                 ->where('status', OrderStatus::Cancelled->value)
                 ->where(function (Builder $query): void {
@@ -101,5 +106,36 @@ class EloquentOrderRepository implements OrderRepositoryInterface
                 ->whereNotNull('notes'),
             default => $query,
         };
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    private function applyRecoveryType(Builder $query, string $recoveryType): Builder
+    {
+        return match ($recoveryType) {
+            'abandoned' => $query->where('source', 'shopify_abandoned_checkout'),
+            'cod' => $this->codOrderScope($query),
+            default => $query,
+        };
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    private function codOrderScope(Builder $query): Builder
+    {
+        return $query
+            ->where('source', 'shopify')
+            ->where(function (Builder $query): void {
+                $query
+                    ->whereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery (COD)')
+                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery')
+                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'COD')
+                    ->orWhere('raw_payload->gateway', 'like', '%cod%')
+                    ->orWhere('raw_payload->gateway', 'like', '%Cash on Delivery%');
+            });
     }
 }

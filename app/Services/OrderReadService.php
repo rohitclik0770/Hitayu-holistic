@@ -8,6 +8,7 @@ use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class OrderReadService
@@ -41,6 +42,7 @@ class OrderReadService
                 'search' => $filters->search ?? '',
                 'status' => $filters->status ?? '',
                 'payment_status' => $filters->paymentStatus ?? '',
+                'recovery_type' => $filters->recoveryType ?? '',
             ],
             'statusOptions' => $this->statusOptions(),
             'paymentStatusOptions' => $this->paymentStatusOptions(),
@@ -64,8 +66,40 @@ class OrderReadService
             'paid_orders' => Order::where('payment_status', PaymentStatus::Paid->value)->count(),
             'pending_payment' => Order::where('payment_status', PaymentStatus::Pending->value)->count(),
             'verification_pending' => Order::where('status', OrderStatus::VerificationPending->value)->count(),
-            'abandoned_checkouts' => Order::where('source', 'shopify_abandoned_checkout')->count(),
+            'recovery_orders' => $this->recoveryOrdersQuery()->count(),
         ];
+    }
+
+    /**
+     * @return Builder<Order>
+     */
+    private function recoveryOrdersQuery(): Builder
+    {
+        return Order::where('payment_status', PaymentStatus::Pending->value)
+            ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
+            ->where(function (Builder $query): void {
+                $query
+                    ->where('source', 'shopify_abandoned_checkout')
+                    ->orWhere(fn (Builder $query): Builder => $this->codOrderScope($query));
+            });
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    private function codOrderScope(Builder $query): Builder
+    {
+        return $query
+            ->where('source', 'shopify')
+            ->where(function (Builder $query): void {
+                $query
+                    ->whereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery (COD)')
+                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery')
+                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'COD')
+                    ->orWhere('raw_payload->gateway', 'like', '%cod%')
+                    ->orWhere('raw_payload->gateway', 'like', '%Cash on Delivery%');
+            });
     }
 
     /**
@@ -76,11 +110,11 @@ class OrderReadService
         return match ($segment) {
             'confirmed-orders' => [
                 'title' => 'Confirmed Orders',
-                'subtitle' => 'Confirmed customer orders with quick Paid and Unpaid payment views.',
+                'subtitle' => 'Paid customer orders ready for verification and fulfillment.',
             ],
             'abandoned-orders' => [
                 'title' => 'Abandoned Orders',
-                'subtitle' => 'Shopify abandoned checkout data ready for recovery follow-up.',
+                'subtitle' => 'Unpaid COD orders and Shopify abandoned checkout data ready for recovery follow-up.',
             ],
             'customer-rejected' => [
                 'title' => 'Rejected By Customer',
