@@ -1,6 +1,8 @@
 <?php
 
 use App\Jobs\SyncShopifyProductsPageJob;
+use App\Services\ShiprocketApiClient;
+use App\Services\ShiprocketSyncService;
 use App\Services\ShopifyAbandonedCheckoutSyncService;
 use App\Services\ShopifyAdminCustomerSyncService;
 use App\Services\ShopifyAdminOrderSyncService;
@@ -108,8 +110,31 @@ Artisan::command('shopify:sync-customers
     return 0;
 })->purpose('Pull Shopify Admin customers into the CRM');
 
+Artisan::command('shiprocket:sync-tracking {--limit= : Maximum Shiprocket orders/shipments to process}', function (ShiprocketApiClient $client, ShiprocketSyncService $service): int {
+    if (! (bool) config('services.shiprocket.sync_enabled', false)) {
+        $this->warn('Shiprocket scheduled sync is disabled. Set SHIPROCKET_SYNC_ENABLED=true when credentials are ready.');
+
+        return 0;
+    }
+
+    if (! $client->configured()) {
+        $this->error('Set SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD before enabling Shiprocket sync.');
+
+        return 1;
+    }
+
+    $limitOption = $this->option('limit');
+    $limit = is_numeric($limitOption) ? (int) $limitOption : (int) config('services.shiprocket.sync_limit', 100);
+    $result = $service->syncAll($limit);
+
+    $this->info("Shiprocket sync complete: {$result['discovered']} discovered, {$result['linked']} linked, {$result['tracked']} tracked, {$result['failed']} failed.");
+
+    return $result['failed'] > 0 ? 1 : 0;
+})->purpose('Discover Shiprocket orders and refresh AWB tracking in the CRM');
+
 Schedule::command('shopify:sync-products')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('shopify:admin-token')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('shopify:sync-orders')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('shopify:sync-abandoned-checkouts')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('shopify:sync-customers')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('shiprocket:sync-tracking')->everyFifteenMinutes()->withoutOverlapping();

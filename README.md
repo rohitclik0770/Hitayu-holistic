@@ -94,6 +94,9 @@ SHIPROCKET_EMAIL=
 SHIPROCKET_PASSWORD=
 SHIPROCKET_WEBHOOK_TOKEN=
 SHIPROCKET_PICKUP_LOCATION=
+SHIPROCKET_SYNC_ENABLED=false
+SHIPROCKET_SYNC_LIMIT=100
+SHIPROCKET_SYNC_DAYS=30
 
 WHATSAPP_PROVIDER=meta
 WHATSAPP_ACCESS_TOKEN=
@@ -132,6 +135,7 @@ EXOTEL_CALLER_ID=
 - `POST /api/webhooks/shopify/refunds/create`
 - `POST /api/webhooks/shiprocket/tracking`
 - `POST /api/webhooks/shiprocket/ndr`
+- `POST /api/webhooks/carrier/tracking` (recommended Shiprocket tracking URL)
 - `POST /api/webhooks/payment/razorpay`
 - `POST /api/webhooks/payment/cashfree`
 - `POST /api/webhooks/whatsapp/status`

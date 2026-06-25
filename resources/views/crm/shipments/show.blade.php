@@ -33,6 +33,11 @@
                             <p><strong>AWB:</strong> {{ $shipment->awb_code ?? '-' }}</p>
                             <p><strong>Courier:</strong> {{ $shipment->courier_name ?? '-' }}</p>
                             <p><strong>Pickup:</strong> {{ $shipment->pickup_scheduled_at?->format('d M Y h:i A') ?? '-' }}</p>
+                            <p><strong>Expected delivery:</strong> {{ $shipment->expected_delivery_date?->format('d M Y') ?? '-' }}</p>
+                            <p><strong>Last API sync:</strong> {{ $shipment->last_synced_at?->format('d M Y h:i A') ?? 'Never' }}</p>
+                            @if ($shipment->sync_error)
+                                <div class="alert alert-danger py-2">{{ $shipment->sync_error }}</div>
+                            @endif
                             @if ($shipment->tracking_url)
                                 <a href="{{ $shipment->tracking_url }}" class="btn btn-outline-primary w-100" target="_blank">Open Tracking</a>
                             @endif

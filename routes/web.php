@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\RbacController;
 use App\Http\Controllers\Admin\SalesTeamController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\ShipmentController;
+use App\Http\Controllers\Admin\ShiprocketOrderController;
 use App\Http\Controllers\Admin\UserPreferenceController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CashfreeCheckoutController;
@@ -41,7 +42,9 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         Route::get('/orders/{segment}', [ErpModuleController::class, 'orders'])->name('orders.segment');
         Route::get('/calling', [IvrCallingController::class, 'index'])->name('calling');
         Route::get('/packing', [ErpModuleController::class, 'packing'])->name('packing');
-        Route::get('/shiprocket/{segment}', [ErpModuleController::class, 'shiprocket'])->name('shiprocket.segment');
+        Route::get('/shiprocket/{segment}', [ShiprocketOrderController::class, 'index'])->name('shiprocket.segment');
+        Route::post('/shiprocket/sync/all', [ShiprocketOrderController::class, 'syncAll'])->name('shiprocket.sync-all');
+        Route::post('/shiprocket/sync/{shipment}', [ShiprocketOrderController::class, 'syncShipment'])->name('shiprocket.sync-shipment');
         Route::get('/payments', [ErpModuleController::class, 'payments'])->name('payments');
         Route::get('/customers', CustomerController::class)->name('customers');
         Route::get('/products', ProductMasterController::class)->name('products');

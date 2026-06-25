@@ -26,6 +26,11 @@ class Shipment extends Model
             'current_status' => ShipmentStatus::class,
             'pickup_scheduled_at' => 'datetime',
             'current_status_at' => 'datetime',
+            'expected_delivery_date' => 'date',
+            'delivered_date' => 'date',
+            'rto_date' => 'date',
+            'last_synced_at' => 'datetime',
+            'raw_response' => 'array',
         ];
     }
 
@@ -42,7 +47,7 @@ class Shipment extends Model
      */
     public function trackingEvents(): HasMany
     {
-        return $this->hasMany(ShipmentTrackingEvent::class);
+        return $this->hasMany(ShipmentTrackingEvent::class)->latest('event_time');
     }
 
     /**

@@ -21,6 +21,7 @@ Route::prefix('webhooks')->name('api.webhooks.')->group(function (): void {
 
     Route::post('shiprocket/tracking', [WebhookController::class, 'shiprocketTracking'])->name('shiprocket.tracking');
     Route::post('shiprocket/ndr', [WebhookController::class, 'shiprocketNdr'])->name('shiprocket.ndr');
+    Route::post('carrier/tracking', [WebhookController::class, 'shiprocketTracking'])->name('carrier.tracking');
 
     Route::post('payment/razorpay', [WebhookController::class, 'razorpay'])->name('payment.razorpay');
     Route::post('payment/cashfree', [WebhookController::class, 'cashfree'])->name('payment.cashfree');

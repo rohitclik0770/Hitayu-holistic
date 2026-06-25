@@ -108,18 +108,39 @@ class WebhookController extends Controller
 
     public function shiprocketTracking(WebhookRequest $request, WebhookLogService $webhookLogService): JsonResponse
     {
+        if (! $this->validShiprocketToken($request)) {
+            return response()->json(['status' => 'unauthorized'], 401);
+        }
+
         $webhookLogService->record($request, 'shiprocket', 'tracking');
         ProcessShiprocketTrackingJob::dispatch($request->payload());
 
-        return response()->json(['status' => 'queued']);
+        return response()->json(['status' => 'ok']);
     }
 
     public function shiprocketNdr(WebhookRequest $request, WebhookLogService $webhookLogService): JsonResponse
     {
+        if (! $this->validShiprocketToken($request)) {
+            return response()->json(['status' => 'unauthorized'], 401);
+        }
+
         $webhookLogService->record($request, 'shiprocket', 'ndr');
         ProcessShiprocketTrackingJob::dispatch($request->payload());
 
-        return response()->json(['status' => 'queued']);
+        return response()->json(['status' => 'ok']);
+    }
+
+    private function validShiprocketToken(WebhookRequest $request): bool
+    {
+        $configuredToken = config('services.shiprocket.webhook_token');
+
+        if (! is_string($configuredToken) || $configuredToken === '') {
+            return true;
+        }
+
+        $providedToken = $request->header('x-api-key');
+
+        return is_string($providedToken) && hash_equals($configuredToken, $providedToken);
     }
 
     public function razorpay(WebhookRequest $request, PaymentGatewayService $service): JsonResponse
