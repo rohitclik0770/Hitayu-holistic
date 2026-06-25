@@ -19,7 +19,7 @@ class ShiprocketSyncService
      *
      * @return array{discovered: int, linked: int, tracked: int, failed: int}
      */
-    public function syncAll(?int $limit = null): array
+    public function syncAll(?int $limit = null, bool $forceTracking = false): array
     {
         $limit ??= (int) config('services.shiprocket.sync_limit', 100);
         $limit = max(1, min($limit, 500));
@@ -67,9 +67,10 @@ class ShiprocketSyncService
         $existing = Shipment::query()
             ->whereNotNull('awb_code')
             ->where('awb_code', '!=', '')
-            ->where(fn ($query) => $query
-                ->whereNull('last_synced_at')
-                ->orWhere('last_synced_at', '<', now()->subMinutes(10)))
+            ->when(! $forceTracking, fn ($query) => $query
+                ->where(fn ($query) => $query
+                    ->whereNull('last_synced_at')
+                    ->orWhere('last_synced_at', '<', now()->subMinutes(10))))
             ->orderBy('last_synced_at')
             ->limit(max(0, $limit - $result['tracked']))
             ->get();

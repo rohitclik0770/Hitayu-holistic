@@ -4,11 +4,15 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\ShipmentStatus;
 use App\Http\Controllers\Controller;
+use App\Jobs\SyncShiprocketOrdersJob;
+use App\Jobs\SyncShiprocketShipmentJob;
 use App\Models\Shipment;
 use App\Services\ShiprocketApiClient;
 use App\Services\ShiprocketDashboardService;
+use App\Services\ShiprocketOrderDataTableService;
 use App\Services\ShiprocketSyncService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -20,8 +24,9 @@ class ShiprocketOrderController extends Controller
         string $segment,
         Request $request,
         ShiprocketApiClient $client,
-        ShiprocketDashboardService $dashboardService
-    ): View {
+        ShiprocketDashboardService $dashboardService,
+        ShiprocketOrderDataTableService $dataTableService
+    ): View|JsonResponse {
         if (in_array($segment, ['overview', 'dashboard'], true)) {
             return view('admin.shiprocket.dashboard', [
                 'metrics' => $dashboardService->metrics(),
@@ -31,44 +36,45 @@ class ShiprocketOrderController extends Controller
 
         $stage = $request->string('stage')->toString() ?: $this->stageFromSegment($segment);
         $days = max(1, min((int) $request->input('days', 30), 365));
-        $search = trim($request->string('search')->toString());
-
-        $query = Shipment::query()
-            ->with(['order.customer', 'order.items', 'order.shippingAddress'])
-            ->where('created_at', '>=', now()->subDays($days))
-            ->when($search !== '', function (Builder $query) use ($search): void {
-                $query->where(function (Builder $query) use ($search): void {
-                    $query->where('awb_code', 'like', "%{$search}%")
-                        ->orWhere('shipment_id', 'like', "%{$search}%")
-                        ->orWhere('shiprocket_order_id', 'like', "%{$search}%")
-                        ->orWhereHas('order', fn (Builder $order) => $order
-                            ->where('order_number', 'like', "%{$search}%")
-                            ->orWhereHas('customer', fn (Builder $customer) => $customer
-                                ->where('name', 'like', "%{$search}%")
-                                ->orWhere('phone', 'like', "%{$search}%")
-                                ->orWhere('email', 'like', "%{$search}%")));
-                });
-            });
-
-        $this->applyStage($query, $stage);
-
-        $shipments = $query->latest('current_status_at')->latest()->paginate(25)->withQueryString();
-        $tabs = $this->tabs($days, $search);
+        if ($request->ajax()) {
+            return $dataTableService->response(
+                $stage,
+                $days,
+                trim($request->string('keyword')->toString()),
+                trim($request->string('shipment_status')->toString())
+            );
+        }
 
         return view('admin.shiprocket.order-workspace', [
-            'shipments' => $shipments,
-            'tabs' => $tabs,
+            'tabs' => $this->tabs($days),
             'stage' => $stage,
             'days' => $days,
-            'search' => $search,
             'configured' => $client->configured(),
+            'statusOptions' => $this->statusOptions($stage),
+            'webhookQueued' => (bool) config('services.shiprocket.webhook_queue_enabled', true),
+            'queueName' => (string) config('services.shiprocket.queue', 'shiprocket'),
+            'dataTableUrl' => route('erp.shiprocket.segment', [
+                'segment' => 'orders',
+                'stage' => $stage,
+                'days' => $days,
+            ]),
         ]);
     }
 
     public function syncAll(Request $request, ShiprocketSyncService $service): RedirectResponse
     {
+        $mode = $this->syncMode($request);
+        $limit = max(1, min((int) $request->input('limit', config('services.shiprocket.sync_limit', 100)), 500));
+
+        if ($mode === 'queue') {
+            SyncShiprocketOrdersJob::dispatch($limit)
+                ->onQueue((string) config('services.shiprocket.queue', 'shiprocket'));
+
+            return back()->with('success', "Shiprocket order and tracking sync queued for up to {$limit} shipments.");
+        }
+
         try {
-            $result = $service->syncAll((int) $request->input('limit', config('services.shiprocket.sync_limit', 100)));
+            $result = $service->syncAll($limit, forceTracking: true);
         } catch (Throwable $exception) {
             return back()->with('error', 'Shiprocket sync failed: '.$exception->getMessage());
         }
@@ -78,6 +84,17 @@ class ShiprocketOrderController extends Controller
 
     public function syncShipment(Shipment $shipment, ShiprocketSyncService $service): RedirectResponse
     {
+        if (! $shipment->awb_code) {
+            return back()->with('error', 'Tracking sync requires an AWB. Run Sync Orders first to link this order with Shiprocket.');
+        }
+
+        if ($this->syncMode(request()) === 'queue') {
+            SyncShiprocketShipmentJob::dispatch($shipment->id)
+                ->onQueue((string) config('services.shiprocket.queue', 'shiprocket'));
+
+            return back()->with('success', 'Tracking refresh queued for AWB '.$shipment->awb_code.'.');
+        }
+
         try {
             $service->syncShipment($shipment);
         } catch (Throwable $exception) {
@@ -110,7 +127,7 @@ class ShiprocketOrderController extends Controller
     /**
      * @return list<array{key: string, label: string, count: int, url: string}>
      */
-    private function tabs(int $days, string $search): array
+    private function tabs(int $days): array
     {
         $definitions = [
             'new' => 'New',
@@ -122,7 +139,7 @@ class ShiprocketOrderController extends Controller
             'all' => 'All',
         ];
 
-        return collect($definitions)->map(function (string $label, string $key) use ($days, $search): array {
+        return collect($definitions)->map(function (string $label, string $key) use ($days): array {
             $query = Shipment::query()->where('created_at', '>=', now()->subDays($days));
             $this->applyStage($query, $key);
 
@@ -130,7 +147,7 @@ class ShiprocketOrderController extends Controller
                 'key' => $key,
                 'label' => $label,
                 'count' => $query->count(),
-                'url' => route('erp.shiprocket.segment', ['segment' => 'orders', 'stage' => $key, 'days' => $days, 'search' => $search ?: null]),
+                'url' => route('erp.shiprocket.segment', ['segment' => 'orders', 'stage' => $key, 'days' => $days]),
             ];
         })->values()->all();
     }
@@ -140,5 +157,37 @@ class ShiprocketOrderController extends Controller
         return in_array($segment, ['new', 'ready-to-ship', 'pickups-manifests', 'in-transit', 'delivered', 'rto', 'all'], true)
             ? $segment
             : 'new';
+    }
+
+    /**
+     * @return list<array{value: string, label: string}>
+     */
+    private function statusOptions(string $stage): array
+    {
+        $statuses = match ($stage) {
+            'new' => [ShipmentStatus::Pending, ShipmentStatus::Created],
+            'ready-to-ship' => [ShipmentStatus::AwbAssigned],
+            'pickups-manifests' => [ShipmentStatus::PickupScheduled, ShipmentStatus::PickedUp],
+            'in-transit' => [
+                ShipmentStatus::InTransit,
+                ShipmentStatus::OutForDelivery,
+                ShipmentStatus::Ndr,
+                ShipmentStatus::Undelivered,
+                ShipmentStatus::Exception,
+            ],
+            'delivered' => [ShipmentStatus::Delivered],
+            'rto' => [ShipmentStatus::Rto, ShipmentStatus::RtoDelivered],
+            default => ShipmentStatus::cases(),
+        };
+
+        return collect($statuses)->map(fn (ShipmentStatus $status): array => [
+            'value' => $status->value,
+            'label' => str($status->value)->replace('_', ' ')->title()->toString(),
+        ])->values()->all();
+    }
+
+    private function syncMode(Request $request): string
+    {
+        return $request->string('mode')->toString() === 'queue' ? 'queue' : 'direct';
     }
 }

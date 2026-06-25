@@ -10,6 +10,10 @@ class ProcessShiprocketTrackingJob implements ShouldQueue
 {
     use Queueable;
 
+    public int $tries = 3;
+
+    public int $timeout = 120;
+
     /**
      * @param  array<string, mixed>  $payload
      */

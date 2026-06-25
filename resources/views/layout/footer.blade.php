@@ -175,6 +175,7 @@
                     const style = $(table).data('dt-style');
                     const yajraUrl = $(table).data('yajra-url');
                     const filterForm = $(table).data('yajra-filter-form');
+                    const hideSearch = $(table).data('dt-hide-search');
 
                     if ($(table).data('dt-skip')) {
                         return;
@@ -263,8 +264,9 @@
                             }
                         ];
                     } else {
-                        options.dom =
-                            '<"row align-items-center g-2 mb-3"<"col-sm-12 col-md-3"l><"col-sm-12 col-md-5"B><"col-sm-12 col-md-4"f>><"row"<"col-sm-12"tr>><"row"<"col-sm-12 col-md-5"i><"col-sm-12 col-md-7"p>>';
+                        options.dom = hideSearch
+                            ? '<"row align-items-center g-2 mb-3"<"col-sm-12 col-md-4"l><"col-sm-12 col-md-8 text-md-end"B>><"row"<"col-sm-12"tr>><"row"<"col-sm-12 col-md-5"i><"col-sm-12 col-md-7"p>>'
+                            : '<"row align-items-center g-2 mb-3"<"col-sm-12 col-md-3"l><"col-sm-12 col-md-5"B><"col-sm-12 col-md-4"f>><"row"<"col-sm-12"tr>><"row"<"col-sm-12 col-md-5"i><"col-sm-12 col-md-7"p>>';
                         options.buttons = [
                             {
                                 extend: 'excel',

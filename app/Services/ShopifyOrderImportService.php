@@ -31,7 +31,9 @@ class ShopifyOrderImportService
             $webhookLog->update(['status' => 'processed', 'processed_at' => now()]);
             app(ActivityLogService::class)->record('created', $order, 'Shopify order imported.', ['webhook_log_id' => $webhookLog->id]);
             $orderPaymentStatus = $order->payment_status instanceof \BackedEnum ? $order->payment_status->value : (string) $order->payment_status;
-            if ($orderPaymentStatus !== PaymentStatus::Paid->value) {
+            if ($orderPaymentStatus === PaymentStatus::Paid->value) {
+                app(ShiprocketService::class)->createShipmentPlaceholder($order);
+            } else {
                 app(LeadManagementService::class)->createOrUpdateFromOrder($order);
             }
 

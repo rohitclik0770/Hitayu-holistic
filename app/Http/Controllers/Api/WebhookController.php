@@ -5,10 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\WebhookRequest;
 use App\Jobs\ProcessNotificationStatusWebhookJob;
-use App\Jobs\ProcessShiprocketTrackingJob;
 use App\Services\IvrCallService;
 use App\Services\LeadManagementService;
 use App\Services\PaymentGatewayService;
+use App\Services\ShiprocketTrackingDispatchService;
 use App\Services\ShopifyWebhookService;
 use App\Services\WebhookLogService;
 use Illuminate\Http\JsonResponse;
@@ -106,28 +106,34 @@ class WebhookController extends Controller
         return response()->json(['status' => $log->status]);
     }
 
-    public function shiprocketTracking(WebhookRequest $request, WebhookLogService $webhookLogService): JsonResponse
-    {
+    public function shiprocketTracking(
+        WebhookRequest $request,
+        WebhookLogService $webhookLogService,
+        ShiprocketTrackingDispatchService $dispatchService
+    ): JsonResponse {
         if (! $this->validShiprocketToken($request)) {
             return response()->json(['status' => 'unauthorized'], 401);
         }
 
         $webhookLogService->record($request, 'shiprocket', 'tracking');
-        ProcessShiprocketTrackingJob::dispatch($request->payload());
+        $status = $dispatchService->dispatch($request->payload());
 
-        return response()->json(['status' => 'ok']);
+        return response()->json(['status' => $status]);
     }
 
-    public function shiprocketNdr(WebhookRequest $request, WebhookLogService $webhookLogService): JsonResponse
-    {
+    public function shiprocketNdr(
+        WebhookRequest $request,
+        WebhookLogService $webhookLogService,
+        ShiprocketTrackingDispatchService $dispatchService
+    ): JsonResponse {
         if (! $this->validShiprocketToken($request)) {
             return response()->json(['status' => 'unauthorized'], 401);
         }
 
         $webhookLogService->record($request, 'shiprocket', 'ndr');
-        ProcessShiprocketTrackingJob::dispatch($request->payload());
+        $status = $dispatchService->dispatch($request->payload());
 
-        return response()->json(['status' => 'ok']);
+        return response()->json(['status' => $status]);
     }
 
     private function validShiprocketToken(WebhookRequest $request): bool

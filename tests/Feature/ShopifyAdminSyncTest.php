@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Order;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ShopifyAbandonedCheckoutSyncService;
@@ -123,6 +124,10 @@ class ShopifyAdminSyncTest extends TestCase
         $this->assertDatabaseHas('order_items', [
             'shopify_line_item_id' => '111',
             'sku' => 'AMLA-500',
+        ]);
+        $this->assertDatabaseHas('shipments', [
+            'order_id' => Order::query()->where('shopify_order_id', '987')->value('id'),
+            'current_status' => 'created',
         ]);
     }
 

@@ -4,11 +4,15 @@ namespace Tests\Feature;
 
 use App\Enums\ShipmentStatus;
 use App\Jobs\ProcessShiprocketTrackingJob;
+use App\Jobs\SyncShiprocketOrdersJob;
+use App\Jobs\SyncShiprocketShipmentJob;
 use App\Models\Order;
 use App\Models\Shipment;
 use App\Models\User;
 use App\Services\ShiprocketTrackingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -73,15 +77,113 @@ class ShiprocketTrackingTest extends TestCase
     {
         Queue::fake();
         config()->set('services.shiprocket.webhook_token', 'tracking-secret');
+        config()->set('services.shiprocket.webhook_queue_enabled', true);
+        config()->set('services.shiprocket.queue', 'shiprocket');
 
         $this->postJson(route('api.webhooks.carrier.tracking'), ['awb' => 'AWB123'])
             ->assertUnauthorized();
 
         $this->postJson(route('api.webhooks.carrier.tracking'), ['awb' => 'AWB123'], [
             'x-api-key' => 'tracking-secret',
-        ])->assertOk()->assertJson(['status' => 'ok']);
+        ])->assertOk()->assertJson(['status' => 'queued']);
 
-        Queue::assertPushed(ProcessShiprocketTrackingJob::class, 1);
+        Queue::assertPushedOn('shiprocket', ProcessShiprocketTrackingJob::class);
+    }
+
+    public function test_tracking_webhook_can_process_without_queue(): void
+    {
+        Queue::fake();
+        config()->set('services.shiprocket.webhook_token', '');
+        config()->set('services.shiprocket.webhook_queue_enabled', false);
+
+        $order = Order::factory()->create(['status' => 'IN_TRANSIT']);
+        Shipment::create([
+            'order_id' => $order->id,
+            'awb_code' => 'DIRECT-AWB',
+            'current_status' => ShipmentStatus::InTransit,
+            'current_status_at' => now()->subHour(),
+        ]);
+
+        $this->postJson(route('api.webhooks.shiprocket.tracking'), [
+            'awb' => 'DIRECT-AWB',
+            'current_status' => 'Delivered',
+            'current_status_id' => 7,
+            'current_timestamp' => now()->toISOString(),
+        ])->assertOk()->assertJson(['status' => 'processed']);
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('shipments', [
+            'awb_code' => 'DIRECT-AWB',
+            'current_status' => ShipmentStatus::Delivered->value,
+        ]);
+    }
+
+    public function test_manual_shiprocket_sync_actions_can_be_queued(): void
+    {
+        Queue::fake();
+        config()->set('services.shiprocket.queue', 'shiprocket');
+
+        $user = User::factory()->create();
+        $order = Order::factory()->create();
+        $shipment = Shipment::create([
+            'order_id' => $order->id,
+            'awb_code' => 'QUEUE-AWB',
+            'current_status' => ShipmentStatus::InTransit,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('erp.shiprocket.sync-all'), ['mode' => 'queue', 'limit' => 25])
+            ->assertRedirect();
+
+        Queue::assertPushedOn('shiprocket', SyncShiprocketOrdersJob::class);
+
+        $this->actingAs($user)
+            ->post(route('erp.shiprocket.sync-shipment', $shipment), ['mode' => 'queue'])
+            ->assertRedirect();
+
+        Queue::assertPushedOn('shiprocket', SyncShiprocketShipmentJob::class);
+    }
+
+    public function test_manual_tracking_sync_can_run_directly(): void
+    {
+        Cache::flush();
+        config()->set('services.shiprocket.base_url', 'https://shiprocket.test/v1/external');
+        config()->set('services.shiprocket.email', 'api@example.com');
+        config()->set('services.shiprocket.password', 'secret');
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/courier/track/awb/DIRECT-SYNC-AWB' => Http::response([
+                'tracking_data' => [
+                    'shipment_status' => 7,
+                    'shipment_track' => [[
+                        'shipment_id' => 991,
+                        'order_id' => 881,
+                        'awb_code' => 'DIRECT-SYNC-AWB',
+                        'courier_name' => 'Delhivery Surface',
+                        'current_status' => 'Delivered',
+                        'delivered_date' => now()->toDateTimeString(),
+                    ]],
+                    'shipment_track_activities' => [],
+                ],
+            ]),
+        ]);
+
+        $user = User::factory()->create();
+        $order = Order::factory()->create(['status' => 'IN_TRANSIT']);
+        $shipment = Shipment::create([
+            'order_id' => $order->id,
+            'awb_code' => 'DIRECT-SYNC-AWB',
+            'current_status' => ShipmentStatus::InTransit,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('erp.shiprocket.sync-shipment', $shipment), ['mode' => 'direct'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame(ShipmentStatus::Delivered, $shipment->refresh()->current_status);
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), 'courier/track/awb/DIRECT-SYNC-AWB'));
     }
 
     public function test_shiprocket_stage_dashboard_renders_tracking_orders(): void
@@ -100,6 +202,25 @@ class ShiprocketTrackingTest extends TestCase
             ->get(route('erp.shiprocket.segment', ['segment' => 'orders', 'stage' => 'in-transit']))
             ->assertOk()
             ->assertSee('Shiprocket')
+            ->assertSee('data-yajra-url', false);
+
+        $this->actingAs($user)
+            ->getJson(route('erp.shiprocket.segment', [
+                'segment' => 'orders',
+                'stage' => 'in-transit',
+                'draw' => 1,
+                'start' => 0,
+                'length' => 10,
+                'search' => ['value' => '', 'regex' => false],
+                'columns' => [
+                    ['data' => 'DT_RowIndex', 'name' => 'DT_RowIndex', 'searchable' => false, 'orderable' => false, 'search' => ['value' => '', 'regex' => false]],
+                    ['data' => 'order_summary', 'name' => 'order_id', 'searchable' => true, 'orderable' => true, 'search' => ['value' => '', 'regex' => false]],
+                    ['data' => 'package_summary', 'name' => 'awb_code', 'searchable' => true, 'orderable' => true, 'search' => ['value' => '', 'regex' => false]],
+                    ['data' => 'status_summary', 'name' => 'current_status', 'searchable' => true, 'orderable' => true, 'search' => ['value' => '', 'regex' => false]],
+                    ['data' => 'actions', 'name' => 'actions', 'searchable' => false, 'orderable' => false, 'search' => ['value' => '', 'regex' => false]],
+                ],
+            ]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
             ->assertSee('#SR1001')
             ->assertSee('AWB1001')
             ->assertSee('Delhivery Surface');
