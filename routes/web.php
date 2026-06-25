@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ChannelDashboardController;
 use App\Http\Controllers\Admin\CrmDashboardController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\ErpModuleController;
@@ -34,6 +35,8 @@ Route::get('/cashfree/return/{order}', [CashfreeCheckoutController::class, 'retu
 
 Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/dashboard', CrmDashboardController::class)->name('dashboard');
+    Route::get('/ivr-dashboard', [ChannelDashboardController::class, 'ivr'])->name('ivr.dashboard');
+    Route::get('/shopify-dashboard', [ChannelDashboardController::class, 'shopify'])->name('shopify.dashboard');
     Route::put('/user-active-section', [UserPreferenceController::class, 'updateActiveSection'])
         ->name('user.active-section');
 

@@ -1,7 +1,7 @@
 @extends('admin.layouts.app')
 
 @section('page-title', 'Shiprocket')
-@section('page-subtitle', 'Shipping performance, delivery movement, NDR and COD overview.')
+@section('page-subtitle', '')
 
 @section('page-actions')
     <a href="{{ route('erp.shiprocket.segment', 'orders') }}" class="btn btn-outline-primary">

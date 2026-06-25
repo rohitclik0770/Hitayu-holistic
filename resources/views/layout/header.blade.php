@@ -705,6 +705,7 @@
                 'label' => 'IVR Calling',
                 'short_label' => 'E-com',
                 'icon' => 'ti ti-headset',
+                'url' => route('ivr.dashboard'),
                 'enabled' => true,
                 'show_in_header' => true,
             ],
@@ -713,6 +714,7 @@
                 'label' => 'Shopify orders',
                 'short_label' => 'orders',
                 'icon' => 'ti ti-shopping-cart-check',
+                'url' => route('shopify.dashboard'),
                 'enabled' => true,
                 'show_in_header' => true,
             ],
@@ -720,6 +722,7 @@
                 'key' => 'shiprocket',
                 'label' => 'Shiprocket',
                 'icon' => 'ti ti-truck-delivery',
+                'url' => route('erp.shiprocket.segment', 'overview'),
                 'enabled' => true,
                 'show_in_header' => true,
             ],
@@ -734,6 +737,12 @@
         ];
         $sidebarSections = array_values(array_filter($sidebarSections, fn ($section) => $section['enabled'] ?? true));
         $headerSections = array_values(array_filter($sidebarSections, fn ($section) => $section['show_in_header'] ?? false));
+        $currentDashboardSection = match (true) {
+            request()->routeIs('ivr.dashboard') => 'ecommerce',
+            request()->routeIs('shopify.dashboard') => 'orders',
+            request()->routeIs('erp.shiprocket.segment') => 'shiprocket',
+            default => null,
+        };
     @endphp
     <!-- Main Wrapper -->
     <div class="main-wrapper">
@@ -774,11 +783,10 @@
                         <div class="d-flex gap-2 flex-wrap">
                             @foreach ($headerSections as $section)
                                 <li class="nav-item">
-                                    <button class="btn btn-sm btn-primary section-btn section-control d-inline-flex align-items-center gap-1"
-                                        data-section="{{ $section['key'] }}"
-                                        type="button">
+                                    <a href="{{ $section['url'] }}"
+                                        class="btn btn-sm btn-primary section-btn d-inline-flex align-items-center gap-1 {{ $currentDashboardSection === $section['key'] ? 'active' : '' }}">
                                         <i class="{{ $section['icon'] }}"></i>{{ $section['label'] }}
-                                    </button>
+                                    </a>
                                 </li>
                             @endforeach
                         </div>
@@ -1156,7 +1164,6 @@
                                             class="ti ti-truck-delivery fs-16 me-2"></i><span>Shiprocket</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        <li><a href="{{ route('erp.shiprocket.segment', 'overview') }}">Overview</a></li>
                                         <li><a href="{{ route('erp.shiprocket.segment', 'orders') }}">Orders</a></li>
                                     </ul>
                                 </li>
@@ -1232,7 +1239,8 @@
                 });
                 const savedSection = @json(auth()->user()?->active_section);
                 const browserSection = window.localStorage ? window.localStorage.getItem(storageKey) : null;
-                let currentSection = savedSection || browserSection || 'all';
+                const dashboardSection = @json($currentDashboardSection);
+                let currentSection = dashboardSection || savedSection || browserSection || 'all';
 
                 if (currentSection !== 'all' && !availableSections.includes(currentSection)) {
                     currentSection = availableSections.includes(browserSection) ? browserSection : 'all';

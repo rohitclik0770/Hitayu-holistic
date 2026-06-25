@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class IvrAgentProfile extends Model
 {
@@ -23,5 +24,13 @@ class IvrAgentProfile extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return HasMany<IvrCall, $this>
+     */
+    public function calls(): HasMany
+    {
+        return $this->hasMany(IvrCall::class, 'assigned_to', 'user_id');
     }
 }

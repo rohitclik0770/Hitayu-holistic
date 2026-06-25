@@ -126,8 +126,8 @@ class ShiprocketTrackingTest extends TestCase
             ->get(route('erp.shiprocket.segment', 'overview'))
             ->assertOk()
             ->assertSee('Shiprocket')
-            ->assertSee('Overview')
             ->assertSee('Orders')
+            ->assertDontSee('>Overview<', false)
             ->assertDontSee('Dispatch Flow')
             ->assertDontSee('Ready To Dispatch');
 
