@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ShiprocketTrackingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class ShiprocketTrackingTest extends TestCase
@@ -98,9 +99,39 @@ class ShiprocketTrackingTest extends TestCase
         $this->actingAs($user)
             ->get(route('erp.shiprocket.segment', ['segment' => 'orders', 'stage' => 'in-transit']))
             ->assertOk()
-            ->assertSee('Shiprocket Orders')
+            ->assertSee('Shiprocket')
             ->assertSee('#SR1001')
             ->assertSee('AWB1001')
             ->assertSee('Delhivery Surface');
+    }
+
+    public function test_shiprocket_overview_dashboard_renders_metrics(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('erp.shiprocket.segment', 'overview'))
+            ->assertOk()
+            ->assertSee('Today')
+            ->assertSee('Shipment Details')
+            ->assertSee('NDR Details')
+            ->assertSee('COD Status');
+    }
+
+    public function test_dispatch_placeholder_flow_is_replaced_by_shiprocket_navigation(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('erp.shiprocket.segment', 'overview'))
+            ->assertOk()
+            ->assertSee('Shiprocket')
+            ->assertSee('Overview')
+            ->assertSee('Orders')
+            ->assertDontSee('Dispatch Flow')
+            ->assertDontSee('Ready To Dispatch');
+
+        $this->assertFalse(Route::has('dispatch-dashboard'));
+        $this->assertFalse(Route::has('dispatch.ready-to-dispatch'));
     }
 }

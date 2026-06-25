@@ -596,7 +596,6 @@
     @php
         $canViewMainDashboard = @user_can_view_dashboard('dashboard');
         $canViewInventoryDashboard = @user_can_view_dashboard('inventory_dashboard');
-        $canViewDispatchDashboard = @user_can_view_dashboard('dispatch_dashboard');
         /*
         $canViewServiceDashboard = user_can_view_dashboard('service_dashboard');
         */
@@ -667,13 +666,6 @@
                 'sales.orders',
                 'sales.sale_return',
             ]);
-        $hasDispatchModule = user_can([
-            'dispatch.pick_ticket',
-            'dispatch.plan',
-            'dispatch.ready_to_deliver',
-            'dispatch.delivered',
-        ]);
-        $hasDispatchAccess = $canViewDispatchDashboard || $hasDispatchModule;
         $canManageCustomers = user_can('masters.customers');
         $canManagePartners = user_can('masters.partner_management');
         $canManageGeneralMasters = user_can('masters.general');
@@ -725,8 +717,8 @@
                 'show_in_header' => true,
             ],
             [
-                'key' => 'dispatch',
-                'label' => 'Shiprocket Tracking',
+                'key' => 'shiprocket',
+                'label' => 'Shiprocket',
                 'icon' => 'ti ti-truck-delivery',
                 'enabled' => true,
                 'show_in_header' => true,
@@ -1059,7 +1051,7 @@
                         <li class="submenu-open">
                             <h6 class="submenu-hdr">Main</h6>
                             <ul>
-                                <li class="active" data-section="all sales ecommerce dispatch integrations">
+                                <li class="active" data-section="all sales ecommerce shiprocket integrations">
                                     <a href="{{ route('dashboard') }}"><i
                                             class="ti ti-layout-grid fs-16 me-2"></i><span>Dashboard</span></a>
                                 </li>
@@ -1159,23 +1151,13 @@
                                      <li><a href="{{ route('sales.cancelled-with-remarks') }}">Cancelled With Remarks</a></li>
                                     </ul>
                                 </li>
-                                <li class="submenu" data-section="dispatch">
+                                <li class="submenu" data-section="shiprocket">
                                     <a href="javascript:void(0);"><i
-                                            class="ti ti-truck-delivery fs-16 me-2"></i><span>Dispatch Flow</span><span
+                                            class="ti ti-truck-delivery fs-16 me-2"></i><span>Shiprocket</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        <li><a href="{{ route('dispatch-dashboard') }}">Dispatch Dashboard</a></li>
-                                        <li><a href="{{ route('dispatch.transport') }}">Transport</a></li>
-                                        <li><a href="{{ route('dispatch.ready-to-dispatch') }}">Ready To Dispatch</a></li>
-                                        <li><a href="{{ route('dispatch.pickup-pending') }}">Pickup Pending</a></li>
-                                        <li><a href="{{ route('dispatch.pickup-accepted') }}">Pickup Accepted</a></li>
-                                        <li><a href="{{ route('dispatch.shipped') }}">Shipped</a></li>
-                                        <li><a href="{{ route('dispatch.in-transit') }}">In Transit</a></li>
-                                        <li><a href="{{ route('dispatch.reached-destination') }}">Reached Destination</a></li>
-                                        <li><a href="{{ route('dispatch.out-for-delivery') }}">Out For Delivery</a></li>
-                                        <li><a href="{{ route('dispatch.delivered') }}">Delivered</a></li>
-                                        <li><a href="{{ route('dispatch.not-delivered') }}">Not Delivered</a></li>
-                                        <li><a href="{{ route('dispatch.return-to-origin') }}">Return To Origin</a></li>
+                                        <li><a href="{{ route('erp.shiprocket.segment', 'overview') }}">Overview</a></li>
+                                        <li><a href="{{ route('erp.shiprocket.segment', 'orders') }}">Orders</a></li>
                                     </ul>
                                 </li>
                                 <li class="submenu" data-section="integrations">
@@ -1189,7 +1171,7 @@
                                         <li><a href="{{ route('settings.integrations') }}">Integration Settings</a></li>
                                     </ul>
                                 </li>
-                                <li data-section="all sales ecommerce dispatch integrations masters">
+                                <li data-section="all sales ecommerce shiprocket integrations masters">
                                     <a href="{{ route('logout') }}"><i
                                             class="ti ti-logout fs-16 me-2"></i><span>Logout</span> </a>
                                 </li>

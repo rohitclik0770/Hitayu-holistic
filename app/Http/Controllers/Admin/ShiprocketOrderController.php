@@ -6,6 +6,7 @@ use App\Enums\ShipmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Shipment;
 use App\Services\ShiprocketApiClient;
+use App\Services\ShiprocketDashboardService;
 use App\Services\ShiprocketSyncService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -15,14 +16,25 @@ use Throwable;
 
 class ShiprocketOrderController extends Controller
 {
-    public function index(string $segment, Request $request, ShiprocketApiClient $client): View
-    {
+    public function index(
+        string $segment,
+        Request $request,
+        ShiprocketApiClient $client,
+        ShiprocketDashboardService $dashboardService
+    ): View {
+        if (in_array($segment, ['overview', 'dashboard'], true)) {
+            return view('admin.shiprocket.dashboard', [
+                'metrics' => $dashboardService->metrics(),
+                'configured' => $client->configured(),
+            ]);
+        }
+
         $stage = $request->string('stage')->toString() ?: $this->stageFromSegment($segment);
         $days = max(1, min((int) $request->input('days', 30), 365));
         $search = trim($request->string('search')->toString());
 
         $query = Shipment::query()
-            ->with(['order.customer'])
+            ->with(['order.customer', 'order.items', 'order.shippingAddress'])
             ->where('created_at', '>=', now()->subDays($days))
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $query->where(function (Builder $query) use ($search): void {
@@ -43,7 +55,7 @@ class ShiprocketOrderController extends Controller
         $shipments = $query->latest('current_status_at')->latest()->paginate(25)->withQueryString();
         $tabs = $this->tabs($days, $search);
 
-        return view('admin.shiprocket.orders', [
+        return view('admin.shiprocket.order-workspace', [
             'shipments' => $shipments,
             'tabs' => $tabs,
             'stage' => $stage,
@@ -127,6 +139,6 @@ class ShiprocketOrderController extends Controller
     {
         return in_array($segment, ['new', 'ready-to-ship', 'pickups-manifests', 'in-transit', 'delivered', 'rto', 'all'], true)
             ? $segment
-            : 'all';
+            : 'new';
     }
 }

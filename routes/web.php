@@ -99,7 +99,6 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/logout', [LoginController::class, 'logout'])->name('logout');
 
     Route::view('/inventory-dashboard', 'crm.placeholder', ['title' => 'Inventory Dashboard'])->name('inventory-dashboard');
-    Route::view('/dispatch-dashboard', 'crm.placeholder', ['title' => 'Dispatch Dashboard'])->name('dispatch-dashboard');
     Route::view('/service-dashboard', 'crm.placeholder', ['title' => 'Service Dashboard'])->name('service-dashboard');
 
     $placeholderRoutes = [
@@ -109,14 +108,11 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         'amc-package', 'type-of-service', 'service-checklist', 'vehicle-master', 'product-category',
         'product-sub-category', 'product-uom', 'bom-products', 'generate-po', 'inward-stock',
         'inward-report', 'leads-by-status', 'quotes', 'view-quotes', 'view-requested-pi', 'view-generated-pi',
-        'createOrder', 'sale-return', 'dispatch-plan', 'service-requests', 'service-add', 'complaints', 'expense',
+        'createOrder', 'sale-return', 'service-requests', 'service-add', 'complaints', 'expense',
         'current-stock', 'defective-stock', 'inventory-transfer', 'inventory-challans', 'attendance', 'attendance.map',
         'warehouse', 'service-category',
         'ecommerce.aditi', 'ecommerce.shivad', 'ecommerce.shubham', 'ecommerce.tanu',
         'ecommerce.sagar', 'ecommerce.priya', 'ecommerce.archana', 'ecommerce.ankita-kumari',
-        'dispatch.transport', 'dispatch.ready-to-dispatch', 'dispatch.pickup-pending', 'dispatch.pickup-accepted',
-        'dispatch.shipped', 'dispatch.in-transit', 'dispatch.reached-destination', 'dispatch.out-for-delivery',
-        'dispatch.delivered', 'dispatch.not-delivered', 'dispatch.return-to-origin',
         'integrations.shopify', 'integrations.payment-gateway',
     ];
 
