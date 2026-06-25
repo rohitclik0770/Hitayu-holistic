@@ -1060,8 +1060,19 @@
                             <h6 class="submenu-hdr">Main</h6>
                             <ul>
                                 <li class="active" data-section="all sales ecommerce shiprocket integrations">
-                                    <a href="{{ route('dashboard') }}"><i
-                                            class="ti ti-layout-grid fs-16 me-2"></i><span>Dashboard</span></a>
+                                    @php
+                                        $dashboardRoute = match($currentSection ?? $currentDashboardSection) {
+                                            'ecommerce' => route('ivr.dashboard'),
+                                            'orders' => route('shopify.dashboard'),
+                                            'shiprocket' => route('erp.shiprocket.segment', 'overview'),
+                                            default => route('ivr.dashboard'),
+                                            
+                                        };
+                                    @endphp
+                                    <a href="{{ $dashboardRoute }}">
+                                        <i class="ti ti-layout-grid fs-16 me-2"></i>
+                                        <span>Dashboard</span>
+                                    </a>
                                 </li>
                                 {{-- <li class="submenu mt-2" data-section="sales">
                                     <a href="javascript:void(0);"><i

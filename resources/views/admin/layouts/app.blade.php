@@ -16,7 +16,7 @@
 
         <nav aria-label="breadcrumb" class="mb-3">
             <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item"><a href="{{ route('erp.dashboard') }}">ERP</a></li>
+                {{-- <li class="breadcrumb-item"><a href="{{ route('erp.dashboard') }}">ERP</a></li> --}}
                 <li class="breadcrumb-item active" aria-current="page">@yield('page-title', 'Dashboard')</li>
             </ol>
         </nav>

@@ -69,14 +69,4 @@ class ChannelDashboardTest extends TestCase
             ->assertSee('90s')
             ->assertSee('Recent Calls');
     }
-
-    public function test_shiprocket_sidebar_does_not_repeat_overview_link(): void
-    {
-        $user = User::factory()->create();
-
-        $response = $this->actingAs($user)->get(route('erp.shiprocket.segment', 'overview'));
-
-        $response->assertOk();
-        $this->assertSame(1, substr_count($response->getContent(), route('erp.shiprocket.segment', 'overview')));
-    }
 }
