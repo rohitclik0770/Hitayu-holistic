@@ -17,6 +17,16 @@ class ShiprocketTrackingProcessor
         return $this->normalizeStatus($status, $statusId);
     }
 
+    public function orderStatusForShipmentStatus(ShipmentStatus $status): ?OrderStatus
+    {
+        return $this->mapOrderStatus($status);
+    }
+
+    public function priorityForStatus(?ShipmentStatus $status): int
+    {
+        return $this->priority($status);
+    }
+
     /**
      * @param  array<string, mixed>  $payload
      */
@@ -210,15 +220,15 @@ class ShiprocketTrackingProcessor
 
         return match (true) {
             str_contains($key, 'rto_delivered'), str_contains($key, 'return_delivered') => ShipmentStatus::RtoDelivered,
-            str_contains($key, 'rto'), str_contains($key, 'return_to_origin') => ShipmentStatus::Rto,
+            str_contains($key, 'rto'), str_contains($key, 'return_to_origin'), str_contains($key, 'return_initiated') => ShipmentStatus::Rto,
             str_contains($key, 'out_for_delivery') => ShipmentStatus::OutForDelivery,
             str_contains($key, 'delivered') => ShipmentStatus::Delivered,
             str_contains($key, 'undeliver'), str_contains($key, 'ndr') => ShipmentStatus::Ndr,
-            str_contains($key, 'pickup_scheduled'), str_contains($key, 'pickup_queued') => ShipmentStatus::PickupScheduled,
+            str_contains($key, 'pickup_scheduled'), str_contains($key, 'pickup_queued'), str_contains($key, 'pickup_generated') => ShipmentStatus::PickupScheduled,
             str_contains($key, 'pickup'), str_contains($key, 'picked'), str_contains($key, 'shipped') => ShipmentStatus::PickedUp,
             str_contains($key, 'cancel') => ShipmentStatus::Cancelled,
             str_contains($key, 'lost'), str_contains($key, 'damaged'), str_contains($key, 'destroyed') => ShipmentStatus::Exception,
-            str_contains($key, 'awb'), str_contains($key, 'manifest'), str_contains($key, 'label') => ShipmentStatus::AwbAssigned,
+            str_contains($key, 'ready_to_ship'), str_contains($key, 'ready_to_pick'), str_contains($key, 'awb'), str_contains($key, 'manifest'), str_contains($key, 'label') => ShipmentStatus::AwbAssigned,
             str_contains($key, 'created'), str_contains($key, 'new') => ShipmentStatus::Created,
             default => ShipmentStatus::InTransit,
         };

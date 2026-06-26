@@ -191,11 +191,11 @@
                             <th data-column="DT_RowIndex" data-orderable="false" data-searchable="false" style="width: 65px;">#</th>
                             <th data-column="order_summary" data-name="order_id">Order</th>
                             <th data-column="customer_summary" data-orderable="false">Customer</th>
-                            <th data-column="product_summary" data-orderable="false">Product</th>
-                            <th data-column="package_summary" data-name="awb_code">Package</th>
+                            <th data-column="product_summary" data-orderable="false">Items</th>
+                            <th data-column="package_summary" data-name="awb_code">Shipping Details</th>
                             <th data-column="payment_summary" data-orderable="false">Payment</th>
                             <th data-column="status_summary" data-name="current_status">Status</th>
-                            <th data-column="sync_summary" data-name="last_synced_at">Last Sync</th>
+                            <th data-column="sync_summary" data-name="last_synced_at">Lifecycle</th>
                             <th data-column="actions" data-orderable="false" data-searchable="false" class="text-end no-sort">Action</th>
                         </tr>
                     </thead>

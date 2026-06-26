@@ -2,10 +2,18 @@
     $status = $shipment->current_status instanceof \BackedEnum
         ? $shipment->current_status->value
         : (string) $shipment->current_status;
+    $primaryAction = match ($status) {
+        'pending', 'created' => 'View Order',
+        'awb_assigned' => 'Schedule Pickup',
+        'pickup_scheduled', 'picked_up' => 'View Pickup',
+        'delivered' => 'View Delivery',
+        'rto', 'rto_delivered' => 'View RTO',
+        default => 'Track Order',
+    };
 @endphp
 <div class="d-flex justify-content-end align-items-center gap-2">
     <a href="{{ route('shipments.show', $shipment) }}" class="btn btn-sm btn-primary">
-        {{ in_array($status, ['pending', 'created'], true) ? 'View Order' : 'Track Order' }}
+        {{ $primaryAction }}
     </a>
     <div class="dropdown">
         <button class="btn btn-sm btn-light rounded-circle" type="button" data-bs-toggle="dropdown" aria-expanded="false">

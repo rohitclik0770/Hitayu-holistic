@@ -77,6 +77,7 @@ class ShiprocketOrderDataTableService
     {
         $query = Shipment::query()
             ->with(['order.customer', 'order.items', 'order.shippingAddress'])
+            ->withCount(['trackingEvents', 'exceptions'])
             ->where('shipments.created_at', '>=', now()->subDays($days));
 
         $statuses = match ($stage) {

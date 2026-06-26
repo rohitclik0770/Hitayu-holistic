@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ShipmentStatus;
 use App\Models\Order;
 use App\Models\Shipment;
 use Illuminate\Support\Collection;
@@ -64,6 +65,8 @@ class ShiprocketSyncService
             $page++;
         }
 
+        $this->backfillFromShopifyFulfillments($limit);
+
         $existing = Shipment::query()
             ->whereNotNull('awb_code')
             ->where('awb_code', '!=', '')
@@ -123,23 +126,61 @@ class ShiprocketSyncService
                 ?: data_get($shiprocketOrder, 'status_id')
         );
         $normalizedStatus = $this->trackingService->normalizeStatusLabel($statusLabel, $statusId);
+        $pickupScheduledAt = $this->nullableDate(data_get($shipmentData, 'pickup_scheduled_date'));
+        $expectedDeliveryDate = $this->nullableDate(data_get($shipmentData, 'etd'), true);
+        $deliveredDate = $this->nullableDate(data_get($shipmentData, 'delivered_date'), true);
+        $rtoDate = $this->nullableDate(
+            data_get($shipmentData, 'rto_delivered_date')
+                ?: data_get($shipmentData, 'rto_initiated_date')
+                ?: data_get($shipmentData, 'rto_date'),
+            true
+        );
+        $statusAt = match ($normalizedStatus) {
+            ShipmentStatus::Delivered => $deliveredDate,
+            ShipmentStatus::Rto, ShipmentStatus::RtoDelivered => $rtoDate,
+            ShipmentStatus::PickupScheduled, ShipmentStatus::PickedUp => $pickupScheduledAt,
+            default => null,
+        };
 
-        return Shipment::updateOrCreate(
-            ['order_id' => $order->id],
-            [
-                'shiprocket_order_id' => $this->nullableString(data_get($shiprocketOrder, 'id')),
-                'shipment_id' => $this->nullableString(data_get($shipmentData, 'id')),
-                'awb_code' => $this->nullableString(data_get($shipmentData, 'awb')),
-                'courier_name' => $this->nullableString(data_get($shipmentData, 'courier')),
-                'pickup_scheduled_at' => $this->nullableDate(data_get($shipmentData, 'pickup_scheduled_date')),
-                'expected_delivery_date' => $this->nullableDate(data_get($shipmentData, 'etd'), true),
-                'delivered_date' => $this->nullableDate(data_get($shipmentData, 'delivered_date'), true),
+        $shipment = Shipment::firstOrNew(['order_id' => $order->id]);
+        $currentStatus = $shipment->current_status instanceof ShipmentStatus
+            ? $shipment->current_status
+            : ShipmentStatus::tryFrom((string) $shipment->current_status);
+        $shouldApplyStatus = $this->trackingService->priorityForStatus($normalizedStatus)
+            >= $this->trackingService->priorityForStatus($currentStatus);
+
+        $shipment->fill([
+            'shiprocket_order_id' => $this->nullableString(data_get($shiprocketOrder, 'id')) ?: $shipment->shiprocket_order_id,
+            'shipment_id' => $this->nullableString(data_get($shipmentData, 'id')) ?: $shipment->shipment_id,
+            'awb_code' => $this->nullableString(data_get($shipmentData, 'awb')) ?: $shipment->awb_code,
+            'courier_name' => $this->nullableString(data_get($shipmentData, 'courier')) ?: $shipment->courier_name,
+            'pickup_scheduled_at' => $pickupScheduledAt ?: $shipment->pickup_scheduled_at,
+            'expected_delivery_date' => $expectedDeliveryDate ?: $shipment->expected_delivery_date,
+            'delivered_date' => $deliveredDate ?: $shipment->delivered_date,
+            'rto_date' => $rtoDate ?: $shipment->rto_date,
+            'raw_response' => $shiprocketOrder,
+        ]);
+
+        if ($shouldApplyStatus) {
+            $shipment->fill([
                 'current_status' => $normalizedStatus,
                 'current_shipping_status' => $statusLabel,
                 'shiprocket_status_id' => $statusId,
-                'raw_response' => $shiprocketOrder,
-            ]
-        );
+                'current_status_at' => $statusAt ?: $shipment->current_status_at ?: now(),
+            ]);
+        }
+
+        $shipment->save();
+
+        if ($shouldApplyStatus && $orderStatus = $this->trackingService->orderStatusForShipmentStatus($normalizedStatus)) {
+            app(OrderWorkflowService::class)->transition($order, $orderStatus, 'Shiprocket order sync update.', [
+                'shiprocket_status_id' => $statusId,
+                'shiprocket_status' => $statusLabel,
+                'awb' => $shipment->awb_code,
+            ]);
+        }
+
+        return $shipment;
     }
 
     private function syncSafely(Shipment $shipment): ?bool
@@ -160,6 +201,24 @@ class ShiprocketSyncService
 
             return false;
         }
+    }
+
+    private function backfillFromShopifyFulfillments(int $limit): void
+    {
+        Shipment::query()
+            ->with('order')
+            ->where(function ($query): void {
+                $query->whereNull('awb_code')->orWhere('awb_code', '');
+            })
+            ->whereHas('order', fn ($query) => $query->whereNotNull('raw_payload'))
+            ->latest('updated_at')
+            ->limit($limit)
+            ->get()
+            ->each(function (Shipment $shipment): void {
+                if ($shipment->order) {
+                    app(ShiprocketService::class)->createShipmentPlaceholder($shipment->order);
+                }
+            });
     }
 
     /**
