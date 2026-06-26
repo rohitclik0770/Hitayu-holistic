@@ -740,9 +740,11 @@
         $currentDashboardSection = match (true) {
             request()->routeIs('ivr.dashboard') => 'ecommerce',
             request()->routeIs('shopify.dashboard') => 'orders',
+            request()->routeIs('sales.*') => 'orders',
             request()->routeIs('erp.shiprocket.segment') => 'shiprocket',
             default => null,
         };
+        $effectiveDashboardSection = $currentDashboardSection ?? auth()->user()?->active_section;
     @endphp
     <!-- Main Wrapper -->
     <div class="main-wrapper">
@@ -1061,11 +1063,11 @@
                             <ul>
                                 <li class="active" data-section="all sales ecommerce shiprocket integrations">
                                     @php
-                                        $dashboardRoute = match($currentSection ?? $currentDashboardSection) {
+                                        $dashboardRoute = match($effectiveDashboardSection) {
                                             'ecommerce' => route('ivr.dashboard'),
                                             'orders' => route('shopify.dashboard'),
                                             'shiprocket' => route('erp.shiprocket.segment', 'overview'),
-                                            default => route('ivr.dashboard'),
+                                            default => route('dashboard'),
                                             
                                         };
                                     @endphp
@@ -1319,8 +1321,8 @@
                     setSidebarSection($(this).data('section'));
                 });
 
-                // Apply the last selected section on page load without changing it.
-                setSidebarSection(currentSection || 'all', false);
+                // Apply the active route section and keep it as the user's last workspace.
+                setSidebarSection(currentSection || 'all', Boolean(dashboardSection));
 
                 // Prevent sidebar from closing when clicking menu items
                 $('#sidebar-menu').on('click', 'a', function(e) {

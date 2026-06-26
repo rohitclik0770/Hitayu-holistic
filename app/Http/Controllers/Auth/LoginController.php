@@ -15,7 +15,7 @@ class LoginController extends Controller
     public function show(): View|RedirectResponse
     {
         if (Auth::check()) {
-            return redirect()->route('dashboard');
+            return redirect()->to($this->dashboardUrlForActiveSection(Auth::user()?->active_section));
         }
 
         return view('auth.login');
@@ -25,7 +25,9 @@ class LoginController extends Controller
     {
         $authentication_service->authenticate($login_request);
 
-        return redirect()->intended(route('dashboard'));
+        return redirect()->intended(
+            $this->dashboardUrlForActiveSection($login_request->user()?->active_section)
+        );
     }
 
     public function logout(Request $request, AuthenticationService $authentication_service): RedirectResponse
@@ -33,5 +35,15 @@ class LoginController extends Controller
         $authentication_service->logout($request);
 
         return redirect()->route('login');
+    }
+
+    private function dashboardUrlForActiveSection(?string $activeSection): string
+    {
+        return match ($activeSection) {
+            'ecommerce' => route('ivr.dashboard'),
+            'orders' => route('shopify.dashboard'),
+            'shiprocket' => route('erp.shiprocket.segment', 'overview'),
+            default => route('dashboard'),
+        };
     }
 }

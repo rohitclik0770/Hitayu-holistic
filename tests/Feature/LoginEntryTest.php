@@ -28,4 +28,18 @@ class LoginEntryTest extends TestCase
             'password' => 'password',
         ])->assertRedirect(route('dashboard'));
     }
+
+    public function test_login_redirects_to_users_last_active_section_dashboard(): void
+    {
+        User::factory()->create([
+            'email' => 'orders@example.com',
+            'password' => 'password',
+            'active_section' => 'orders',
+        ]);
+
+        $this->post(route('login.store'), [
+            'email' => 'orders@example.com',
+            'password' => 'password',
+        ])->assertRedirect(route('shopify.dashboard'));
+    }
 }

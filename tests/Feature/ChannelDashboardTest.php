@@ -25,6 +25,17 @@ class ChannelDashboardTest extends TestCase
             ->assertSee(route('erp.shiprocket.segment', 'overview'), false);
     }
 
+    public function test_confirmed_orders_keeps_shopify_orders_sidebar_section_active(): void
+    {
+        $user = User::factory()->create(['active_section' => 'ecommerce']);
+
+        $this->actingAs($user)
+            ->get(route('sales.confirmed-orders'))
+            ->assertOk()
+            ->assertSee('const dashboardSection = "orders";', false)
+            ->assertSee('href="'.route('shopify.dashboard').'"', false);
+    }
+
     public function test_shopify_dashboard_uses_real_order_metrics(): void
     {
         $user = User::factory()->create();
