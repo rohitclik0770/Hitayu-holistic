@@ -2,9 +2,11 @@
 
 namespace App\Jobs;
 
+use App\Models\WebhookLog;
 use App\Services\ShiprocketTrackingService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Throwable;
 
 class ProcessShiprocketTrackingJob implements ShouldQueue
 {
@@ -14,13 +16,27 @@ class ProcessShiprocketTrackingJob implements ShouldQueue
 
     public int $timeout = 120;
 
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    public function __construct(public array $payload) {}
+    public function __construct(public int $webhookLogId) {}
 
     public function handle(ShiprocketTrackingService $service): void
     {
-        $service->recordMovement($this->payload);
+        $webhookLog = WebhookLog::findOrFail($this->webhookLogId);
+
+        try {
+            $webhookLog->update(['status' => 'processing']);
+            $service->recordMovement(is_array($webhookLog->payload) ? $webhookLog->payload : []);
+            $webhookLog->update([
+                'status' => 'processed',
+                'processed_at' => now(),
+                'error_message' => null,
+            ]);
+        } catch (Throwable $exception) {
+            $webhookLog->update([
+                'status' => 'failed',
+                'error_message' => str($exception->getMessage())->limit(1000),
+            ]);
+
+            throw $exception;
+        }
     }
 }

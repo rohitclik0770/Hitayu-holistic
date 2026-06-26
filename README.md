@@ -93,6 +93,8 @@ SHOPIFY_ACCESS_TOKEN=
 SHIPROCKET_EMAIL=
 SHIPROCKET_PASSWORD=
 SHIPROCKET_WEBHOOK_TOKEN=
+SHIPROCKET_WEBHOOK_QUEUE_ENABLED=true
+SHIPROCKET_QUEUE=shiprocket
 SHIPROCKET_PICKUP_LOCATION=
 SHIPROCKET_SYNC_ENABLED=false
 SHIPROCKET_SYNC_LIMIT=100
@@ -141,6 +143,28 @@ EXOTEL_CALLER_ID=
 - `POST /api/webhooks/whatsapp/status`
 - `POST /api/webhooks/sms/status`
 - `POST /api/webhooks/ivr/call-status`
+
+### Shiprocket Tracking Webhook
+
+Configure Shiprocket tracking callbacks to:
+
+```text
+https://your-domain.com/api/webhooks/carrier/tracking
+```
+
+If `SHIPROCKET_WEBHOOK_TOKEN` is set, send it as one of:
+
+```text
+x-api-key: your-token
+x-shiprocket-token: your-token
+Authorization: Bearer your-token
+```
+
+Tracking webhooks are queued by default with `SHIPROCKET_WEBHOOK_QUEUE_ENABLED=true` and processed on the `SHIPROCKET_QUEUE` queue. For direct testing, post to:
+
+```text
+/api/webhooks/carrier/tracking?mode=direct
+```
 
 ## Project Structure
 

@@ -54,6 +54,12 @@ return [
                     'required' => false,
                     'secret' => true,
                 ],
+                'webhook_queue_enabled' => [
+                    'label' => 'Queue Tracking Webhooks',
+                    'env' => 'SHIPROCKET_WEBHOOK_QUEUE_ENABLED',
+                    'value' => env('SHIPROCKET_WEBHOOK_QUEUE_ENABLED', true),
+                    'required' => false,
+                ],
                 'pickup_location' => [
                     'label' => 'Pickup Location',
                     'env' => 'SHIPROCKET_PICKUP_LOCATION',

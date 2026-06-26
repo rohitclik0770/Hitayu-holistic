@@ -3,24 +3,40 @@
 namespace App\Services;
 
 use App\Jobs\ProcessShiprocketTrackingJob;
+use App\Models\WebhookLog;
+use Throwable;
 
 class ShiprocketTrackingDispatchService
 {
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    public function dispatch(array $payload, ?bool $queued = null): string
+    public function dispatch(WebhookLog $webhookLog, ?bool $queued = null): string
     {
         $queued ??= (bool) config('services.shiprocket.webhook_queue_enabled', true);
 
         if ($queued) {
-            ProcessShiprocketTrackingJob::dispatch($payload)
+            $webhookLog->update(['status' => 'queued']);
+
+            ProcessShiprocketTrackingJob::dispatch($webhookLog->id)
                 ->onQueue((string) config('services.shiprocket.queue', 'shiprocket'));
 
             return 'queued';
         }
 
-        app(ShiprocketTrackingService::class)->recordMovement($payload);
+        try {
+            $webhookLog->update(['status' => 'processing']);
+            app(ShiprocketTrackingService::class)->recordMovement(is_array($webhookLog->payload) ? $webhookLog->payload : []);
+            $webhookLog->update([
+                'status' => 'processed',
+                'processed_at' => now(),
+                'error_message' => null,
+            ]);
+        } catch (Throwable $exception) {
+            $webhookLog->update([
+                'status' => 'failed',
+                'error_message' => str($exception->getMessage())->limit(1000),
+            ]);
+
+            throw $exception;
+        }
 
         return 'processed';
     }

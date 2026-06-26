@@ -12,6 +12,7 @@ use App\Services\ShiprocketTrackingDispatchService;
 use App\Services\ShopifyWebhookService;
 use App\Services\WebhookLogService;
 use Illuminate\Http\JsonResponse;
+use Throwable;
 
 class WebhookController extends Controller
 {
@@ -115,10 +116,19 @@ class WebhookController extends Controller
             return response()->json(['status' => 'unauthorized'], 401);
         }
 
-        $webhookLogService->record($request, 'shiprocket', 'tracking');
-        $status = $dispatchService->dispatch($request->payload());
+        $log = $webhookLogService->record($request, 'shiprocket', 'tracking');
 
-        return response()->json(['status' => $status]);
+        try {
+            $status = $dispatchService->dispatch($log, $this->shiprocketWebhookQueued($request));
+        } catch (Throwable $exception) {
+            return response()->json([
+                'status' => 'failed',
+                'webhook_log_id' => $log->id,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->json(['status' => $status, 'webhook_log_id' => $log->id]);
     }
 
     public function shiprocketNdr(
@@ -130,10 +140,19 @@ class WebhookController extends Controller
             return response()->json(['status' => 'unauthorized'], 401);
         }
 
-        $webhookLogService->record($request, 'shiprocket', 'ndr');
-        $status = $dispatchService->dispatch($request->payload());
+        $log = $webhookLogService->record($request, 'shiprocket', 'ndr');
 
-        return response()->json(['status' => $status]);
+        try {
+            $status = $dispatchService->dispatch($log, $this->shiprocketWebhookQueued($request));
+        } catch (Throwable $exception) {
+            return response()->json([
+                'status' => 'failed',
+                'webhook_log_id' => $log->id,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->json(['status' => $status, 'webhook_log_id' => $log->id]);
     }
 
     private function validShiprocketToken(WebhookRequest $request): bool
@@ -144,9 +163,23 @@ class WebhookController extends Controller
             return true;
         }
 
-        $providedToken = $request->header('x-api-key');
+        $providedToken = $request->header('x-api-key')
+            ?: $request->header('x-shiprocket-token')
+            ?: $request->bearerToken()
+            ?: $request->query('token');
 
         return is_string($providedToken) && hash_equals($configuredToken, $providedToken);
+    }
+
+    private function shiprocketWebhookQueued(WebhookRequest $request): ?bool
+    {
+        $mode = strtolower((string) ($request->query('mode') ?: $request->header('x-webhook-mode')));
+
+        return match ($mode) {
+            'direct', 'sync', 'process' => false,
+            'queue', 'queued', 'async' => true,
+            default => null,
+        };
     }
 
     public function razorpay(WebhookRequest $request, PaymentGatewayService $service): JsonResponse
