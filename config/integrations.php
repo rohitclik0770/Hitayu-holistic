@@ -50,7 +50,7 @@ return [
                 'webhook_token' => [
                     'label' => 'Webhook Token',
                     'env' => 'SHIPROCKET_WEBHOOK_TOKEN',
-                    'value' => env('SHIPROCKET_WEBHOOK_TOKEN'),
+                    'value' => env('SHIPROCKET_WEBHOOK_TOKEN', 'webhooktesting2026'),
                     'required' => false,
                     'secret' => true,
                 ],
