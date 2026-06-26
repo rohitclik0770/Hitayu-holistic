@@ -12,6 +12,11 @@ use Illuminate\Support\Str;
 
 class ShiprocketTrackingProcessor
 {
+    public function normalizeStatusLabel(string $status, ?int $statusId = null): ShipmentStatus
+    {
+        return $this->normalizeStatus($status, $statusId);
+    }
+
     /**
      * @param  array<string, mixed>  $payload
      */

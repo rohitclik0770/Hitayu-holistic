@@ -35,6 +35,47 @@
 @endsection
 
 @section('content')
+    <style>
+        .shiprocket-toolbar .input-group-text,
+        .shiprocket-toolbar .form-control,
+        .shiprocket-toolbar .form-select,
+        .shiprocket-toolbar .btn {
+            min-height: 44px;
+        }
+
+        .shiprocket-stage-nav {
+            gap: .5rem;
+            padding-bottom: .75rem;
+        }
+
+        .shiprocket-stage-nav .nav-link {
+            border: 1px solid var(--bs-border-color);
+            border-radius: .5rem;
+            color: var(--bs-body-color);
+            font-weight: 600;
+            padding: .7rem 1rem;
+            transition: all .15s ease-in-out;
+        }
+
+        .shiprocket-stage-nav .nav-link:hover {
+            border-color: var(--bs-primary);
+            color: var(--bs-primary);
+            background: rgba(var(--bs-primary-rgb), .08);
+        }
+
+        .shiprocket-stage-nav .nav-link.active {
+            color: #fff;
+            background: var(--bs-primary);
+            border-color: var(--bs-primary);
+            box-shadow: 0 .35rem .9rem rgba(var(--bs-primary-rgb), .18);
+        }
+
+        .shiprocket-stage-nav .badge {
+            font-weight: 700;
+            min-width: 1.8rem;
+        }
+    </style>
+
     @unless ($configured)
         <div class="alert alert-warning d-flex align-items-center" role="alert">
             <i class="ti ti-alert-triangle me-2"></i>
@@ -43,41 +84,43 @@
     @endunless
 
     <div class="card mb-3">
-        <div class="card-body pb-0">
-            <div class="row align-items-center g-3 mb-4">
-                <div class="col-lg-3">
+        <div class="card-body pb-2">
+            <div class="row align-items-center g-3 mb-3 shiprocket-toolbar">
+                <div class="col-xl-3 col-lg-4">
                     <div class="input-group">
-                        <span class="input-group-text"><i class="ti ti-world"></i></span>
+                        <span class="input-group-text bg-white"><i class="ti ti-world"></i></span>
                         <select class="form-select" disabled>
                             <option>Domestic</option>
                         </select>
                     </div>
                 </div>
-                <div class="col-lg-6">
+                <div class="col-xl-6 col-lg-8">
                     <form id="shiprocketTableFilters" class="input-group">
                         <span class="input-group-text bg-white"><i class="ti ti-search"></i></span>
                         <input type="search" name="keyword" class="form-control"
                             placeholder="Search AWB, Order ID, buyer mobile, email, SKU or shipment ID">
-                        <button class="btn btn-outline-primary" type="submit">Search</button>
+                        <button class="btn btn-primary" type="submit">
+                            <i class="ti ti-search me-1"></i>Search
+                        </button>
                     </form>
                 </div>
-                <div class="col-lg-3 text-lg-end">
-                    <span class="badge bg-light text-dark">
+                <div class="col-xl-3 text-xl-end">
+                    <span class="badge rounded-pill bg-light text-primary border px-3 py-2">
                         <i class="ti ti-webhook me-1"></i>Webhook: {{ $webhookQueued ? 'Queued' : 'Direct' }}
                     </span>
                     @if ($webhookQueued)
-                        <span class="badge bg-light text-dark">{{ $queueName }}</span>
+                        <span class="badge rounded-pill bg-light text-dark border px-3 py-2">{{ $queueName }}</span>
                     @endif
                 </div>
             </div>
 
-            <ul class="nav nav-tabs flex-nowrap overflow-auto" role="tablist">
+            <ul class="nav nav-pills flex-nowrap overflow-auto shiprocket-stage-nav" role="tablist">
                 @foreach ($tabs as $tab)
                     <li class="nav-item" role="presentation">
                         <a href="{{ $tab['url'] }}"
                             class="nav-link text-nowrap {{ $stage === $tab['key'] ? 'active' : '' }}">
                             {{ $tab['label'] }}
-                            <span class="badge rounded-pill {{ $stage === $tab['key'] ? 'bg-primary' : 'bg-light text-dark' }} ms-1">
+                            <span class="badge rounded-pill {{ $stage === $tab['key'] ? 'bg-white text-primary' : 'bg-light text-dark' }} ms-2">
                                 {{ number_format($tab['count']) }}
                             </span>
                         </a>
@@ -104,13 +147,16 @@
                 </div>
                 <div class="col-xl-3 col-md-6">
                     <label for="shipmentStatus" class="form-label">Shipment status</label>
-                    <select id="shipmentStatus" name="shipment_status" class="form-select" form="shiprocketTableFilters"
-                        onchange="document.getElementById('shiprocketTableFilters').requestSubmit()">
-                        <option value="">All statuses</option>
-                        @foreach ($statusOptions as $statusOption)
-                            <option value="{{ $statusOption['value'] }}">{{ $statusOption['label'] }}</option>
-                        @endforeach
-                    </select>
+                    <div class="input-group">
+                        <span class="input-group-text bg-white"><i class="ti ti-truck-delivery"></i></span>
+                        <select id="shipmentStatus" name="shipment_status" class="form-select" form="shiprocketTableFilters"
+                            onchange="document.getElementById('shiprocketTableFilters').requestSubmit()">
+                            <option value="">All statuses</option>
+                            @foreach ($statusOptions as $statusOption)
+                                <option value="{{ $statusOption['value'] }}">{{ $statusOption['label'] }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                 </div>
                 <div class="col-xl-6 text-xl-end">
                     <div class="text-muted mb-2">

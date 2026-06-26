@@ -109,6 +109,20 @@ class ShiprocketSyncService
             ->sortByDesc(fn (array $shipment): int => (int) data_get($shipment, 'id'))
             ->first();
         $shipmentData = is_array($shipmentData) ? $shipmentData : [];
+        $statusLabel = $this->nullableString(data_get($shipmentData, 'status'))
+            ?: $this->nullableString(data_get($shiprocketOrder, 'status'))
+            ?: 'created';
+        $statusId = $this->integerValue(
+            data_get($shipmentData, 'shipment_status_id')
+                ?: data_get($shipmentData, 'sr-status')
+                ?: data_get($shipmentData, 'status_code')
+                ?: data_get($shipmentData, 'status_id')
+                ?: data_get($shiprocketOrder, 'shipment_status_id')
+                ?: data_get($shiprocketOrder, 'sr-status')
+                ?: data_get($shiprocketOrder, 'status_code')
+                ?: data_get($shiprocketOrder, 'status_id')
+        );
+        $normalizedStatus = $this->trackingService->normalizeStatusLabel($statusLabel, $statusId);
 
         return Shipment::updateOrCreate(
             ['order_id' => $order->id],
@@ -120,7 +134,9 @@ class ShiprocketSyncService
                 'pickup_scheduled_at' => $this->nullableDate(data_get($shipmentData, 'pickup_scheduled_date')),
                 'expected_delivery_date' => $this->nullableDate(data_get($shipmentData, 'etd'), true),
                 'delivered_date' => $this->nullableDate(data_get($shipmentData, 'delivered_date'), true),
-                'current_shipping_status' => $this->nullableString(data_get($shiprocketOrder, 'status')),
+                'current_status' => $normalizedStatus,
+                'current_shipping_status' => $statusLabel,
+                'shiprocket_status_id' => $statusId,
                 'raw_response' => $shiprocketOrder,
             ]
         );
@@ -183,6 +199,11 @@ class ShiprocketSyncService
         } catch (Throwable) {
             return null;
         }
+    }
+
+    private function integerValue(mixed $value): ?int
+    {
+        return is_numeric($value) ? (int) $value : null;
     }
 
     private function stringValue(mixed $value): string
