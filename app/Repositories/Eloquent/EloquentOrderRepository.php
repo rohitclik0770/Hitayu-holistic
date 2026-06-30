@@ -53,6 +53,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
         return Order::query()
             ->with([
                 'customer',
+                'shippingAddress',
                 'shipment',
                 'assignee',
                 'paymentLinks' => fn ($query) => $query->latest('id'),

@@ -110,23 +110,23 @@ class OrderReadService
         return match ($segment) {
             'confirmed-orders' => [
                 'title' => 'Confirmed Orders',
-                'subtitle' => 'Paid customer orders ready for verification and fulfillment.',
+                'subtitle' => '',
             ],
             'abandoned-orders' => [
                 'title' => 'Abandoned Orders',
-                'subtitle' => 'Unpaid COD orders and Shopify abandoned checkout data ready for recovery follow-up.',
+                'subtitle' => '',
             ],
             'customer-rejected' => [
                 'title' => 'Rejected By Customer',
-                'subtitle' => 'Cancelled orders where customer rejection or refusal was captured.',
+                'subtitle' => '',
             ],
             'cancelled-with-remarks' => [
                 'title' => 'Cancelled With Remarks',
-                'subtitle' => 'Cancelled orders with team remarks for audit and recovery review.',
+                'subtitle' => '',
             ],
             default => [
                 'title' => 'Orders',
-                'subtitle' => 'Filterable Shopify order intake and fulfillment queue.',
+                'subtitle' => '',
             ],
         };
     }

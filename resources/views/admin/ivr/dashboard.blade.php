@@ -1,7 +1,7 @@
 @extends('admin.layouts.app')
 
 @section('page-title', 'IVR Calling')
-@section('page-subtitle', 'Call activity, agent availability and customer outcomes.')
+@section('page-subtitle', '')
 
 @section('page-actions')
     <a href="{{ route('ecommerce.calling-queue') }}" class="btn btn-primary"><i class="ti ti-headset me-1"></i>Open Calling Queue</a>
@@ -26,7 +26,7 @@
         <div class="col-xl-7">
             <div class="row g-3">
                 @foreach ([
-                    ['Open Calls', 'open_calls', 'ti ti-phone-ringing'],
+                    ['Queue Calls', 'open_calls', 'ti ti-phone-ringing'],
                     ['Handled Today', 'handled_today', 'ti ti-phone-check'],
                     ['Available Agents', 'available_agents', 'ti ti-user-check'],
                     ['Avg. Duration', 'average_duration', 'ti ti-clock'],
@@ -78,7 +78,7 @@
                                 <span class="badge {{ $agent->is_available ? 'bg-success-transparent text-success' : 'bg-secondary-transparent text-secondary' }}">
                                     {{ $agent->is_available ? 'Available' : 'Offline' }}
                                 </span>
-                                <div class="small text-muted mt-1">{{ $agent->open_calls_count }} open calls</div>
+                                <div class="small text-muted mt-1">{{ $agent->open_calls_count }} Queue calls</div>
                             </div>
                         </div>
                     @empty

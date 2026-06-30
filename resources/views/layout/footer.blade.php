@@ -1,6 +1,58 @@
-<div class="footer d-sm-flex align-items-center justify-content-between border-top bg-white p-3">
-    <p class="mb-0 text-gray-9">2026 @ KK-Tech Sales. All Right Reserved</p>
-    <p>Designed & Developed by <a href="javascript:void(0);" class="text-primary">Clikzop Innovations</a></p>
+<style>
+    .admin-footer {
+        box-sizing: border-box;
+        gap: 12px;
+        margin-left: 252px;
+        max-width: calc(100% - 252px);
+        width: calc(100% - 252px);
+    }
+
+    .admin-footer p {
+        margin-bottom: 0;
+        min-width: 0;
+    }
+
+    .admin-footer .footer-credit {
+        overflow-wrap: anywhere;
+        text-align: right;
+    }
+
+    @media (min-width: 991.98px) {
+        body.mini-sidebar .admin-footer {
+            margin-left: 86px;
+            max-width: calc(100% - 86px);
+            width: calc(100% - 86px);
+        }
+
+        body.mini-sidebar.expand-menu .admin-footer {
+            margin-left: 252px;
+            max-width: calc(100% - 252px);
+            width: calc(100% - 252px);
+        }
+
+        .sidebarrightmenu .admin-footer {
+            margin-left: 350px;
+            max-width: calc(100% - 350px);
+            width: calc(100% - 350px);
+        }
+    }
+
+    @media (max-width: 991.96px) {
+        .admin-footer {
+            margin-left: 0;
+            max-width: 100%;
+            width: 100%;
+        }
+
+        .admin-footer .footer-credit {
+            text-align: left;
+        }
+    }
+</style>
+
+<div class="footer admin-footer d-sm-flex align-items-center justify-content-between border-top bg-white p-3">
+    <p class="mb-0 text-gray-9">2026 @ Hitayu Holistics. All Right Reserved</p>
+    <p class="footer-credit">Designed & Developed by <a href="javascript:void(0);" class="text-primary">Clikzop Innovations</a></p>
 </div>
 </div>
 </div>

@@ -106,7 +106,12 @@ class ShopifyAbandonedCheckoutSyncService
         $customerPayload = $this->arrayValue(Arr::get($checkout, 'customer', []));
         $shopifyCustomerId = $this->nullableString(Arr::get($customerPayload, 'id') ?: Arr::get($checkout, 'customer_id'));
         $email = $this->nullableString(Arr::get($customerPayload, 'email') ?: Arr::get($checkout, 'email'));
-        $phone = $this->nullableString(Arr::get($customerPayload, 'phone') ?: Arr::get($checkout, 'phone'));
+        $phone = $this->nullableString(
+            Arr::get($customerPayload, 'phone')
+                ?: Arr::get($checkout, 'phone')
+                ?: Arr::get($checkout, 'shipping_address.phone')
+                ?: Arr::get($checkout, 'billing_address.phone')
+        );
         $name = trim($this->stringValue(Arr::get($customerPayload, 'first_name')).' '.$this->stringValue(Arr::get($customerPayload, 'last_name')));
         $addressName = $this->nullableString(Arr::get($checkout, 'shipping_address.name') ?: Arr::get($checkout, 'billing_address.name'));
 
@@ -116,13 +121,19 @@ class ShopifyAbandonedCheckoutSyncService
 
         $lookup = $shopifyCustomerId !== null ? ['shopify_customer_id' => $shopifyCustomerId] : ['email' => $email ?: 'checkout-'.$this->checkoutReference($checkout).'@shopify.local'];
 
-        return Customer::updateOrCreate($lookup, [
-            'shopify_customer_id' => $shopifyCustomerId,
-            'name' => $name !== '' ? $name : ($addressName ?: 'Shopify Checkout Customer'),
-            'email' => $email,
-            'phone' => $phone,
-            'tags' => ['abandoned_checkout'],
+        $customer = Customer::firstOrNew($lookup);
+        $tags = array_values(array_unique(array_filter([...(array) $customer->tags, 'abandoned_checkout'])));
+
+        $customer->fill([
+            'shopify_customer_id' => $shopifyCustomerId ?: $customer->shopify_customer_id,
+            'name' => $name !== '' ? $name : ($addressName ?: $customer->name ?: 'Shopify Checkout Customer'),
+            'email' => $email ?: $customer->email,
+            'phone' => $phone ?: $customer->phone,
+            'tags' => $tags,
         ]);
+        $customer->save();
+
+        return $customer;
     }
 
     /**
@@ -150,7 +161,11 @@ class ShopifyAbandonedCheckoutSyncService
             ],
             [
                 'name' => $this->nullableString(Arr::get($addressPayload, 'name')),
-                'phone' => $this->nullableString(Arr::get($addressPayload, 'phone')),
+                'phone' => $this->nullableString(
+                    Arr::get($addressPayload, 'phone')
+                        ?: Arr::get($checkout, 'phone')
+                        ?: Arr::get($checkout, 'customer.phone')
+                ),
                 'address2' => $this->nullableString(Arr::get($addressPayload, 'address2')),
                 'city' => $this->nullableString(Arr::get($addressPayload, 'city')),
                 'state' => $this->nullableString(Arr::get($addressPayload, 'province')),

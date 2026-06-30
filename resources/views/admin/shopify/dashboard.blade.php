@@ -1,7 +1,7 @@
 @extends('admin.layouts.app')
 
 @section('page-title', 'Shopify Orders')
-@section('page-subtitle', 'Sales, payments, fulfillment and customer performance.')
+@section('page-subtitle', '')
 
 @section('page-actions')
     <a href="{{ route('orders') }}" class="btn btn-outline-primary"><i class="ti ti-list me-1"></i>All Orders</a>

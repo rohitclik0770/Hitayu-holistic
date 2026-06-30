@@ -1,7 +1,7 @@
 @extends('admin.layouts.app')
 
 @section('page-title', 'Shiprocket Orders')
-@section('page-subtitle', 'Paid Shopify orders and their complete shipment lifecycle.')
+@section('page-subtitle', '')
 
 @section('page-actions')
     <a href="{{ route('erp.shiprocket.segment', 'overview') }}" class="btn btn-outline-primary">
@@ -163,9 +163,9 @@
                         {{ number_format(collect($tabs)->firstWhere('key', $stage)['count'] ?? 0) }}
                         orders for the selected period
                     </div>
-                    <div class="small text-muted">
+                    {{-- <div class="small text-muted">
                         Paid Shopify orders are added automatically. Manual sync links Shiprocket orders and refreshes tracking.
-                    </div>
+                    </div> --}}
                 </div>
             </form>
         </div>
@@ -175,7 +175,7 @@
         <div class="card-header border-bottom">
             <div>
                 <h5 class="card-title mb-1">{{ collect($tabs)->firstWhere('key', $stage)['label'] ?? 'Orders' }}</h5>
-                <p class="text-muted small mb-0">Search by order number, AWB, shipment ID, customer, phone, email, product, or SKU.</p>
+                {{-- <p class="text-muted small mb-0">Search by order number, AWB, shipment ID, customer, phone, email, product, or SKU.</p> --}}
             </div>
         </div>
         <div class="card-body p-0">
