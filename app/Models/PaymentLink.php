@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PaymentLink extends Model
 {
+    use BelongsToTenant;
+
     protected $guarded = [];
 
     protected function casts(): array
@@ -14,7 +17,9 @@ class PaymentLink extends Model
         return [
             'amount' => 'float',
             'expires_at' => 'datetime',
+            'due_at' => 'datetime',
             'paid_at' => 'datetime',
+            'last_reminder_sent_at' => 'datetime',
             'raw_response' => 'array',
         ];
     }

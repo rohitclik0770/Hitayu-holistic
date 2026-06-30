@@ -3,6 +3,7 @@
 use App\Jobs\SyncShopifyProductsPageJob;
 use App\Services\ShiprocketApiClient;
 use App\Services\ShiprocketSyncService;
+use App\Services\PaymentReminderService;
 use App\Services\ShopifyAbandonedCheckoutSyncService;
 use App\Services\ShopifyAdminCustomerSyncService;
 use App\Services\ShopifyAdminOrderSyncService;
@@ -132,9 +133,18 @@ Artisan::command('shiprocket:sync-tracking {--limit= : Maximum Shiprocket orders
     return $result['failed'] > 0 ? 1 : 0;
 })->purpose('Discover Shiprocket orders and refresh AWB tracking in the CRM');
 
+Artisan::command('payments:queue-reminders', function (PaymentReminderService $service): int {
+    $stats = $service->queueDueReminders();
+
+    $this->info("Payment reminders queued: {$stats['notifications_queued']} notification(s) across {$stats['links_matched']} payment link(s).");
+
+    return 0;
+})->purpose('Queue due and overdue payment reminders across WhatsApp, SMS and email');
+
 Schedule::command('shopify:sync-products')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('shopify:admin-token')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('shopify:sync-orders')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('shopify:sync-abandoned-checkouts')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('shopify:sync-customers')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('shiprocket:sync-tracking')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('payments:queue-reminders')->dailyAt('09:00')->withoutOverlapping();

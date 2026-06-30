@@ -204,7 +204,7 @@ class OrderActionService
         $profile = IvrAgentProfile::query()
             ->with('user')
             ->where('is_available', true)
-            ->whereHas('user.roles', fn ($query) => $query->where('name', 'order_staff'))
+            ->whereHas('user.roles', fn ($query) => $query->whereIn('name', ['ivr_staff', 'order_staff']))
             ->whereDoesntHave('user.roles', fn ($query) => $query->whereIn('name', ['admin', 'superadmin']))
             ->orderBy('priority')
             ->orderByRaw('last_assigned_at is null desc')

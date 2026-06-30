@@ -16,6 +16,8 @@ class PaymentService
             'url' => $url,
             'amount' => $order->grand_total,
             'status' => 'created',
+            'due_at' => now()->addDays(3)->endOfDay(),
+            'expires_at' => now()->addDays(7)->endOfDay(),
         ]);
     }
 }

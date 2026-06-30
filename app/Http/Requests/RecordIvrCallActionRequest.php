@@ -17,7 +17,8 @@ class RecordIvrCallActionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'action' => ['required', Rule::in(['pay_now', 'partial_payment', 'pay_later', 'follow_up', 'cancel'])],
+            'call_intent' => ['required', Rule::in(['order_enquiry', 'complaint', 'place_order'])],
+            'action' => ['required', Rule::in(['order_enquiry', 'complaint', 'pay_now', 'partial_payment', 'pay_later', 'follow_up', 'cancel'])],
             'customer_name' => ['nullable', 'string', 'max:255'],
             'customer_email' => ['nullable', 'email', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:30'],

@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -12,6 +13,7 @@ class AdminUserSeeder extends Seeder
     public function run(): void
     {
         $allPermissionIds = Permission::query()->pluck('id')->all();
+        $tenant = Tenant::query()->where('slug', 'hitayu-holistic')->first();
 
         $roles = [
             'superadmin' => Role::firstOrCreate(
@@ -49,6 +51,7 @@ class AdminUserSeeder extends Seeder
                 [
                     'name' => $data['name'],
                     'password' => $data['password'],
+                    'tenant_id' => $tenant?->id,
                 ]
             );
 

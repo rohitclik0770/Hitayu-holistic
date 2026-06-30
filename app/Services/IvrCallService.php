@@ -91,6 +91,15 @@ class IvrCallService
                 $order->update(['status' => OrderStatus::Cancelled]);
             }
 
+            if (in_array($action, ['order_enquiry', 'complaint', 'follow_up'], true) && $order) {
+                $tag = $action === 'complaint' ? 'ivr_complaint' : 'ivr_enquiry';
+
+                $order->forceFill([
+                    'tags' => array_values(array_unique(array_filter([...(array) $order->tags, $tag]))),
+                    'notes' => trim(((string) $order->notes)."\n".now()->format('d M Y h:i A').' IVR '.str_replace('_', ' ', $action).': '.($data['remarks'] ?? '')),
+                ])->save();
+            }
+
             $call->update([
                 'customer_id' => $customer?->id,
                 'order_id' => $order?->id,
@@ -181,6 +190,8 @@ class IvrCallService
         $requestedProfile = $executiveNumber
             ? IvrAgentProfile::query()
                 ->with('user')
+                ->whereHas('user.roles', fn ($query) => $query->whereIn('name', ['ivr_staff', 'order_staff']))
+                ->whereDoesntHave('user.roles', fn ($query) => $query->whereIn('name', ['admin', 'superadmin']))
                 ->get()
                 ->first(fn (IvrAgentProfile $profile): bool => $this->phoneDigits($profile->executive_number) === $this->phoneDigits($executiveNumber))
             : null;
@@ -192,6 +203,8 @@ class IvrCallService
         $fallbackProfile = IvrAgentProfile::query()
             ->with('user')
             ->where('is_available', true)
+            ->whereHas('user.roles', fn ($query) => $query->whereIn('name', ['ivr_staff', 'order_staff']))
+            ->whereDoesntHave('user.roles', fn ($query) => $query->whereIn('name', ['admin', 'superadmin']))
             ->orderBy('priority')
             ->orderByRaw('last_assigned_at is null desc')
             ->orderBy('last_assigned_at')

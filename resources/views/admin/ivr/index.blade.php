@@ -1,7 +1,7 @@
 @extends('admin.layouts.app')
 
-@section('page-title', 'IVR Calling Queue')
-@section('page-subtitle', '')
+@section('page-title', 'IVR Call Desk')
+@section('page-subtitle', 'Receive customer calls, route them to vacant IVR staff, and handle order enquiries, complaints and new orders.')
 
 @section('page-actions')
     <form method="POST" action="{{ route('ivr.availability') }}" class="d-flex gap-2 align-items-center">
@@ -50,13 +50,74 @@
             border-color: #ffd0ca;
             background: #fff5f3;
         }
+
+        .ivr-flow-card {
+            border: 1px solid #e9edf5;
+            border-radius: 8px;
+            background: #fff;
+            min-height: 100%;
+        }
+
+        .ivr-flow-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 20px;
+        }
+
+        .ivr-agent-chip {
+            border: 1px solid #e9edf5;
+            border-radius: 8px;
+            padding: 10px 12px;
+            background: #fff;
+        }
     </style>
 
     <div class="row">
-        <x-admin.stat-card label="Open Calls" :value="$calls->whereNull('handled_at')->count()" icon="ti ti-phone-call" color="primary" />
-        <x-admin.stat-card label="Available Executives" :value="$agents->where('is_available', true)->count()" icon="ti ti-user-check" color="success" />
-        <x-admin.stat-card label="Handled On Page" :value="$calls->whereNotNull('handled_at')->count()" icon="ti ti-circle-check" color="info" />
-        <x-admin.stat-card label="Fallback Ready" :value="$agents->count()" icon="ti ti-route" color="warning" />
+        <x-admin.stat-card label="Open Calls" :value="$metrics['open_calls']" icon="ti ti-phone-call" color="primary" />
+        <x-admin.stat-card label="Vacant Staff" :value="$metrics['vacant_agents']" icon="ti ti-user-check" color="success" />
+        <x-admin.stat-card label="Handled Today" :value="$metrics['handled_today']" icon="ti ti-circle-check" color="info" />
+        <x-admin.stat-card label="IVR Staff" :value="$agents->count()" icon="ti ti-route" color="warning" />
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-4">
+            <div class="ivr-flow-card p-3">
+                <div class="d-flex gap-3">
+                    <span class="ivr-flow-icon bg-primary"><i class="ti ti-package"></i></span>
+                    <div>
+                        <h6 class="mb-1">Existing Order Enquiry</h6>
+                        <p class="text-muted mb-0 small">Find the customer by phone, show latest orders, payment, shipment and item details.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="ivr-flow-card p-3">
+                <div class="d-flex gap-3">
+                    <span class="ivr-flow-icon bg-warning"><i class="ti ti-message-report"></i></span>
+                    <div>
+                        <h6 class="mb-1">Complaint Or Query</h6>
+                        <p class="text-muted mb-0 small">Capture the concern, link it to the customer/order and keep remarks in the order timeline.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="ivr-flow-card p-3">
+                <div class="d-flex gap-3">
+                    <span class="ivr-flow-icon bg-success"><i class="ti ti-shopping-cart-plus"></i></span>
+                    <div>
+                        <h6 class="mb-1">Place Order</h6>
+                        <p class="text-muted mb-0 small">Create an IVR order, choose product/variant, and generate PayU full or partial payment links.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="card mb-3">
@@ -94,6 +155,39 @@
         </div>
     </div>
 
+    <div class="card mb-3">
+        <div class="card-header border-0 pb-0">
+            <h5 class="mb-1">Dynamic IVR Staff</h5>
+            <p class="text-muted mb-0 small">Calls are assigned to available IVR staff with open capacity using round robin priority.</p>
+        </div>
+        <div class="card-body">
+            <div class="row g-2">
+                @forelse ($agents as $agent)
+                    @php
+                        $openCalls = (int) ($agent->open_calls_count ?? 0);
+                        $isVacant = $agent->is_available && $openCalls < $agent->max_open_calls;
+                    @endphp
+                    <div class="col-xl-3 col-md-6">
+                        <div class="ivr-agent-chip">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <div class="fw-semibold">{{ $agent->user?->name ?? 'Unknown Staff' }}</div>
+                                    <div class="text-muted small">{{ $agent->executive_number ?: 'No IVR number' }}</div>
+                                </div>
+                                <span class="badge bg-{{ $isVacant ? 'success' : ($agent->is_available ? 'warning' : 'secondary') }}">
+                                    {{ $isVacant ? 'Vacant' : ($agent->is_available ? 'Busy' : 'Offline') }}
+                                </span>
+                            </div>
+                            <div class="small text-muted mt-2">Open {{ $openCalls }}/{{ $agent->max_open_calls }} · Priority {{ $agent->priority }}</div>
+                        </div>
+                    </div>
+                @empty
+                    <div class="col-12 text-muted">No IVR staff profiles configured yet.</div>
+                @endforelse
+            </div>
+        </div>
+    </div>
+
     <div class="alert alert-info d-flex align-items-start gap-2">
         <i class="ti ti-webhook fs-20 mt-1"></i>
         <div>
@@ -110,6 +204,15 @@
                 $paymentLink = $call->actions->pluck('paymentLink')->filter()->last();
                 $isHandled = (bool) $call->handled_at;
                 $statusColor = $isHandled ? 'success' : ($call->assigned_to ? 'primary' : 'warning');
+                $latestAction = $call->actions->sortByDesc('id')->first();
+                $intent = data_get($latestAction?->payload, 'call_intent') ?: data_get($call->raw_payload, 'call_intent');
+                $orderStatus = $order?->status instanceof \BackedEnum ? $order->status->value : $order?->status;
+                $intentLabel = match ($intent) {
+                    'order_enquiry' => 'Order Enquiry',
+                    'complaint' => 'Complaint / Query',
+                    'place_order' => 'Place Order',
+                    default => 'Intent Pending',
+                };
             @endphp
             <div class="col-12">
                 <div class="card mb-0">
@@ -123,6 +226,9 @@
                                 <h5 class="mb-1">{{ $call->customer_number ?: 'Unknown Number' }}</h5>
                                 <div class="text-muted small">Ref: {{ $call->call_reference ?: '-' }}</div>
                                 <div class="text-muted small">Status: {{ str($call->status ?: 'received')->replace('_', ' ')->title() }}</div>
+                                <div class="mt-2">
+                                    <span class="badge bg-light text-dark border">{{ $intentLabel }}</span>
+                                </div>
                             </div>
 
                             <div class="col-xl-3 col-md-6">
@@ -131,6 +237,9 @@
                                 <div class="text-muted small">{{ $customer?->phone ?: $call->customer_number }}</div>
                                 <div class="mt-2">
                                     <span class="badge bg-light text-dark border">{{ $customer?->orders?->count() ?? 0 }} previous order{{ ($customer?->orders?->count() ?? 0) === 1 ? '' : 's' }}</span>
+                                    @if ($order)
+                                        <span class="badge bg-light text-dark border">{{ str($orderStatus ?: 'open')->replace('_', ' ')->title() }}</span>
+                                    @endif
                                 </div>
                             </div>
 
@@ -139,6 +248,9 @@
                                 <div>{{ $call->assignee?->name ?? 'No available executive' }}</div>
                                 @if ($call->fallbackFrom)
                                     <div class="text-warning small">Fallback from {{ $call->fallbackFrom->name }}</div>
+                                @endif
+                                @if ($call->assignee?->ivrAgentProfile)
+                                    <div class="text-muted small">Max open calls: {{ $call->assignee->ivrAgentProfile->max_open_calls }}</div>
                                 @endif
                                 <div class="text-muted small">Executive No: {{ $call->executive_number ?: '-' }}</div>
                                 <div class="text-muted small">Virtual No: {{ $call->virtual_number ?: '-' }}</div>
@@ -196,6 +308,15 @@
                                         @endforeach
                                     </tbody>
                                 </table>
+                            </div>
+                        @endif
+
+                        @if ($latestAction)
+                            <div class="mt-3 small text-muted">
+                                Last outcome: <strong>{{ str($latestAction->action)->replace('_', ' ')->title() }}</strong>
+                                by {{ $latestAction->user?->name ?? 'staff' }}
+                                {{ $latestAction->created_at?->diffForHumans() }}.
+                                {{ $latestAction->remarks }}
                             </div>
                         @endif
                     </div>
@@ -319,13 +440,23 @@
                         <div class="modal-body">
                             <div class="row g-3">
                                 <div class="col-md-3">
-                                    <label class="form-label">Action</label>
+                                    <label class="form-label">Call Purpose</label>
+                                    <select name="call_intent" class="form-select ivr-intent-select" required>
+                                        <option value="order_enquiry" @selected((bool) $order)>Existing order enquiry</option>
+                                        <option value="complaint">Complaint / query</option>
+                                        <option value="place_order" @selected(! $order)>Place new order</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Outcome</label>
                                     <select name="action" class="form-select ivr-action-select" required>
-                                        <option value="pay_now">Place Order & Pay Now</option>
+                                        <option value="order_enquiry">Order enquiry answered</option>
+                                        <option value="complaint">Complaint recorded</option>
+                                        <option value="pay_now">Create Order & Pay Now</option>
                                         <option value="partial_payment">Pay Partial</option>
-                                        <option value="pay_later">Pay Later</option>
+                                        <option value="pay_later">Create Order & Pay Later</option>
                                         <option value="follow_up">Follow-up</option>
-                                        <option value="cancel">Cancel With Remarks</option>
+                                        <option value="cancel">Rejected / Cancelled With Remarks</option>
                                     </select>
                                 </div>
                                 <div class="col-md-3">
@@ -528,9 +659,25 @@
             }
 
             document.querySelectorAll('[id^="callActionModal"] form').forEach((form) => {
+                const intent = form.querySelector('.ivr-intent-select');
+                const action = form.querySelector('.ivr-action-select');
                 const leadType = form.querySelector('.ivr-lead-type-select');
                 const productPanel = form.querySelector('.ivr-product-panel');
                 const queryField = form.querySelector('.ivr-query-field');
+
+                function syncIntent() {
+                    if (intent.value === 'place_order') {
+                        leadType.value = 'product_buying';
+                        if (!['pay_now', 'partial_payment', 'pay_later'].includes(action.value)) {
+                            action.value = 'pay_now';
+                        }
+                    } else {
+                        leadType.value = 'inquiry';
+                        action.value = intent.value === 'complaint' ? 'complaint' : 'order_enquiry';
+                    }
+
+                    syncLeadType();
+                }
 
                 function syncLeadType() {
                     const isProductBuying = leadType.value === 'product_buying';
@@ -541,13 +688,14 @@
                     });
                 }
 
+                intent.addEventListener('change', syncIntent);
                 leadType.addEventListener('change', syncLeadType);
                 form.querySelector('.ivr-product-select').addEventListener('change', () => rebuildVariants(form));
                 form.querySelector('.ivr-variant-select').addEventListener('change', () => syncVariant(form));
                 form.querySelector('.ivr-quantity-input').addEventListener('input', () => updateAmount(form));
                 form.querySelector('.ivr-unit-price-input').addEventListener('input', () => updateAmount(form));
 
-                syncLeadType();
+                syncIntent();
                 rebuildVariants(form, true);
             });
         });

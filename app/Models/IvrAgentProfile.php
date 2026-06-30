@@ -2,13 +2,19 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class IvrAgentProfile extends Model
 {
+    use BelongsToTenant;
+
     protected $guarded = [];
+    /**
+     * @property int|null $open_calls_count
+     */
 
     protected function casts(): array
     {

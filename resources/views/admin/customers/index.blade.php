@@ -64,7 +64,7 @@
                             <tr>
                                 <td>{{ $loop->iteration }}</td>
                                 <td>
-                                    <div class="fw-semibold">{{ $customer->name ?: 'Customer' }}</div>
+                                    <a href="{{ route('customers.show', $customer) }}" class="fw-semibold">{{ $customer->name ?: 'Customer' }}</a>
                                     <div class="text-muted small">{{ collect($customer->tags ?? [])->take(3)->join(', ') ?: '-' }}</div>
                                 </td>
                                 <td>

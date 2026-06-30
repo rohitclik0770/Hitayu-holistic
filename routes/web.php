@@ -49,7 +49,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         Route::post('/shiprocket/sync/all', [ShiprocketOrderController::class, 'syncAll'])->name('shiprocket.sync-all');
         Route::post('/shiprocket/sync/{shipment}', [ShiprocketOrderController::class, 'syncShipment'])->name('shiprocket.sync-shipment');
         Route::get('/payments', [ErpModuleController::class, 'payments'])->name('payments');
-        Route::get('/customers', CustomerController::class)->name('customers');
+        Route::get('/customers', [CustomerController::class, 'index'])->name('customers');
         Route::get('/products', ProductMasterController::class)->name('products');
         Route::get('/team', [ErpModuleController::class, 'team'])->name('team');
         Route::get('/permissions', [ErpModuleController::class, 'permissions'])->name('permissions');
@@ -92,7 +92,8 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::post('/orders/{order}/call-customer', [OrderController::class, 'callCustomer'])->name('orders.call-customer');
     Route::post('/orders/{order}/assign', [OrderController::class, 'assign'])->name('orders.assign');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
-    Route::get('/customers', CustomerController::class)->name('customers');
+    Route::get('/customers', [CustomerController::class, 'index'])->name('customers');
+    Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
     Route::get('/shipments/{shipment}', [ShipmentController::class, 'show'])->name('shipments.show');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/products', ProductMasterController::class)->name('products');

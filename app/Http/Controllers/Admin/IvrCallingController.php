@@ -8,9 +8,7 @@ use App\Http\Requests\StoreIvrAgentRequest;
 use App\Http\Requests\UpdateIvrAvailabilityRequest;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
-use App\Models\Product;
-use App\Models\ProductVariant;
-use App\Models\User;
+use App\Services\IvrCallDeskService;
 use App\Services\IvrCallService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,28 +17,9 @@ use Illuminate\View\View;
 
 class IvrCallingController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, IvrCallDeskService $callDeskService): View
     {
-        $calls = IvrCall::query()
-            ->with(['customer.orders.items', 'customer.addresses', 'order.items', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user'])
-            ->when($request->string('status')->toString() === 'open', fn ($query) => $query->whereNull('handled_at'))
-            ->when($request->string('status')->toString() === 'handled', fn ($query) => $query->whereNotNull('handled_at'))
-            ->when($request->filled('assigned_to'), fn ($query) => $query->where('assigned_to', $request->integer('assigned_to')))
-            ->latest('started_at')
-            ->latest('id')
-            ->paginate(20)
-            ->withQueryString();
-
-        return view('admin.ivr.index', [
-            'calls' => $calls,
-            'agents' => IvrAgentProfile::query()->with('user')->orderBy('priority')->get(),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
-            'productCatalog' => $this->productCatalog(),
-            'filters' => [
-                'status' => $request->string('status')->toString(),
-                'assigned_to' => $request->string('assigned_to')->toString(),
-            ],
-        ]);
+        return view('admin.ivr.index', $callDeskService->data($request));
     }
 
     public function storeAgent(StoreIvrAgentRequest $request): RedirectResponse
@@ -75,6 +54,8 @@ class IvrCallingController extends Controller
 
         $action = $ivrCallService->recordAction($ivrCall, Auth::user(), $data);
         $message = match ($action->action) {
+            'order_enquiry' => 'Order enquiry saved successfully.',
+            'complaint' => 'Complaint or customer query saved successfully.',
             'pay_now' => 'PayU payment link generated for full payment.',
             'partial_payment' => 'PayU partial payment link generated.',
             'pay_later' => 'Order marked as pay later.',
@@ -86,27 +67,4 @@ class IvrCallingController extends Controller
         return back()->with('success', $message);
     }
 
-    private function productCatalog(): array
-    {
-        return Product::query()
-            ->with(['variants' => fn ($query) => $query->orderBy('name')->orderBy('id')])
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Product $product): array => [
-                'id' => $product->id,
-                'name' => $product->name,
-                'sku' => $product->sku,
-                'status' => $product->status,
-                'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
-                    'id' => $variant->id,
-                    'name' => $variant->name ?: 'Default variant',
-                    'sku' => $variant->sku ?: $product->sku,
-                    'price' => (float) $variant->price,
-                    'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
-                    'available' => $product->status === 'active' && (int) data_get($variant->meta, 'quantity_available', 0) > 0,
-                ])->values()->all(),
-            ])
-            ->values()
-            ->all();
-    }
 }
