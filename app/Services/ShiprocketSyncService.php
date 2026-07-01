@@ -138,8 +138,8 @@ class ShiprocketSyncService
         );
         $statusAt = match ($normalizedStatus) {
             ShipmentStatus::Delivered => $deliveredDate,
-            ShipmentStatus::Rto, ShipmentStatus::RtoDelivered => $rtoDate,
-            ShipmentStatus::PickupScheduled, ShipmentStatus::PickedUp => $pickupScheduledAt,
+            ShipmentStatus::Rto, ShipmentStatus::RtoInTransit, ShipmentStatus::RtoDelivered => $rtoDate,
+            ShipmentStatus::ManifestGenerated, ShipmentStatus::PickupQueued, ShipmentStatus::PickupScheduled, ShipmentStatus::PickupException, ShipmentStatus::PickedUp => $pickupScheduledAt,
             default => null,
         };
 

@@ -81,21 +81,7 @@ class ShiprocketOrderDataTableService
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('shipments.channel_id', $channelId))
             ->where('shipments.created_at', '>=', now()->subDays($days));
 
-        $statuses = match ($stage) {
-            'new' => [ShipmentStatus::Pending->value, ShipmentStatus::Created->value],
-            'ready-to-ship' => [ShipmentStatus::AwbAssigned->value],
-            'pickups-manifests' => [ShipmentStatus::PickupScheduled->value, ShipmentStatus::PickedUp->value],
-            'in-transit' => [
-                ShipmentStatus::InTransit->value,
-                ShipmentStatus::OutForDelivery->value,
-                ShipmentStatus::Ndr->value,
-                ShipmentStatus::Undelivered->value,
-                ShipmentStatus::Exception->value,
-            ],
-            'delivered' => [ShipmentStatus::Delivered->value],
-            'rto' => [ShipmentStatus::Rto->value, ShipmentStatus::RtoDelivered->value],
-            default => [],
-        };
+        $statuses = ShipmentStatus::valuesForShiprocketStage($stage);
 
         if ($statuses !== []) {
             $query->whereIn('current_status', $statuses);

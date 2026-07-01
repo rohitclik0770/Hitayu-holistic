@@ -181,16 +181,13 @@ class OrderActionService
 
     private function createShipmentHandoff(Order $order, string $note): Order
     {
-        $shipment = $this->shiprocketService->createShipmentPlaceholder($order);
-
-        $shipment->forceFill([
-            'current_status' => 'created',
-            'current_status_at' => now(),
-        ])->save();
+        $shipment = $this->shiprocketService->createShipmentHandoff($order);
 
         return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::ShipmentCreated, $note, [
             'action' => 'shiprocket_handoff',
             'shipment_id' => $shipment->id,
+            'shiprocket_order_id' => $shipment->shiprocket_order_id,
+            'shiprocket_shipment_id' => $shipment->shipment_id,
         ]);
     }
 

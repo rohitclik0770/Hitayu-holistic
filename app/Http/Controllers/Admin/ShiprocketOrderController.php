@@ -119,15 +119,7 @@ class ShiprocketOrderController extends Controller
      */
     private function applyStage(Builder $query, string $stage): void
     {
-        $statuses = match ($stage) {
-            'new' => [ShipmentStatus::Pending->value, ShipmentStatus::Created->value],
-            'ready-to-ship' => [ShipmentStatus::AwbAssigned->value],
-            'pickups-manifests' => [ShipmentStatus::PickupScheduled->value, ShipmentStatus::PickedUp->value],
-            'in-transit' => [ShipmentStatus::InTransit->value, ShipmentStatus::OutForDelivery->value, ShipmentStatus::Ndr->value, ShipmentStatus::Undelivered->value, ShipmentStatus::Exception->value],
-            'delivered' => [ShipmentStatus::Delivered->value],
-            'rto' => [ShipmentStatus::Rto->value, ShipmentStatus::RtoDelivered->value],
-            default => [],
-        };
+        $statuses = ShipmentStatus::valuesForShiprocketStage($stage);
 
         if ($statuses !== []) {
             $query->whereIn('current_status', $statuses);
@@ -139,15 +131,7 @@ class ShiprocketOrderController extends Controller
      */
     private function tabs(int $days, ?int $channelId): array
     {
-        $definitions = [
-            'new' => 'New',
-            'ready-to-ship' => 'Ready To Ship',
-            'pickups-manifests' => 'Pickups & Manifests',
-            'in-transit' => 'In Transit',
-            'delivered' => 'Delivered',
-            'rto' => 'RTO',
-            'all' => 'All',
-        ];
+        $definitions = ShipmentStatus::shiprocketStages();
 
         return collect($definitions)->map(function (string $label, string $key) use ($days, $channelId): array {
             $query = Shipment::query()
@@ -166,7 +150,7 @@ class ShiprocketOrderController extends Controller
 
     private function stageFromSegment(string $segment): string
     {
-        return in_array($segment, ['new', 'ready-to-ship', 'pickups-manifests', 'in-transit', 'delivered', 'rto', 'all'], true)
+        return array_key_exists($segment, ShipmentStatus::shiprocketStages())
             ? $segment
             : 'new';
     }
@@ -176,25 +160,11 @@ class ShiprocketOrderController extends Controller
      */
     private function statusOptions(string $stage): array
     {
-        $statuses = match ($stage) {
-            'new' => [ShipmentStatus::Pending, ShipmentStatus::Created],
-            'ready-to-ship' => [ShipmentStatus::AwbAssigned],
-            'pickups-manifests' => [ShipmentStatus::PickupScheduled, ShipmentStatus::PickedUp],
-            'in-transit' => [
-                ShipmentStatus::InTransit,
-                ShipmentStatus::OutForDelivery,
-                ShipmentStatus::Ndr,
-                ShipmentStatus::Undelivered,
-                ShipmentStatus::Exception,
-            ],
-            'delivered' => [ShipmentStatus::Delivered],
-            'rto' => [ShipmentStatus::Rto, ShipmentStatus::RtoDelivered],
-            default => ShipmentStatus::cases(),
-        };
+        $statuses = ShipmentStatus::forShiprocketStage($stage) ?: ShipmentStatus::cases();
 
         return collect($statuses)->map(fn (ShipmentStatus $status): array => [
             'value' => $status->value,
-            'label' => str($status->value)->replace('_', ' ')->title()->toString(),
+            'label' => $status->shiprocketLabel(),
         ])->values()->all();
     }
 

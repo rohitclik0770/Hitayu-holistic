@@ -3,14 +3,17 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\CustomerAddress;
 use App\Models\EcommerceChannel;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\PaymentTransaction;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class OrderPageArchitectureTest extends TestCase
@@ -316,6 +319,88 @@ class OrderPageArchitectureTest extends TestCase
             'order_id' => $order->id,
             'to_status' => 'SHIPMENT_CREATED',
         ]);
+    }
+
+    public function test_cod_pay_later_can_create_shiprocket_order_from_crm_when_enabled(): void
+    {
+        config()->set('services.shiprocket.base_url', 'https://shiprocket.test/v1/external');
+        config()->set('services.shiprocket.email', 'api@example.com');
+        config()->set('services.shiprocket.password', 'secret');
+        config()->set('services.shiprocket.pickup_location', 'Home');
+        config()->set('services.shiprocket.create_orders_enabled', true);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 16161616,
+                'shipment_id' => 15151515,
+                'status' => 'NEW',
+                'status_code' => 1,
+                'awb_code' => null,
+                'courier_company_id' => null,
+                'courier_name' => null,
+            ]),
+        ]);
+
+        $user = User::factory()->create();
+        $customer = Customer::create([
+            'name' => 'Ramesh Kumar',
+            'email' => 'ramesh@example.com',
+            'phone' => '9876543210',
+        ]);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'name' => 'Ramesh Kumar',
+            'phone' => '9876543210',
+            'address1' => 'MG Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411001',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
+            'order_number' => '#COD-9401',
+            'payment_status' => 'pending',
+            'subtotal' => 999,
+            'grand_total' => 999,
+            'source' => 'shopify',
+            'raw_payload' => [
+                'payment_gateway_names' => ['Cash on Delivery (COD)'],
+            ],
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'name' => 'Ayurvedic Oil',
+            'sku' => 'OIL-1',
+            'quantity' => 1,
+            'unit_price' => 999,
+            'line_total' => 999,
+            'raw_payload' => ['grams' => 500],
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('orders.pay-later', $order), [
+                'remarks' => 'Customer confirmed COD.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('shipments', [
+            'order_id' => $order->id,
+            'shiprocket_order_id' => '16161616',
+            'shipment_id' => '15151515',
+            'current_status' => 'created',
+            'current_shipping_status' => 'NEW',
+            'shiprocket_status_id' => 1,
+        ]);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && $request['order_id'] === 'COD-9401'
+            && $request['pickup_location'] === 'Home'
+            && $request['payment_method'] === 'COD'
+            && $request['billing_pincode'] === '411001');
     }
 
     public function test_cod_partial_payment_records_collection_and_creates_shipment_handoff(): void

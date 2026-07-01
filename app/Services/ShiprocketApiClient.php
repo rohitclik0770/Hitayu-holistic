@@ -20,6 +20,68 @@ class ShiprocketApiClient
     }
 
     /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function createCustomOrder(array $payload): array
+    {
+        return $this->request()
+            ->post('orders/create/adhoc', $payload)
+            ->throw()
+            ->json();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function assignAwb(string $shipmentId, ?string $courierId = null): array
+    {
+        return $this->request()
+            ->post('courier/assign/awb', array_filter([
+                'shipment_id' => $shipmentId,
+                'courier_id' => $courierId,
+            ], fn (mixed $value): bool => filled($value)))
+            ->throw()
+            ->json();
+    }
+
+    /**
+     * @param  list<string>  $shipmentIds
+     * @return array<string, mixed>
+     */
+    public function requestPickup(array $shipmentIds): array
+    {
+        return $this->request()
+            ->post('courier/generate/pickup', ['shipment_id' => $shipmentIds])
+            ->throw()
+            ->json();
+    }
+
+    /**
+     * @param  list<string>  $shipmentIds
+     * @return array<string, mixed>
+     */
+    public function generateLabel(array $shipmentIds): array
+    {
+        return $this->request()
+            ->post('courier/generate/label', ['shipment_id' => $shipmentIds])
+            ->throw()
+            ->json();
+    }
+
+    /**
+     * @param  list<string>  $shipmentIds
+     * @return array<string, mixed>
+     */
+    public function generateManifest(array $shipmentIds): array
+    {
+        return $this->request()
+            ->post('manifests/generate', ['shipment_id' => $shipmentIds])
+            ->throw()
+            ->json();
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function trackByAwb(string $awbCode): array

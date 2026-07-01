@@ -226,6 +226,71 @@ class ShiprocketTrackingTest extends TestCase
             ->assertSee('Delhivery Surface');
     }
 
+    public function test_shiprocket_stage_buckets_match_shiprocket_order_tabs(): void
+    {
+        $user = User::factory()->create();
+        $readyOrder = Order::factory()->create(['order_number' => '#READY']);
+        $transitOrder = Order::factory()->create(['order_number' => '#TRANSIT']);
+        $pickupExceptionOrder = Order::factory()->create(['order_number' => '#PICKUP-EXCEPTION']);
+        $rtoOrder = Order::factory()->create(['order_number' => '#RTO']);
+
+        Shipment::create([
+            'order_id' => $readyOrder->id,
+            'awb_code' => 'READY-AWB',
+            'current_status' => ShipmentStatus::AwbAssigned,
+            'current_status_at' => now(),
+        ]);
+        Shipment::create([
+            'order_id' => $transitOrder->id,
+            'awb_code' => 'TRANSIT-AWB',
+            'current_status' => ShipmentStatus::InTransit,
+            'current_status_at' => now(),
+        ]);
+        Shipment::create([
+            'order_id' => $pickupExceptionOrder->id,
+            'awb_code' => 'PICKUP-EXCEPTION-AWB',
+            'current_status' => ShipmentStatus::PickupException,
+            'current_shipping_status' => 'PICKUP EXCEPTION',
+            'current_status_at' => now(),
+        ]);
+        Shipment::create([
+            'order_id' => $rtoOrder->id,
+            'awb_code' => 'RTO-AWB',
+            'current_status' => ShipmentStatus::RtoInTransit,
+            'current_shipping_status' => 'RTO IN TRANSIT',
+            'current_status_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->getJson($this->shiprocketStageJsonUrl('ready-to-ship'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee('#READY')
+            ->assertDontSee('#TRANSIT');
+
+        $this->actingAs($user)
+            ->getJson($this->shiprocketStageJsonUrl('pickups-manifests'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee('#PICKUP-EXCEPTION')
+            ->assertSee('PICKUP EXCEPTION');
+
+        $this->actingAs($user)
+            ->getJson($this->shiprocketStageJsonUrl('rto'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee('#RTO')
+            ->assertSee('RTO IN TRANSIT');
+    }
+
+    public function test_shiprocket_api_labels_are_normalized_to_shiprocket_tabs(): void
+    {
+        $service = app(ShiprocketTrackingService::class);
+
+        $this->assertSame(ShipmentStatus::PickupException, $service->normalizeStatusLabel('PICKUP EXCEPTION'));
+        $this->assertSame(ShipmentStatus::ManifestGenerated, $service->normalizeStatusLabel('MANIFEST GENERATED'));
+        $this->assertSame(ShipmentStatus::LabelGenerated, $service->normalizeStatusLabel('LABEL GENERATED'));
+        $this->assertSame(ShipmentStatus::RtoInTransit, $service->normalizeStatusLabel('RTO IN TRANSIT'));
+        $this->assertSame(ShipmentStatus::ReachedDestinationHub, $service->normalizeStatusLabel('REACHED DESTINATION HUB'));
+    }
+
     public function test_shiprocket_overview_dashboard_renders_metrics(): void
     {
         $user = User::factory()->create();
@@ -254,5 +319,28 @@ class ShiprocketTrackingTest extends TestCase
 
         $this->assertFalse(Route::has('dispatch-dashboard'));
         $this->assertFalse(Route::has('dispatch.ready-to-dispatch'));
+    }
+
+    private function shiprocketStageJsonUrl(string $stage): string
+    {
+        return route('erp.shiprocket.segment', [
+            'segment' => 'orders',
+            'stage' => $stage,
+            'draw' => 1,
+            'start' => 0,
+            'length' => 10,
+            'search' => ['value' => '', 'regex' => false],
+            'columns' => [
+                ['data' => 'DT_RowIndex', 'name' => 'DT_RowIndex', 'searchable' => false, 'orderable' => false, 'search' => ['value' => '', 'regex' => false]],
+                ['data' => 'order_summary', 'name' => 'order_id', 'searchable' => true, 'orderable' => true, 'search' => ['value' => '', 'regex' => false]],
+                ['data' => 'customer_summary', 'name' => 'customer_summary', 'searchable' => false, 'orderable' => false, 'search' => ['value' => '', 'regex' => false]],
+                ['data' => 'product_summary', 'name' => 'product_summary', 'searchable' => false, 'orderable' => false, 'search' => ['value' => '', 'regex' => false]],
+                ['data' => 'package_summary', 'name' => 'awb_code', 'searchable' => true, 'orderable' => true, 'search' => ['value' => '', 'regex' => false]],
+                ['data' => 'payment_summary', 'name' => 'payment_summary', 'searchable' => false, 'orderable' => false, 'search' => ['value' => '', 'regex' => false]],
+                ['data' => 'status_summary', 'name' => 'current_status', 'searchable' => true, 'orderable' => true, 'search' => ['value' => '', 'regex' => false]],
+                ['data' => 'sync_summary', 'name' => 'last_synced_at', 'searchable' => true, 'orderable' => true, 'search' => ['value' => '', 'regex' => false]],
+                ['data' => 'actions', 'name' => 'actions', 'searchable' => false, 'orderable' => false, 'search' => ['value' => '', 'regex' => false]],
+            ],
+        ]);
     }
 }

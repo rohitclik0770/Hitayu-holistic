@@ -165,7 +165,7 @@ class ShiprocketTrackingProcessor
                 'shiprocket_status_id' => $statusId ?: $shipment->shiprocket_status_id,
                 'current_status_at' => $eventTime,
                 'delivered_date' => $normalizedStatus === ShipmentStatus::Delivered ? $eventTime->toDateString() : $shipment->delivered_date,
-                'rto_date' => in_array($normalizedStatus, [ShipmentStatus::Rto, ShipmentStatus::RtoDelivered], true) ? $eventTime->toDateString() : $shipment->rto_date,
+                'rto_date' => in_array($normalizedStatus, [ShipmentStatus::Rto, ShipmentStatus::RtoInTransit, ShipmentStatus::RtoDelivered], true) ? $eventTime->toDateString() : $shipment->rto_date,
             ])->save();
 
             $orderStatus = $this->mapOrderStatus($normalizedStatus);
@@ -180,7 +180,7 @@ class ShiprocketTrackingProcessor
             }
         }
 
-        if ($shipment && in_array($normalizedStatus, [ShipmentStatus::Ndr, ShipmentStatus::Undelivered, ShipmentStatus::Rto, ShipmentStatus::Exception], true)) {
+        if ($shipment && in_array($normalizedStatus, [ShipmentStatus::Ndr, ShipmentStatus::Undelivered, ShipmentStatus::PickupException, ShipmentStatus::Rto, ShipmentStatus::RtoInTransit, ShipmentStatus::Exception], true)) {
             ShipmentException::firstOrCreate(
                 [
                     'shipment_id' => $shipment->id,
@@ -198,17 +198,18 @@ class ShiprocketTrackingProcessor
     {
         $byId = match ($statusId) {
             1, 2, 5, 52 => ShipmentStatus::AwbAssigned,
+            11, 60, 61, 62, 63, 72 => ShipmentStatus::Created,
             3, 4, 15, 67, 69, 70 => ShipmentStatus::PickupScheduled,
+            12 => ShipmentStatus::PickupException,
             6, 19, 42 => ShipmentStatus::PickedUp,
             17 => ShipmentStatus::OutForDelivery,
             7 => ShipmentStatus::Delivered,
-            9, 14, 40, 41, 46, 75, 78, 79, 80 => ShipmentStatus::Rto,
+            9, 14, 40, 41, 46, 75, 78, 79, 80 => ShipmentStatus::RtoInTransit,
             10 => ShipmentStatus::RtoDelivered,
             8, 16, 45, 68 => ShipmentStatus::Cancelled,
             13, 20, 21, 22, 39, 47, 71, 76, 77, 81, 82, 83 => ShipmentStatus::Ndr,
-            12, 24, 25 => ShipmentStatus::Exception,
+            24, 25 => ShipmentStatus::Exception,
             18, 38, 48, 49, 50, 51, 54, 55, 56, 57 => ShipmentStatus::InTransit,
-            11, 60, 61, 62, 63, 72 => ShipmentStatus::Created,
             default => null,
         };
 
@@ -220,15 +221,21 @@ class ShiprocketTrackingProcessor
 
         return match (true) {
             str_contains($key, 'rto_delivered'), str_contains($key, 'return_delivered') => ShipmentStatus::RtoDelivered,
+            str_contains($key, 'rto_in_transit'), str_contains($key, 'return_in_transit') => ShipmentStatus::RtoInTransit,
             str_contains($key, 'rto'), str_contains($key, 'return_to_origin'), str_contains($key, 'return_initiated') => ShipmentStatus::Rto,
             str_contains($key, 'out_for_delivery') => ShipmentStatus::OutForDelivery,
+            str_contains($key, 'destination_hub'), str_contains($key, 'reached_destination') => ShipmentStatus::ReachedDestinationHub,
             str_contains($key, 'delivered') => ShipmentStatus::Delivered,
             str_contains($key, 'undeliver'), str_contains($key, 'ndr') => ShipmentStatus::Ndr,
-            str_contains($key, 'pickup_scheduled'), str_contains($key, 'pickup_queued'), str_contains($key, 'pickup_generated') => ShipmentStatus::PickupScheduled,
+            str_contains($key, 'pickup_exception'), str_contains($key, 'pickup_error'), str_contains($key, 'no_pickup') => ShipmentStatus::PickupException,
+            str_contains($key, 'manifest') => ShipmentStatus::ManifestGenerated,
+            str_contains($key, 'label') => ShipmentStatus::LabelGenerated,
+            str_contains($key, 'pickup_queued') => ShipmentStatus::PickupQueued,
+            str_contains($key, 'pickup_scheduled'), str_contains($key, 'pickup_generated') => ShipmentStatus::PickupScheduled,
             str_contains($key, 'pickup'), str_contains($key, 'picked'), str_contains($key, 'shipped') => ShipmentStatus::PickedUp,
             str_contains($key, 'cancel') => ShipmentStatus::Cancelled,
             str_contains($key, 'lost'), str_contains($key, 'damaged'), str_contains($key, 'destroyed') => ShipmentStatus::Exception,
-            str_contains($key, 'ready_to_ship'), str_contains($key, 'ready_to_pick'), str_contains($key, 'awb'), str_contains($key, 'manifest'), str_contains($key, 'label') => ShipmentStatus::AwbAssigned,
+            str_contains($key, 'ready_to_ship'), str_contains($key, 'ready_to_pick'), str_contains($key, 'awb') => ShipmentStatus::AwbAssigned,
             str_contains($key, 'created'), str_contains($key, 'new') => ShipmentStatus::Created,
             default => ShipmentStatus::InTransit,
         };
@@ -237,14 +244,14 @@ class ShiprocketTrackingProcessor
     private function mapOrderStatus(ShipmentStatus $status): ?OrderStatus
     {
         return match ($status) {
-            ShipmentStatus::AwbAssigned => OrderStatus::AwbAssigned,
-            ShipmentStatus::PickupScheduled => OrderStatus::PickupScheduled,
+            ShipmentStatus::AwbAssigned, ShipmentStatus::LabelGenerated => OrderStatus::AwbAssigned,
+            ShipmentStatus::ManifestGenerated, ShipmentStatus::PickupQueued, ShipmentStatus::PickupScheduled, ShipmentStatus::PickupException => OrderStatus::PickupScheduled,
             ShipmentStatus::PickedUp => OrderStatus::PickedUp,
-            ShipmentStatus::InTransit => OrderStatus::InTransit,
+            ShipmentStatus::InTransit, ShipmentStatus::ReachedDestinationHub => OrderStatus::InTransit,
             ShipmentStatus::OutForDelivery => OrderStatus::OutForDelivery,
             ShipmentStatus::Delivered => OrderStatus::Delivered,
             ShipmentStatus::Ndr, ShipmentStatus::Undelivered, ShipmentStatus::Exception => OrderStatus::Ndr,
-            ShipmentStatus::Rto => OrderStatus::RtoInitiated,
+            ShipmentStatus::Rto, ShipmentStatus::RtoInTransit => OrderStatus::RtoInitiated,
             ShipmentStatus::RtoDelivered => OrderStatus::RtoReceived,
             ShipmentStatus::Cancelled => OrderStatus::Cancelled,
             default => null,
@@ -300,14 +307,14 @@ class ShiprocketTrackingProcessor
     {
         return match ($status) {
             ShipmentStatus::Pending => 0,
-            ShipmentStatus::Created => 10,
-            ShipmentStatus::AwbAssigned => 20,
-            ShipmentStatus::PickupScheduled => 30,
+            ShipmentStatus::Created, ShipmentStatus::New => 10,
+            ShipmentStatus::AwbAssigned, ShipmentStatus::LabelGenerated => 20,
+            ShipmentStatus::ManifestGenerated, ShipmentStatus::PickupQueued, ShipmentStatus::PickupScheduled, ShipmentStatus::PickupException => 30,
             ShipmentStatus::PickedUp => 40,
-            ShipmentStatus::InTransit => 50,
+            ShipmentStatus::InTransit, ShipmentStatus::ReachedDestinationHub => 50,
             ShipmentStatus::OutForDelivery => 60,
             ShipmentStatus::Undelivered, ShipmentStatus::Ndr, ShipmentStatus::Exception => 70,
-            ShipmentStatus::Rto => 80,
+            ShipmentStatus::Rto, ShipmentStatus::RtoInTransit => 80,
             ShipmentStatus::Delivered, ShipmentStatus::RtoDelivered, ShipmentStatus::Cancelled => 100,
             default => -1,
         };

@@ -28,21 +28,18 @@ class ShiprocketDashboardService
             'today_revenue' => (float) (clone $orders)->whereDate('ordered_at', today())->sum('grand_total'),
             'yesterday_revenue' => (float) (clone $orders)->whereDate('ordered_at', today()->subDay())->sum('grand_total'),
             'total_shipments' => (clone $shipments)->count(),
-            'pickup_pending' => (clone $shipments)->whereIn('current_status', [
-                ShipmentStatus::AwbAssigned->value,
-                ShipmentStatus::PickupScheduled->value,
-            ])->count(),
-            'in_transit' => (clone $shipments)->whereIn('current_status', [
-                ShipmentStatus::PickedUp->value,
-                ShipmentStatus::InTransit->value,
-                ShipmentStatus::OutForDelivery->value,
-            ])->count(),
+            'pickup_pending' => (clone $shipments)
+                ->whereIn('current_status', array_merge(
+                    ShipmentStatus::valuesForShiprocketStage('ready-to-ship'),
+                    ShipmentStatus::valuesForShiprocketStage('pickups-manifests')
+                ))
+                ->count(),
+            'in_transit' => (clone $shipments)
+                ->whereIn('current_status', ShipmentStatus::valuesForShiprocketStage('in-transit'))
+                ->count(),
             'delivered' => (clone $shipments)->where('current_status', ShipmentStatus::Delivered->value)->count(),
             'ndr_pending' => (clone $exceptions)->where('type', 'ndr')->where('status', 'open')->count(),
-            'rto' => (clone $shipments)->whereIn('current_status', [
-                ShipmentStatus::Rto->value,
-                ShipmentStatus::RtoDelivered->value,
-            ])->count(),
+            'rto' => (clone $shipments)->whereIn('current_status', ShipmentStatus::valuesForShiprocketStage('rto'))->count(),
             'total_ndr' => (clone $exceptions)->where('type', 'ndr')->count(),
             'ndr_delivered' => (clone $shipments)
                 ->where('current_status', ShipmentStatus::Delivered->value)

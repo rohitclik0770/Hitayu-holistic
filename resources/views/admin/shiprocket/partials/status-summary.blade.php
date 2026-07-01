@@ -1,19 +1,18 @@
 @php
-    $status = $shipment->current_status instanceof \BackedEnum
-        ? $shipment->current_status->value
-        : (string) $shipment->current_status;
-    $label = $shipment->current_shipping_status ?: $status;
-    $badge = match ($status) {
-        'delivered' => 'success',
-        'ndr', 'undelivered', 'exception', 'rto', 'rto_delivered', 'cancelled' => 'danger',
-        'in_transit', 'out_for_delivery', 'picked_up' => 'info',
-        'awb_assigned', 'pickup_scheduled' => 'primary',
-        default => 'warning',
-    };
+    $status = $shipment->current_status instanceof \App\Enums\ShipmentStatus
+        ? $shipment->current_status
+        : \App\Enums\ShipmentStatus::tryFrom((string) $shipment->current_status);
+    $statusValue = $status?->value ?: (string) $shipment->current_status;
+    $label = $shipment->current_shipping_status ?: $status?->shiprocketLabel() ?: $statusValue;
+    $badge = $status?->badgeClass() ?: 'warning';
     $statusDate = match ($status) {
-        'delivered' => $shipment->delivered_date,
-        'rto', 'rto_delivered' => $shipment->rto_date,
-        'pickup_scheduled', 'picked_up' => $shipment->pickup_scheduled_at,
+        \App\Enums\ShipmentStatus::Delivered => $shipment->delivered_date,
+        \App\Enums\ShipmentStatus::Rto, \App\Enums\ShipmentStatus::RtoInTransit, \App\Enums\ShipmentStatus::RtoDelivered => $shipment->rto_date,
+        \App\Enums\ShipmentStatus::ManifestGenerated,
+        \App\Enums\ShipmentStatus::PickupQueued,
+        \App\Enums\ShipmentStatus::PickupScheduled,
+        \App\Enums\ShipmentStatus::PickupException,
+        \App\Enums\ShipmentStatus::PickedUp => $shipment->pickup_scheduled_at,
         default => $shipment->current_status_at,
     };
 @endphp
