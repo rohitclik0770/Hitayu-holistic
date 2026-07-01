@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ShipmentStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -54,11 +55,17 @@ class ShiprocketService
         $currentStatus = $shipment->current_status instanceof \BackedEnum
             ? $shipment->current_status->value
             : (string) $shipment->current_status;
+        $currentShipmentStatus = ShipmentStatus::tryFrom($currentStatus);
+        $fulfillmentShipmentStatus = $this->fulfillmentShipmentStatus($fulfillmentStatus);
+        $shouldApplyFulfillmentStatus = $fulfillmentShipmentStatus instanceof ShipmentStatus
+            && $this->trackingService->priorityForStatus($fulfillmentShipmentStatus) >= $this->trackingService->priorityForStatus($currentShipmentStatus);
         $canSetAwbAssigned = $trackingNumber !== '' && in_array($currentStatus, ['', 'pending', 'created'], true);
 
         $shipment->fill([
             'channel_id' => $order->channel_id ?: $shipment->channel_id,
-            'current_status' => $canSetAwbAssigned ? 'awb_assigned' : ($shipment->current_status ?: 'created'),
+            'current_status' => $shouldApplyFulfillmentStatus
+                ? $fulfillmentShipmentStatus
+                : ($canSetAwbAssigned ? ShipmentStatus::AwbAssigned : ($shipment->current_status ?: ShipmentStatus::Created)),
             'current_shipping_status' => $fulfillmentStatus ?: $shipment->current_shipping_status,
             'current_status_at' => $this->dateValue(data_get($fulfillment, 'updated_at'))
                 ?: $shipment->current_status_at
@@ -215,6 +222,29 @@ class ShiprocketService
         $value = $this->stringValue($value);
 
         return $value !== '' ? $value : null;
+    }
+
+    private function fulfillmentShipmentStatus(string $status): ?ShipmentStatus
+    {
+        $key = str($status)->lower()->replace([' ', '-'], '_')->toString();
+
+        if (! str($key)->contains([
+            'delivered',
+            'in_transit',
+            'transit',
+            'out_for_delivery',
+            'destination_hub',
+            'reached_destination',
+            'undeliver',
+            'ndr',
+            'rto',
+            'return_to_origin',
+            'return_initiated',
+        ])) {
+            return null;
+        }
+
+        return $this->trackingService->normalizeStatusLabel($status);
     }
 
     private function integerValue(mixed $value): ?int
