@@ -113,7 +113,7 @@ class OrderReadService
                 'subtitle' => '',
             ],
             'abandoned-orders' => [
-                'title' => 'Abandoned Orders',
+                'title' => 'Abandoned & COD Orders',
                 'subtitle' => '',
             ],
             'customer-rejected' => [

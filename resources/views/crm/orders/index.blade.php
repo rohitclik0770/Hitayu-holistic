@@ -24,8 +24,7 @@
         <div class="card mb-3">
             <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div>
-                    <h6 class="mb-1">Recovery Orders</h6>
-                    <p class="text-muted mb-0 small">Filter by recovery type</p>
+                    <h6 class="mb-1">Filter by order type</h6>
                 </div>
                 <div class="btn-group" role="group" aria-label="Recovery type filters">
                     <a href="{{ route('sales.abandoned-orders') }}" class="btn {{ $filters['recovery_type'] === '' ? 'btn-primary' : 'btn-outline-primary' }}">
