@@ -16,7 +16,7 @@ session_start();
 
 function loadEnvFile(string $path): array
 {
-    if (!is_file($path) || !is_readable($path)) {
+    if (! is_file($path) || ! is_readable($path)) {
         return [];
     }
 
@@ -26,7 +26,7 @@ function loadEnvFile(string $path): array
     foreach ($lines ?: [] as $line) {
         $line = trim($line);
 
-        if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
+        if ($line === '' || str_starts_with($line, '#') || ! str_contains($line, '=')) {
             continue;
         }
 
@@ -52,7 +52,7 @@ function envValue(array $env, string $key, mixed $default = null): mixed
     return array_key_exists($key, $env) && $env[$key] !== '' ? $env[$key] : $default;
 }
 
-$env = loadEnvFile(__DIR__ . '/../.env');
+$env = loadEnvFile(__DIR__.'/../.env');
 
 /* -------------------------------------------------------------------------
  | Configuration
@@ -77,7 +77,7 @@ $config = [
     'allowed_ips' => [],
 
     // File path is relative to this PHP file.
-    'activity_log_file' => __DIR__ . '/database_admin_panel.log',
+    'activity_log_file' => __DIR__.'/database_admin_panel.log',
 
     // Query runner limits.
     'max_select_rows' => 500,
@@ -102,7 +102,7 @@ function logActivity(string $message): void
     global $config;
 
     $line = sprintf(
-        "[%s] ip=%s user=%s %s%s",
+        '[%s] ip=%s user=%s %s%s',
         date('Y-m-d H:i:s'),
         clientIp(),
         $_SESSION['db_admin_authenticated'] ?? false ? 'authenticated' : 'guest',
@@ -133,21 +133,21 @@ function verifyCsrf(): void
 {
     $token = $_POST['csrf_token'] ?? '';
 
-    if (!is_string($token) || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+    if (! is_string($token) || ! hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
         throw new RuntimeException('Invalid CSRF token. Refresh the page and try again.');
     }
 }
 
 function isAuthenticated(): bool
 {
-    return !empty($_SESSION['db_admin_authenticated']);
+    return ! empty($_SESSION['db_admin_authenticated']);
 }
 
 function passwordIsValid(string $password): bool
 {
     global $config;
 
-    if (!empty($config['password_hash'])) {
+    if (! empty($config['password_hash'])) {
         return password_verify($password, $config['password_hash']);
     }
 
@@ -220,7 +220,7 @@ function sanitizeSelectedTables(array $selected): array
 
 function quoteIdentifier(string $identifier): string
 {
-    return '`' . str_replace('`', '``', $identifier) . '`';
+    return '`'.str_replace('`', '``', $identifier).'`';
 }
 
 function validateSql(string $sql): string
@@ -260,11 +260,11 @@ function validateSql(string $sql): string
     $normalized = strtolower(preg_replace('/\s+/', ' ', $sql));
     foreach ($blocked as $term) {
         if (str_contains($normalized, $term)) {
-            throw new RuntimeException('Blocked dangerous SQL operation: ' . trim($term));
+            throw new RuntimeException('Blocked dangerous SQL operation: '.trim($term));
         }
     }
 
-    if (!preg_match('/^\s*(select|insert|update|delete|show|describe|desc|alter|create)\b/i', $sql)) {
+    if (! preg_match('/^\s*(select|insert|update|delete|show|describe|desc|alter|create)\b/i', $sql)) {
         throw new RuntimeException(
             'Allowed SQL starts with SELECT, INSERT, UPDATE, DELETE, SHOW, DESCRIBE, ALTER, or CREATE.'
         );
@@ -282,7 +282,7 @@ function recentActivity(): array
 {
     global $config;
 
-    if (!is_file($config['activity_log_file'])) {
+    if (! is_file($config['activity_log_file'])) {
         return [];
     }
 
@@ -298,10 +298,10 @@ $alerts = [];
 $queryResult = null;
 $lastSql = '';
 
-if (!isIpAllowed()) {
+if (! isIpAllowed()) {
     http_response_code(403);
     logActivity('blocked_ip');
-    exit('Access denied for IP: ' . h(clientIp()));
+    exit('Access denied for IP: '.h(clientIp()));
 }
 
 try {
@@ -332,7 +332,7 @@ try {
             $alerts[] = ['success', 'Logged out.'];
         }
 
-        if (!isAuthenticated() && !in_array($action, ['login', 'logout'], true)) {
+        if (! isAuthenticated() && ! in_array($action, ['login', 'logout'], true)) {
             throw new RuntimeException('Please authenticate first.');
         }
 
@@ -351,14 +351,14 @@ try {
             pdo()->exec('SET FOREIGN_KEY_CHECKS=0');
             try {
                 foreach ($selectedTables as $table) {
-                    pdo()->exec('TRUNCATE TABLE ' . quoteIdentifier($table));
-                    logActivity('truncated_table table=' . $table);
+                    pdo()->exec('TRUNCATE TABLE '.quoteIdentifier($table));
+                    logActivity('truncated_table table='.$table);
                 }
             } finally {
                 pdo()->exec('SET FOREIGN_KEY_CHECKS=1');
             }
 
-            $alerts[] = ['success', 'Truncated tables: ' . implode(', ', $selectedTables)];
+            $alerts[] = ['success', 'Truncated tables: '.implode(', ', $selectedTables)];
         }
 
         if ($action === 'run_sql') {
@@ -386,16 +386,16 @@ try {
                     'count' => count($rows),
                 ];
 
-                $alerts[] = ['success', 'Query returned ' . count($rows) . ' row(s).'];
+                $alerts[] = ['success', 'Query returned '.count($rows).' row(s).'];
             } else {
-                $alerts[] = ['success', 'Query executed. Affected rows: ' . $stmt->rowCount()];
+                $alerts[] = ['success', 'Query executed. Affected rows: '.$stmt->rowCount()];
             }
 
-            logActivity('ran_sql type=' . strtok(strtoupper(trim($sql)), " \t\r\n"));
+            logActivity('ran_sql type='.strtok(strtoupper(trim($sql)), " \t\r\n"));
         }
     }
 } catch (Throwable $e) {
-    logActivity('error message="' . str_replace('"', "'", $e->getMessage()) . '"');
+    logActivity('error message="'.str_replace('"', "'", $e->getMessage()).'"');
     $alerts[] = ['danger', $e->getMessage()];
 }
 
@@ -404,7 +404,7 @@ if (isAuthenticated()) {
     try {
         $tables = getTables();
     } catch (Throwable $e) {
-        $alerts[] = ['danger', 'Could not fetch tables: ' . $e->getMessage()];
+        $alerts[] = ['danger', 'Could not fetch tables: '.$e->getMessage()];
     }
 }
 
@@ -433,26 +433,26 @@ if (isAuthenticated()) {
         <span class="navbar-brand fw-semibold"><?= h($config['app_name']) ?></span>
         <div class="d-flex align-items-center gap-2">
             <span class="badge text-bg-secondary d-none d-sm-inline">IP <?= h(clientIp()) ?></span>
-            <?php if (isAuthenticated()): ?>
+            <?php if (isAuthenticated()) { ?>
                 <form method="post" class="m-0">
                     <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                     <input type="hidden" name="action" value="logout">
                     <button class="btn btn-outline-light btn-sm">Logout</button>
                 </form>
-            <?php endif; ?>
+            <?php } ?>
         </div>
     </div>
 </nav>
 
 <main class="container-fluid px-3 px-lg-4 py-4">
-    <?php foreach ($alerts as [$type, $message]): ?>
+    <?php foreach ($alerts as [$type, $message]) { ?>
         <div class="alert alert-<?= h($type) ?> alert-dismissible fade show" role="alert">
             <?= h($message) ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
-    <?php endforeach; ?>
+    <?php } ?>
 
-    <?php if (!isAuthenticated()): ?>
+    <?php if (! isAuthenticated()) { ?>
         <div class="row justify-content-center">
             <div class="col-md-8 col-lg-5">
                 <div class="card">
@@ -472,7 +472,7 @@ if (isAuthenticated()) {
                 </div>
             </div>
         </div>
-    <?php else: ?>
+    <?php } else { ?>
         <div class="row g-4">
             <div class="col-xl-4">
                 <div class="card danger-zone">
@@ -505,7 +505,7 @@ if (isAuthenticated()) {
                                     </tr>
                                     </thead>
                                     <tbody>
-                                    <?php foreach ($tables as $table): ?>
+                                    <?php foreach ($tables as $table) { ?>
                                         <tr>
                                             <td>
                                                 <input class="form-check-input table-check" type="checkbox" name="tables[]"
@@ -516,7 +516,7 @@ if (isAuthenticated()) {
                                                 <span class="badge text-bg-light"><?= h($table['TABLE_ROWS'] ?? '0') ?></span>
                                             </td>
                                         </tr>
-                                    <?php endforeach; ?>
+                                    <?php } ?>
                                     </tbody>
                                 </table>
                             </div>
@@ -549,7 +549,7 @@ if (isAuthenticated()) {
                             <button class="btn btn-primary">Run Query</button>
                         </form>
 
-                        <?php if ($queryResult): ?>
+                        <?php if ($queryResult) { ?>
                             <hr class="my-4">
                             <div class="d-flex align-items-center justify-content-between mb-2">
                                 <h3 class="h6 mb-0">Query Results</h3>
@@ -559,23 +559,23 @@ if (isAuthenticated()) {
                                 <table class="table table-bordered table-striped table-sm align-middle">
                                     <thead class="table-dark">
                                     <tr>
-                                        <?php foreach ($queryResult['columns'] as $column): ?>
+                                        <?php foreach ($queryResult['columns'] as $column) { ?>
                                             <th><?= h($column) ?></th>
-                                        <?php endforeach; ?>
+                                        <?php } ?>
                                     </tr>
                                     </thead>
                                     <tbody>
-                                    <?php foreach ($queryResult['rows'] as $row): ?>
+                                    <?php foreach ($queryResult['rows'] as $row) { ?>
                                         <tr>
-                                            <?php foreach ($queryResult['columns'] as $column): ?>
+                                            <?php foreach ($queryResult['columns'] as $column) { ?>
                                                 <td><?= h($row[$column] ?? '') ?></td>
-                                            <?php endforeach; ?>
+                                            <?php } ?>
                                         </tr>
-                                    <?php endforeach; ?>
+                                    <?php } ?>
                                     </tbody>
                                 </table>
                             </div>
-                        <?php endif; ?>
+                        <?php } ?>
                     </div>
                 </div>
 
@@ -584,13 +584,13 @@ if (isAuthenticated()) {
                         <h2 class="h5 mb-3">Activity Log</h2>
                         <div class="activity-log bg-dark text-light rounded p-3 small">
                             <?php $activity = recentActivity(); ?>
-                            <?php if ($activity): ?>
-                                <?php foreach ($activity as $line): ?>
+                            <?php if ($activity) { ?>
+                                <?php foreach ($activity as $line) { ?>
                                     <div><?= h($line) ?></div>
-                                <?php endforeach; ?>
-                            <?php else: ?>
+                                <?php } ?>
+                            <?php } else { ?>
                                 <div class="text-secondary">No activity yet.</div>
-                            <?php endif; ?>
+                            <?php } ?>
                         </div>
                     </div>
                 </div>
@@ -616,7 +616,7 @@ if (isAuthenticated()) {
                 </div>
             </div>
         </div>
-    <?php endif; ?>
+    <?php } ?>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

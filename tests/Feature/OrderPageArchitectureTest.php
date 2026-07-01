@@ -194,8 +194,7 @@ class OrderPageArchitectureTest extends TestCase
         $this->actingAs($user)
             ->get(route('sales.abandoned-orders'))
             ->assertOk()
-            ->assertSee('Abandoned Orders')
-            ->assertSee('Recovery Orders')
+            ->assertSee('Abandoned & COD Orders')
             ->assertSee('Abandoned')
             ->assertSee('COD');
 
