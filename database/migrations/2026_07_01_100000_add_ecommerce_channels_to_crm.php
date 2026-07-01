@@ -15,6 +15,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('store_domain')->nullable()->index();
             $table->json('domain_aliases')->nullable();
+
             $table->string('external_channel_id')->nullable()->index();
             $table->boolean('is_active')->default(true)->index();
             $table->timestamps();
