@@ -3,12 +3,13 @@
 namespace App\Services;
 
 use App\Enums\ShipmentStatus;
+use App\Models\Shipment;
 use Illuminate\Database\Eloquent\Builder;
 
 class ShiprocketStageFilter
 {
     /**
-     * @param  Builder<\App\Models\Shipment>  $query
+     * @param  Builder<Shipment>  $query
      */
     public function apply(Builder $query, string $stage): void
     {
@@ -35,7 +36,7 @@ class ShiprocketStageFilter
     }
 
     /**
-     * @param  Builder<\App\Models\Shipment>  $query
+     * @param  Builder<Shipment>  $query
      */
     private function whereNoConflictingRawStatus(Builder $query, string $stage): void
     {
@@ -52,7 +53,7 @@ class ShiprocketStageFilter
     }
 
     /**
-     * @param  Builder<\App\Models\Shipment>  $query
+     * @param  Builder<Shipment>  $query
      */
     private function whereRawStatusForStage(Builder $query, string $stage): void
     {
