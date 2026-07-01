@@ -2,11 +2,9 @@
 
 namespace App\Jobs;
 
-use App\Services\ShopifyAdminRestClient;
-use App\Services\ShopifyProductImportService;
+use App\Services\ShopifyAdminProductSyncService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Arr;
 
 class SyncShopifyProductsPageJob implements ShouldQueue
 {
@@ -18,43 +16,12 @@ class SyncShopifyProductsPageJob implements ShouldQueue
 
     public function __construct(public ?string $pageInfo = null) {}
 
-    public function handle(ShopifyAdminRestClient $client, ShopifyProductImportService $importService): void
+    public function handle(ShopifyAdminProductSyncService $syncService): void
     {
-        $pageSize = max(1, min((int) config('services.shopify.sync_page_size', 50), 250));
-        $query = ['limit' => $pageSize];
+        $result = $syncService->syncPage($this->pageInfo);
 
-        if ($this->pageInfo !== null) {
-            $query['page_info'] = $this->pageInfo;
+        if ($result['next_page_info'] !== null) {
+            self::dispatch($result['next_page_info'])->onQueue(self::QUEUE);
         }
-
-        $response = $client->get('products.json', $query);
-
-        foreach ($this->arrayList(Arr::get($response['body'], 'products', [])) as $productPayload) {
-            $importService->importPayload($productPayload);
-        }
-
-        if ($response['next_page_info'] !== null) {
-            self::dispatch($response['next_page_info'])->onQueue(self::QUEUE);
-        }
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function arrayList(mixed $value): array
-    {
-        if (! is_iterable($value)) {
-            return [];
-        }
-
-        $items = [];
-
-        foreach ($value as $item) {
-            if (is_array($item)) {
-                $items[] = $item;
-            }
-        }
-
-        return $items;
     }
 }

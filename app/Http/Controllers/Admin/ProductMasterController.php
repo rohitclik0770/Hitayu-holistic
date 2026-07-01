@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Jobs\SyncShopifyProductsPageJob;
 use App\Services\ProductMasterService;
+use App\Services\ShopifyAdminProductSyncService;
 use App\Services\ShopifyAdminTokenService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ class ProductMasterController extends Controller
         return view('admin.products.index', $productMasterService->data($request));
     }
 
-    public function syncShopify(ShopifyAdminTokenService $tokenService): RedirectResponse
+    public function syncShopify(ShopifyAdminTokenService $tokenService, ShopifyAdminProductSyncService $syncService): RedirectResponse
     {
         try {
             $tokenService->accessToken();
@@ -26,8 +27,18 @@ class ProductMasterController extends Controller
             return back()->with('error', 'Shopify product sync was not queued: '.$exception->getMessage());
         }
 
-        SyncShopifyProductsPageJob::dispatch()->onQueue('shopify-sync');
+        try {
+            SyncShopifyProductsPageJob::dispatch()->onQueue('shopify-sync');
 
-        return back()->with('success', 'Shopify product sync queued successfully.');
+            return back()->with('success', 'Shopify product sync queued successfully.');
+        } catch (Throwable $exception) {
+            try {
+                $result = $syncService->syncAll();
+            } catch (Throwable $syncException) {
+                return back()->with('error', 'Shopify product sync failed: '.$syncException->getMessage());
+            }
+
+            return back()->with('success', "Queue unavailable, so Shopify products were synced directly. Imported {$result['imported']} product(s) across {$result['pages']} page(s).");
+        }
     }
 }
