@@ -35,6 +35,7 @@ class ShopifyDashboardService
                 'today_orders' => (clone $shopifyOrders)->whereDate('ordered_at', today())->count(),
                 'today_revenue' => (float) (clone $shopifyOrders)->whereDate('ordered_at', today())->sum('grand_total'),
                 'total_orders' => (clone $shopifyOrders)->count(),
+                'total_revenue' => (float) (clone $shopifyOrders)->sum('grand_total'),
                 'paid_orders' => (clone $shopifyOrders)->where('payment_status', PaymentStatus::Paid->value)->count(),
                 'payment_pending' => (clone $shopifyOrders)->where('payment_status', PaymentStatus::Pending->value)->count(),
                 'fulfilled' => (clone $shopifyOrders)->whereNotNull('fulfillment_status')->count(),

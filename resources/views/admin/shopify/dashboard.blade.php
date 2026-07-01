@@ -11,7 +11,6 @@
         'channelOptions' => $channelOptions,
     ])
 @endsection
-
 @section('content')
     @include('admin.partials.channel-dashboard-styles')
 
@@ -21,9 +20,9 @@
                 <div class="card-body d-flex align-items-center gap-4">
                     <div class="channel-hero-icon"><i class="ti ti-brand-shopify"></i></div>
                     <div>
-                        <p class="mb-1 opacity-75">Today's Shopify Revenue</p>
-                        <h2 class="text-white mb-2">₹{{ number_format($metrics['today_revenue'], 2) }}</h2>
-                        <span>{{ number_format($metrics['today_orders']) }} orders received today</span>
+                        <p class="mb-1 opacity-75">Shopify Revenue</p>
+                        <h2 class="text-white mb-2">&#8377;{{ number_format($metrics['total_revenue'], 2) }}</h2>
+                        <span>{{ number_format($metrics['total_orders']) }} orders received</span>
                     </div>
                 </div>
             </div>
@@ -63,7 +62,11 @@
                 <div class="card channel-stat h-100">
                     <div class="card-body">
                         <div class="channel-stat-icon text-{{ $color }}"><i class="{{ $icon }}"></i></div>
-                        <h3>{{ $key === 'average_order_value' ? '₹'.number_format($metrics[$key], 2) : number_format($metrics[$key]) }}</h3>
+                        @if ($key === 'average_order_value')
+                            <h3>&#8377;{{ number_format($metrics[$key], 2) }}</h3>
+                        @else
+                            <h3>{{ number_format($metrics[$key]) }}</h3>
+                        @endif
                         <span class="text-muted">{{ $label }}</span>
                     </div>
                 </div>

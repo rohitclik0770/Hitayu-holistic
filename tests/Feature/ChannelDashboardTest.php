@@ -51,7 +51,7 @@ class ChannelDashboardTest extends TestCase
             ->get(route('shopify.dashboard'))
             ->assertOk()
             ->assertSee('Shopify Orders')
-            ->assertSee('Today')
+            ->assertSee('Shopify Revenue')
             ->assertSee('1,499.00')
             ->assertSee('Recent Shopify Orders');
     }
