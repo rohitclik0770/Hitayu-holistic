@@ -53,6 +53,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
         return Order::query()
             ->with([
                 'customer',
+                'channel',
                 'shippingAddress',
                 'shipment',
                 'assignee',
@@ -74,6 +75,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
             })
             ->when($filters->status, fn (Builder $query, string $status): Builder => $query->where('status', $status))
             ->when($filters->paymentStatus, fn (Builder $query, string $paymentStatus): Builder => $query->where('payment_status', $paymentStatus))
+            ->when($filters->channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->when($filters->segment, fn (Builder $query, string $segment): Builder => $this->applySegment($query, $segment))
             ->when($filters->segment === 'abandoned-orders' && $filters->recoveryType, fn (Builder $query): Builder => $this->applyRecoveryType($query, (string) $filters->recoveryType));
     }

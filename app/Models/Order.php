@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property array<int, string>|null $tags
  * @property array<string, mixed>|null $raw_payload
  * @property int|null $assigned_to
+ * @property int|null $channel_id
  */
 class Order extends Model
 {
@@ -51,6 +52,14 @@ class Order extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * @return BelongsTo<EcommerceChannel, $this>
+     */
+    public function channel(): BelongsTo
+    {
+        return $this->belongsTo(EcommerceChannel::class, 'channel_id');
     }
 
     /**

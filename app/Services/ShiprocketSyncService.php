@@ -102,7 +102,8 @@ class ShiprocketSyncService
      */
     private function linkDiscoveredOrder(array $shiprocketOrder): ?Shipment
     {
-        $order = $this->findOrder($this->stringValue(data_get($shiprocketOrder, 'channel_order_id')));
+        $channel = app(EcommerceChannelService::class)->resolveForShiprocketOrder($shiprocketOrder);
+        $order = $this->findOrder($this->stringValue(data_get($shiprocketOrder, 'channel_order_id')), $channel?->id);
         if (! $order) {
             return null;
         }
@@ -150,6 +151,7 @@ class ShiprocketSyncService
             >= $this->trackingService->priorityForStatus($currentStatus);
 
         $shipment->fill([
+            'channel_id' => $order->channel_id ?: $channel?->id ?: $shipment->channel_id,
             'shiprocket_order_id' => $this->nullableString(data_get($shiprocketOrder, 'id')) ?: $shipment->shiprocket_order_id,
             'shipment_id' => $this->nullableString(data_get($shipmentData, 'id')) ?: $shipment->shipment_id,
             'awb_code' => $this->nullableString(data_get($shipmentData, 'awb')) ?: $shipment->awb_code,
@@ -233,7 +235,7 @@ class ShiprocketSyncService
         }
     }
 
-    private function findOrder(string $reference): ?Order
+    private function findOrder(string $reference, ?int $channelId = null): ?Order
     {
         if ($reference === '') {
             return null;
@@ -242,7 +244,10 @@ class ShiprocketSyncService
         $normalized = ltrim($reference, "# \t\n\r\0\x0B");
         $candidates = Collection::make([$reference, '#'.$normalized, $normalized])->unique()->all();
 
-        return Order::query()->whereIn('order_number', $candidates)->first();
+        return Order::query()
+            ->when($channelId, fn ($query, int $channelId) => $query->where('channel_id', $channelId))
+            ->whereIn('order_number', $candidates)
+            ->first();
     }
 
     private function nullableDate(mixed $value, bool $dateOnly = false): ?string

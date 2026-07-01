@@ -4,8 +4,12 @@
 @section('page-subtitle', '')
 
 @section('page-actions')
-    <a href="{{ route('orders') }}" class="btn btn-outline-primary"><i class="ti ti-list me-1"></i>All Orders</a>
-    <a href="{{ route('sales.abandoned-orders') }}" class="btn btn-primary"><i class="ti ti-shopping-cart-x me-1"></i>Recovery Queue</a>
+    @include('admin.partials.channel-filter-action', [
+        'action' => route('shopify.dashboard'),
+        'selectId' => 'shopifyChannel',
+        'selectedChannelId' => $selectedChannelId,
+        'channelOptions' => $channelOptions,
+    ])
 @endsection
 
 @section('content')
@@ -71,11 +75,11 @@
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h5 class="mb-0">Recent Shopify Orders</h5>
-                <a href="{{ route('orders') }}">View all</a>
+                <a href="{{ route('orders', ['channel_id' => $selectedChannelId]) }}">View all</a>
             </div>
             <div class="table-responsive">
                 <table class="table channel-table align-middle mb-0">
-                    <thead><tr><th>Order</th><th>Customer</th><th>Placed</th><th>Payment</th><th>Fulfillment</th><th class="text-end">Amount</th></tr></thead>
+                    <thead><tr><th>Order</th><th>Customer</th><th>Channel</th><th>Placed</th><th>Payment</th><th>Fulfillment</th><th class="text-end">Amount</th></tr></thead>
                     <tbody>
                         @forelse ($recentOrders as $order)
                             @php
@@ -84,13 +88,14 @@
                             <tr>
                                 <td><a class="fw-semibold" href="{{ route('orders.show', $order) }}">{{ $order->order_number }}</a></td>
                                 <td>{{ $order->customer?->name ?? 'Guest' }}</td>
+                                <td>{{ $order->channel?->displayName() ?? '-' }}</td>
                                 <td>{{ $order->ordered_at?->format('d M Y, h:i A') ?? '-' }}</td>
                                 <td><span class="badge bg-primary-transparent text-primary">{{ str($payment)->title() }}</span></td>
                                 <td>{{ str($order->fulfillment_status ?: 'Unfulfilled')->replace('_', ' ')->title() }}</td>
                                 <td class="text-end fw-semibold">{{ $order->currency }} {{ number_format((float) $order->grand_total, 2) }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="text-center text-muted py-4">No Shopify orders synced yet.</td></tr>
+                            <tr><td colspan="7" class="text-center text-muted py-4">No Shopify orders synced yet.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

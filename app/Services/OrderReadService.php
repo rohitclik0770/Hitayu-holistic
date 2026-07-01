@@ -16,6 +16,7 @@ class OrderReadService
     public function __construct(
         private readonly OrderRepositoryInterface $orderRepository,
         private readonly OrderAssignmentService $orderAssignmentService,
+        private readonly EcommerceChannelService $channelService,
     ) {}
 
     /**
@@ -34,7 +35,7 @@ class OrderReadService
         $segmentMeta = $this->segmentMeta($filters->segment);
 
         return [
-            'stats' => $this->stats(),
+            'stats' => $this->stats($filters->channelId),
             'pageTitle' => $segmentMeta['title'],
             'pageSubtitle' => $segmentMeta['subtitle'],
             'segment' => $filters->segment,
@@ -43,7 +44,9 @@ class OrderReadService
                 'status' => $filters->status ?? '',
                 'payment_status' => $filters->paymentStatus ?? '',
                 'recovery_type' => $filters->recoveryType ?? '',
+                'channel_id' => $filters->channelId ?? '',
             ],
+            'channelOptions' => $this->channelService->activeOptions(),
             'statusOptions' => $this->statusOptions(),
             'paymentStatusOptions' => $this->paymentStatusOptions(),
             'assigneeOptions' => $this->orderAssignmentService->orderStaffUsers(),
@@ -59,23 +62,27 @@ class OrderReadService
     /**
      * @return array<string, mixed>
      */
-    private function stats(): array
+    private function stats(?int $channelId = null): array
     {
+        $orders = Order::query()
+            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId));
+
         return [
-            'total_orders' => Order::count(),
-            'paid_orders' => Order::where('payment_status', PaymentStatus::Paid->value)->count(),
-            'pending_payment' => Order::where('payment_status', PaymentStatus::Pending->value)->count(),
-            'verification_pending' => Order::where('status', OrderStatus::VerificationPending->value)->count(),
-            'recovery_orders' => $this->recoveryOrdersQuery()->count(),
+            'total_orders' => (clone $orders)->count(),
+            'paid_orders' => (clone $orders)->where('payment_status', PaymentStatus::Paid->value)->count(),
+            'pending_payment' => (clone $orders)->where('payment_status', PaymentStatus::Pending->value)->count(),
+            'verification_pending' => (clone $orders)->where('status', OrderStatus::VerificationPending->value)->count(),
+            'recovery_orders' => $this->recoveryOrdersQuery($channelId)->count(),
         ];
     }
 
     /**
      * @return Builder<Order>
      */
-    private function recoveryOrdersQuery(): Builder
+    private function recoveryOrdersQuery(?int $channelId = null): Builder
     {
         return Order::where('payment_status', PaymentStatus::Pending->value)
+            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
             ->where(function (Builder $query): void {
                 $query

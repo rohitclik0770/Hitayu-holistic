@@ -4,6 +4,16 @@
 @section('page-subtitle', '')
 
 @section('page-actions')
+    @include('admin.partials.channel-filter-action', [
+        'action' => route('erp.shiprocket.segment', 'orders'),
+        'selectId' => 'shiprocketOrdersChannel',
+        'selectedChannelId' => $selectedChannelId,
+        'channelOptions' => $channelOptions,
+        'hiddenFields' => [
+            'stage' => $stage,
+            'days' => $days,
+        ],
+    ])
     <a href="{{ route('erp.shiprocket.segment', 'overview') }}" class="btn btn-outline-primary">
         <i class="ti ti-chart-dots me-1"></i>Overview
     </a>
@@ -96,6 +106,7 @@
                 </div>
                 <div class="col-xl-6 col-lg-8">
                     <form id="shiprocketTableFilters" class="input-group">
+                        <input type="hidden" name="channel_id" value="{{ $selectedChannelId }}">
                         <span class="input-group-text bg-white"><i class="ti ti-search"></i></span>
                         <input type="search" name="keyword" class="form-control"
                             placeholder="Search AWB, Order ID, buyer mobile, email, SKU or shipment ID">
@@ -134,6 +145,9 @@
         <div class="card-body">
             <form method="GET" action="{{ route('erp.shiprocket.segment', 'orders') }}" class="row g-2 align-items-end">
                 <input type="hidden" name="stage" value="{{ $stage }}">
+                @if ($selectedChannelId)
+                    <input type="hidden" name="channel_id" value="{{ $selectedChannelId }}">
+                @endif
                 <div class="col-xl-3 col-md-6">
                     <label for="shipmentDays" class="form-label">Order period</label>
                     <div class="input-group">
@@ -158,7 +172,7 @@
                         </select>
                     </div>
                 </div>
-                <div class="col-xl-6 text-xl-end">
+                <div class="col-xl-3 text-xl-end">
                     <div class="text-muted mb-2">
                         {{ number_format(collect($tabs)->firstWhere('key', $stage)['count'] ?? 0) }}
                         orders for the selected period

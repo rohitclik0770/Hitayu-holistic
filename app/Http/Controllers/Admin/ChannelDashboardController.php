@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\EcommerceChannelService;
 use App\Services\IvrDashboardService;
 use App\Services\ShopifyDashboardService;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ChannelDashboardController extends Controller
@@ -14,8 +16,8 @@ class ChannelDashboardController extends Controller
         return view('admin.ivr.dashboard', $service->data());
     }
 
-    public function shopify(ShopifyDashboardService $service): View
+    public function shopify(Request $request, ShopifyDashboardService $service, EcommerceChannelService $channelService): View
     {
-        return view('admin.shopify.dashboard', $service->data());
+        return view('admin.shopify.dashboard', $service->data($channelService->selectedId($request)));
     }
 }

@@ -88,6 +88,7 @@ class ShopifyAdminOrderSyncService
      */
     private function webhookLogForOrder(array $orderPayload): WebhookLog
     {
+        $channel = app(EcommerceChannelService::class)->resolveForShopifyPayload($orderPayload);
         $orderId = Arr::get($orderPayload, 'id');
         $updatedAt = Arr::get($orderPayload, 'updated_at');
         $eventId = 'admin-order-'.(is_scalar($orderId) ? (string) $orderId : hash('sha256', json_encode($orderPayload, JSON_THROW_ON_ERROR)));
@@ -99,6 +100,7 @@ class ShopifyAdminOrderSyncService
         return WebhookLog::updateOrCreate(
             ['provider' => 'shopify', 'topic' => 'admin/orders/sync', 'event_id' => $eventId],
             [
+                'channel_id' => $channel?->id,
                 'headers' => ['source' => 'shopify-admin-rest'],
                 'payload' => $orderPayload,
                 'status' => 'received',

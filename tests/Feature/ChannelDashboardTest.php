@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\EcommerceChannel;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
@@ -53,6 +54,50 @@ class ChannelDashboardTest extends TestCase
             ->assertSee('Today')
             ->assertSee('1,499.00')
             ->assertSee('Recent Shopify Orders');
+    }
+
+    public function test_shopify_dashboard_can_show_combined_and_individual_channel_metrics(): void
+    {
+        $user = User::factory()->create();
+        $primaryChannel = EcommerceChannel::create([
+            'provider' => 'shopify',
+            'code' => 'store-one',
+            'name' => 'Store One',
+            'store_domain' => 'store-one.myshopify.com',
+        ]);
+        $secondaryChannel = EcommerceChannel::create([
+            'provider' => 'shopify',
+            'code' => 'store-two',
+            'name' => 'Store Two',
+            'store_domain' => 'store-two.myshopify.com',
+        ]);
+
+        Order::factory()->create([
+            'source' => 'shopify',
+            'channel_id' => $primaryChannel->id,
+            'payment_status' => 'paid',
+            'grand_total' => 1000,
+            'ordered_at' => now(),
+        ]);
+        Order::factory()->create([
+            'source' => 'shopify',
+            'channel_id' => $secondaryChannel->id,
+            'payment_status' => 'paid',
+            'grand_total' => 500,
+            'ordered_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('shopify.dashboard'))
+            ->assertOk()
+            ->assertSee('1,500.00');
+
+        $this->actingAs($user)
+            ->get(route('shopify.dashboard', ['channel_id' => $primaryChannel->id]))
+            ->assertOk()
+            ->assertSee('Store One')
+            ->assertSee('1,000.00')
+            ->assertDontSee('500.00');
     }
 
     public function test_ivr_dashboard_uses_real_call_and_agent_metrics(): void

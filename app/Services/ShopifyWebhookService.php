@@ -17,15 +17,21 @@ class ShopifyWebhookService
     {
         $payload = $this->requestPayload($request);
         $eventId = $this->eventId($request, $topic, $payload);
+        $channel = app(EcommerceChannelService::class)->resolveForShopifyPayload($payload, $request->headers->all());
 
         $log = WebhookLog::firstOrCreate(
             ['provider' => 'shopify', 'topic' => $topic, 'event_id' => (string) $eventId],
             [
+                'channel_id' => $channel?->id,
                 'headers' => $request->headers->all(),
                 'payload' => $payload,
                 'status' => 'received',
             ]
         );
+
+        if ($channel && ! $log->channel_id) {
+            $log->forceFill(['channel_id' => $channel->id])->save();
+        }
 
         if (! $this->isAuthentic($request)) {
             $log->update(['status' => 'rejected', 'error_message' => 'Invalid Shopify HMAC']);

@@ -10,9 +10,9 @@ use Yajra\DataTables\Facades\DataTables;
 
 class ShiprocketOrderDataTableService
 {
-    public function response(string $stage, int $days, string $keyword = '', string $status = ''): JsonResponse
+    public function response(string $stage, int $days, string $keyword = '', string $status = '', ?int $channelId = null): JsonResponse
     {
-        return DataTables::eloquent($this->query($stage, $days, $keyword, $status))
+        return DataTables::eloquent($this->query($stage, $days, $keyword, $status, $channelId))
             ->addIndexColumn()
             ->addColumn('order_summary', fn (Shipment $shipment): string => view('admin.shiprocket.partials.order-summary', compact('shipment'))->render())
             ->addColumn('customer_summary', fn (Shipment $shipment): string => view('admin.shiprocket.partials.customer-summary', compact('shipment'))->render())
@@ -73,11 +73,12 @@ class ShiprocketOrderDataTableService
     /**
      * @return Builder<Shipment>
      */
-    private function query(string $stage, int $days, string $keyword, string $status): Builder
+    private function query(string $stage, int $days, string $keyword, string $status, ?int $channelId): Builder
     {
         $query = Shipment::query()
-            ->with(['order.customer', 'order.items', 'order.shippingAddress'])
+            ->with(['channel', 'order.channel', 'order.customer', 'order.items', 'order.shippingAddress'])
             ->withCount(['trackingEvents', 'exceptions'])
+            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('shipments.channel_id', $channelId))
             ->where('shipments.created_at', '>=', now()->subDays($days));
 
         $statuses = match ($stage) {

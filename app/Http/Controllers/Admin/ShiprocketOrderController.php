@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\SyncShiprocketOrdersJob;
 use App\Jobs\SyncShiprocketShipmentJob;
 use App\Models\Shipment;
+use App\Services\EcommerceChannelService;
 use App\Services\ShiprocketApiClient;
 use App\Services\ShiprocketDashboardService;
 use App\Services\ShiprocketOrderDataTableService;
@@ -25,12 +26,17 @@ class ShiprocketOrderController extends Controller
         Request $request,
         ShiprocketApiClient $client,
         ShiprocketDashboardService $dashboardService,
-        ShiprocketOrderDataTableService $dataTableService
+        ShiprocketOrderDataTableService $dataTableService,
+        EcommerceChannelService $channelService
     ): View|JsonResponse {
+        $channelId = $channelService->selectedId($request);
+
         if (in_array($segment, ['overview', 'dashboard'], true)) {
             return view('admin.shiprocket.dashboard', [
-                'metrics' => $dashboardService->metrics(),
+                'metrics' => $dashboardService->metrics($channelId),
                 'configured' => $client->configured(),
+                'channelOptions' => $channelService->activeOptions(),
+                'selectedChannelId' => $channelId,
             ]);
         }
 
@@ -41,14 +47,17 @@ class ShiprocketOrderController extends Controller
                 $stage,
                 $days,
                 trim($request->string('keyword')->toString()),
-                trim($request->string('shipment_status')->toString())
+                trim($request->string('shipment_status')->toString()),
+                $channelId
             );
         }
 
         return view('admin.shiprocket.order-workspace', [
-            'tabs' => $this->tabs($days),
+            'tabs' => $this->tabs($days, $channelId),
             'stage' => $stage,
             'days' => $days,
+            'channelOptions' => $channelService->activeOptions(),
+            'selectedChannelId' => $channelId,
             'configured' => $client->configured(),
             'statusOptions' => $this->statusOptions($stage),
             'webhookQueued' => (bool) config('services.shiprocket.webhook_queue_enabled', true),
@@ -57,6 +66,7 @@ class ShiprocketOrderController extends Controller
                 'segment' => 'orders',
                 'stage' => $stage,
                 'days' => $days,
+                'channel_id' => $channelId,
             ]),
         ]);
     }
@@ -127,7 +137,7 @@ class ShiprocketOrderController extends Controller
     /**
      * @return list<array{key: string, label: string, count: int, url: string}>
      */
-    private function tabs(int $days): array
+    private function tabs(int $days, ?int $channelId): array
     {
         $definitions = [
             'new' => 'New',
@@ -139,15 +149,17 @@ class ShiprocketOrderController extends Controller
             'all' => 'All',
         ];
 
-        return collect($definitions)->map(function (string $label, string $key) use ($days): array {
-            $query = Shipment::query()->where('created_at', '>=', now()->subDays($days));
+        return collect($definitions)->map(function (string $label, string $key) use ($days, $channelId): array {
+            $query = Shipment::query()
+                ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
+                ->where('created_at', '>=', now()->subDays($days));
             $this->applyStage($query, $key);
 
             return [
                 'key' => $key,
                 'label' => $label,
                 'count' => $query->count(),
-                'url' => route('erp.shiprocket.segment', ['segment' => 'orders', 'stage' => $key, 'days' => $days]),
+                'url' => route('erp.shiprocket.segment', ['segment' => 'orders', 'stage' => $key, 'days' => $days, 'channel_id' => $channelId]),
             ];
         })->values()->all();
     }

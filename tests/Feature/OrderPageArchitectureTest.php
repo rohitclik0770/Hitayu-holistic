@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\EcommerceChannel;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
@@ -217,6 +218,44 @@ class OrderPageArchitectureTest extends TestCase
             ->assertOk()
             ->assertSee($codOrder->order_number)
             ->assertDontSee($checkoutOrder->order_number);
+    }
+
+    public function test_order_index_can_filter_orders_by_channel(): void
+    {
+        $user = User::factory()->create();
+        $primaryChannel = EcommerceChannel::create([
+            'provider' => 'shopify',
+            'code' => 'store-one',
+            'name' => 'Store One',
+            'store_domain' => 'store-one.myshopify.com',
+        ]);
+        $secondaryChannel = EcommerceChannel::create([
+            'provider' => 'shopify',
+            'code' => 'store-two',
+            'name' => 'Store Two',
+            'store_domain' => 'store-two.myshopify.com',
+        ]);
+        $primaryOrder = Order::factory()->create([
+            'order_number' => '#CHAN-1',
+            'channel_id' => $primaryChannel->id,
+        ]);
+        $secondaryOrder = Order::factory()->create([
+            'order_number' => '#CHAN-2',
+            'channel_id' => $secondaryChannel->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('orders', ['channel_id' => $primaryChannel->id]))
+            ->assertOk()
+            ->assertSee('Store One')
+            ->assertSee('Store Two')
+            ->assertSee('All Channels');
+
+        $this->actingAs($user)
+            ->getJson(route('orders', ['channel_id' => $primaryChannel->id, 'draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee($primaryOrder->order_number)
+            ->assertDontSee($secondaryOrder->order_number);
     }
 
     public function test_cod_recovery_row_exposes_customer_response_actions(): void

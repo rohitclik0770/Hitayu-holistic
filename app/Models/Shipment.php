@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $channel_id
  * @property ShipmentStatus|string|null $current_status
  * @property Carbon|null $current_status_at
  */
@@ -40,6 +41,14 @@ class Shipment extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * @return BelongsTo<EcommerceChannel, $this>
+     */
+    public function channel(): BelongsTo
+    {
+        return $this->belongsTo(EcommerceChannel::class, 'channel_id');
     }
 
     /**

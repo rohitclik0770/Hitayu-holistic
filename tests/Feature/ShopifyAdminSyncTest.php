@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Models\EcommerceChannel;
 use App\Models\Order;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\WebhookLog;
 use App\Services\ShopifyAbandonedCheckoutSyncService;
 use App\Services\ShopifyAdminCustomerSyncService;
 use App\Services\ShopifyAdminOrderSyncService;
 use App\Services\ShopifyAdminTokenService;
+use App\Services\ShopifyOrderImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -128,6 +131,78 @@ class ShopifyAdminSyncTest extends TestCase
         $this->assertDatabaseHas('shipments', [
             'order_id' => Order::query()->where('shopify_order_id', '987')->value('id'),
             'current_status' => 'created',
+        ]);
+    }
+
+    public function test_shopify_order_import_keeps_same_shopify_order_id_separate_by_channel(): void
+    {
+        $primaryChannel = EcommerceChannel::create([
+            'provider' => 'shopify',
+            'code' => 'primary-store',
+            'name' => 'Primary Store',
+            'store_domain' => 'primary.myshopify.com',
+        ]);
+        $secondaryChannel = EcommerceChannel::create([
+            'provider' => 'shopify',
+            'code' => 'secondary-store',
+            'name' => 'Secondary Store',
+            'store_domain' => 'secondary.myshopify.com',
+        ]);
+        $primaryOrder = Order::factory()->create([
+            'shopify_order_id' => '987',
+            'order_number' => '#PRIMARY-987',
+            'channel_id' => $primaryChannel->id,
+            'grand_total' => 500,
+        ]);
+
+        $webhookLog = WebhookLog::create([
+            'provider' => 'shopify',
+            'topic' => 'orders/create',
+            'event_id' => 'secondary-order-987',
+            'channel_id' => $secondaryChannel->id,
+            'headers' => ['x-shopify-shop-domain' => ['secondary.myshopify.com']],
+            'payload' => [
+                'id' => 987,
+                'name' => '#SECONDARY-987',
+                'financial_status' => 'pending',
+                'total_price' => '750.00',
+                'currency' => 'INR',
+                'created_at' => '2026-07-01T10:00:00+05:30',
+                'customer' => [
+                    'id' => 456,
+                    'first_name' => 'Riya',
+                    'last_name' => 'Sharma',
+                    'email' => 'riya@example.com',
+                ],
+                'line_items' => [
+                    [
+                        'id' => 111,
+                        'product_id' => 222,
+                        'variant_id' => 333,
+                        'title' => 'Amla Juice',
+                        'sku' => 'AMLA-500',
+                        'price' => '750.00',
+                        'quantity' => 1,
+                    ],
+                ],
+            ],
+            'status' => 'received',
+        ]);
+
+        app(ShopifyOrderImportService::class)->import($webhookLog);
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $primaryOrder->id,
+            'shopify_order_id' => '987',
+            'order_number' => '#PRIMARY-987',
+            'channel_id' => $primaryChannel->id,
+            'grand_total' => 500,
+        ]);
+        $this->assertDatabaseHas('orders', [
+            'shopify_order_id' => '987',
+            'order_number' => '#SECONDARY-987',
+            'channel_id' => $secondaryChannel->id,
+            'grand_total' => 750,
         ]);
     }
 

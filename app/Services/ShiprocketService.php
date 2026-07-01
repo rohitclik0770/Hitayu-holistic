@@ -25,6 +25,7 @@ class ShiprocketService
         $canSetAwbAssigned = $trackingNumber !== '' && in_array($currentStatus, ['', 'pending', 'created'], true);
 
         $shipment->fill([
+            'channel_id' => $order->channel_id ?: $shipment->channel_id,
             'current_status' => $canSetAwbAssigned ? 'awb_assigned' : ($shipment->current_status ?: 'created'),
             'current_shipping_status' => $fulfillmentStatus ?: $shipment->current_shipping_status,
             'current_status_at' => $this->dateValue(data_get($fulfillment, 'updated_at'))

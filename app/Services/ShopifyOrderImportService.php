@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
+use App\Models\EcommerceChannel;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -19,11 +20,12 @@ class ShopifyOrderImportService
     public function import(WebhookLog $webhookLog): ?Order
     {
         $payload = $this->arrayValue($webhookLog->payload);
+        $channel = $webhookLog->channel ?: app(EcommerceChannelService::class)->resolveForShopifyPayload($payload, $webhookLog->headers);
 
-        return DB::transaction(function () use ($payload, $webhookLog): Order {
-            $customer = $this->resolveCustomer($payload);
+        return DB::transaction(function () use ($payload, $webhookLog, $channel): Order {
+            $customer = $this->resolveCustomer($payload, $channel);
             $address = $this->resolveShippingAddress($customer, $payload);
-            $order = $this->upsertOrder($payload, $customer, $address);
+            $order = $this->upsertOrder($payload, $customer, $address, $channel);
 
             $this->syncLineItems($order, $payload);
             app(OrderAssignmentService::class)->assignUnpaidToOrderStaff($order, null, 'Assigned from Shopify unpaid order import.');
@@ -44,12 +46,12 @@ class ShopifyOrderImportService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function resolveCustomer(array $payload): Customer
+    private function resolveCustomer(array $payload, ?EcommerceChannel $channel): Customer
     {
         $customerPayload = $this->arrayValue(Arr::get($payload, 'customer', []));
 
         return Customer::updateOrCreate(
-            ['shopify_customer_id' => $this->stringValue(Arr::get($customerPayload, 'id'))],
+            ['shopify_customer_id' => $this->stringValue(Arr::get($customerPayload, 'id')), 'channel_id' => $channel?->id],
             [
                 'name' => trim($this->stringValue(Arr::get($customerPayload, 'first_name')).' '.$this->stringValue(Arr::get($customerPayload, 'last_name'))) ?: $this->stringValue(Arr::get($payload, 'billing_address.name'), 'Shopify Customer'),
                 'email' => $this->nullableString(Arr::get($customerPayload, 'email') ?: Arr::get($payload, 'email')),
@@ -90,14 +92,14 @@ class ShopifyOrderImportService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function upsertOrder(array $payload, Customer $customer, ?CustomerAddress $address): Order
+    private function upsertOrder(array $payload, Customer $customer, ?CustomerAddress $address, ?EcommerceChannel $channel): Order
     {
         $financialStatus = $this->stringValue(Arr::get($payload, 'financial_status'), 'pending');
         $paymentStatus = in_array($financialStatus, ['paid', 'partially_paid'], true) ? PaymentStatus::Paid : PaymentStatus::Pending;
         $createdAt = $this->nullableString(Arr::get($payload, 'created_at'));
 
         return Order::updateOrCreate(
-            ['shopify_order_id' => $this->stringValue(Arr::get($payload, 'id'))],
+            ['shopify_order_id' => $this->stringValue(Arr::get($payload, 'id')), 'channel_id' => $channel?->id],
             [
                 'customer_id' => (int) $customer->id,
                 'shipping_address_id' => $address?->id,
@@ -136,8 +138,8 @@ class ShopifyOrderImportService
     {
         $unitPrice = $this->floatValue(Arr::get($lineItem, 'price'));
         $quantity = $this->intValue(Arr::get($lineItem, 'quantity'), 1);
-        $product = $this->resolveProduct($lineItem);
-        $variant = $this->resolveVariant($product, $lineItem, $unitPrice);
+        $product = $this->resolveProduct($lineItem, $order->channel);
+        $variant = $this->resolveVariant($product, $lineItem, $unitPrice, $order->channel);
 
         $order->items()->create([
             'product_id' => $product->id,
@@ -156,10 +158,10 @@ class ShopifyOrderImportService
     /**
      * @param  array<string, mixed>  $lineItem
      */
-    private function resolveProduct(array $lineItem): Product
+    private function resolveProduct(array $lineItem, ?EcommerceChannel $channel): Product
     {
         return Product::firstOrCreate(
-            ['shopify_product_id' => $this->stringValue(Arr::get($lineItem, 'product_id'))],
+            ['shopify_product_id' => $this->stringValue(Arr::get($lineItem, 'product_id')), 'channel_id' => $channel?->id],
             ['name' => $this->stringValue(Arr::get($lineItem, 'title'), 'Shopify Product'), 'sku' => $this->nullableString(Arr::get($lineItem, 'sku'))]
         );
     }
@@ -167,10 +169,10 @@ class ShopifyOrderImportService
     /**
      * @param  array<string, mixed>  $lineItem
      */
-    private function resolveVariant(Product $product, array $lineItem, float $unitPrice): ProductVariant
+    private function resolveVariant(Product $product, array $lineItem, float $unitPrice, ?EcommerceChannel $channel): ProductVariant
     {
         return ProductVariant::firstOrCreate(
-            ['shopify_variant_id' => $this->stringValue(Arr::get($lineItem, 'variant_id'))],
+            ['shopify_variant_id' => $this->stringValue(Arr::get($lineItem, 'variant_id')), 'channel_id' => $channel?->id],
             [
                 'product_id' => $product->id,
                 'name' => $this->nullableString(Arr::get($lineItem, 'variant_title')),

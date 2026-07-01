@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
+use App\Models\EcommerceChannel;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -68,6 +69,7 @@ class ShopifyAbandonedCheckoutSyncService
     public function importWebhook(WebhookLog $webhookLog): ?Order
     {
         $checkout = $this->arrayValue($webhookLog->payload);
+        $channel = $webhookLog->channel ?: app(EcommerceChannelService::class)->resolveForShopifyPayload($checkout, $webhookLog->headers);
 
         if ($this->isCompletedCheckout($checkout)) {
             $webhookLog->update(['status' => 'skipped', 'processed_at' => now()]);
@@ -75,7 +77,7 @@ class ShopifyAbandonedCheckoutSyncService
             return null;
         }
 
-        $order = $this->import($checkout);
+        $order = $this->import($checkout, $channel);
         $webhookLog->update(['status' => 'processed', 'processed_at' => now()]);
 
         return $order;
@@ -84,12 +86,14 @@ class ShopifyAbandonedCheckoutSyncService
     /**
      * @param  array<string, mixed>  $checkout
      */
-    private function import(array $checkout): Order
+    private function import(array $checkout, ?EcommerceChannel $channel = null): Order
     {
-        return DB::transaction(function () use ($checkout): Order {
-            $customer = $this->customerForCheckout($checkout);
+        $channel ??= app(EcommerceChannelService::class)->resolveForShopifyPayload($checkout);
+
+        return DB::transaction(function () use ($checkout, $channel): Order {
+            $customer = $this->customerForCheckout($checkout, $channel);
             $address = $customer instanceof Customer ? $this->addressForCheckout($customer, $checkout) : null;
-            $order = $this->upsertRecoveryOrder($checkout, $customer, $address);
+            $order = $this->upsertRecoveryOrder($checkout, $customer, $address, $channel);
 
             $this->syncItems($order, $checkout);
             app(OrderAssignmentService::class)->assignUnpaidToOrderStaff($order, null, 'Assigned from Shopify abandoned checkout recovery.');
@@ -101,7 +105,7 @@ class ShopifyAbandonedCheckoutSyncService
     /**
      * @param  array<string, mixed>  $checkout
      */
-    private function customerForCheckout(array $checkout): ?Customer
+    private function customerForCheckout(array $checkout, ?EcommerceChannel $channel): ?Customer
     {
         $customerPayload = $this->arrayValue(Arr::get($checkout, 'customer', []));
         $shopifyCustomerId = $this->nullableString(Arr::get($customerPayload, 'id') ?: Arr::get($checkout, 'customer_id'));
@@ -119,13 +123,16 @@ class ShopifyAbandonedCheckoutSyncService
             return null;
         }
 
-        $lookup = $shopifyCustomerId !== null ? ['shopify_customer_id' => $shopifyCustomerId] : ['email' => $email ?: 'checkout-'.$this->checkoutReference($checkout).'@shopify.local'];
+        $lookup = $shopifyCustomerId !== null
+            ? ['shopify_customer_id' => $shopifyCustomerId, 'channel_id' => $channel?->id]
+            : ['email' => $email ?: 'checkout-'.$this->checkoutReference($checkout).'@shopify.local', 'channel_id' => $channel?->id];
 
         $customer = Customer::firstOrNew($lookup);
         $tags = array_values(array_unique(array_filter([...(array) $customer->tags, 'abandoned_checkout'])));
 
         $customer->fill([
             'shopify_customer_id' => $shopifyCustomerId ?: $customer->shopify_customer_id,
+            'channel_id' => $channel?->id,
             'name' => $name !== '' ? $name : ($addressName ?: $customer->name ?: 'Shopify Checkout Customer'),
             'email' => $email ?: $customer->email,
             'phone' => $phone ?: $customer->phone,
@@ -177,7 +184,7 @@ class ShopifyAbandonedCheckoutSyncService
     /**
      * @param  array<string, mixed>  $checkout
      */
-    private function upsertRecoveryOrder(array $checkout, ?Customer $customer, ?CustomerAddress $address): Order
+    private function upsertRecoveryOrder(array $checkout, ?Customer $customer, ?CustomerAddress $address, ?EcommerceChannel $channel): Order
     {
         $reference = $this->checkoutReference($checkout);
         $createdAt = $this->nullableString(Arr::get($checkout, 'created_at'));
@@ -186,6 +193,7 @@ class ShopifyAbandonedCheckoutSyncService
         $order = Order::query()
             ->where('source', 'shopify_abandoned_checkout')
             ->where('source_reference', $reference)
+            ->where('channel_id', $channel?->id)
             ->first();
 
         if (! $order instanceof Order) {
@@ -196,6 +204,7 @@ class ShopifyAbandonedCheckoutSyncService
         }
 
         $order->customer_id = $customer?->id;
+        $order->channel_id = $channel?->id;
         $order->shipping_address_id = $address?->id;
         $order->status = OrderStatus::PaymentPending;
         $order->payment_status = PaymentStatus::Pending;
@@ -224,11 +233,11 @@ class ShopifyAbandonedCheckoutSyncService
 
         foreach ($this->arrayList(Arr::get($checkout, 'line_items', [])) as $lineItem) {
             $product = Product::firstOrCreate(
-                ['shopify_product_id' => $this->stringValue(Arr::get($lineItem, 'product_id'))],
+                ['shopify_product_id' => $this->stringValue(Arr::get($lineItem, 'product_id')), 'channel_id' => $order->channel_id],
                 ['name' => $this->stringValue(Arr::get($lineItem, 'title'), 'Shopify Checkout Item'), 'sku' => $this->nullableString(Arr::get($lineItem, 'sku'))],
             );
             $variant = ProductVariant::firstOrCreate(
-                ['shopify_variant_id' => $this->stringValue(Arr::get($lineItem, 'variant_id'))],
+                ['shopify_variant_id' => $this->stringValue(Arr::get($lineItem, 'variant_id')), 'channel_id' => $order->channel_id],
                 ['product_id' => $product->id, 'name' => $this->nullableString(Arr::get($lineItem, 'variant_title')), 'sku' => $this->nullableString(Arr::get($lineItem, 'sku')), 'price' => $this->floatValue(Arr::get($lineItem, 'price'))],
             );
             $quantity = max(1, $this->intValue(Arr::get($lineItem, 'quantity'), 1));

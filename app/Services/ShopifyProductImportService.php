@@ -15,9 +15,13 @@ class ShopifyProductImportService
      */
     public function importPayload(array $payload, ?WebhookLog $webhookLog = null): ?Product
     {
-        return DB::transaction(function () use ($payload, $webhookLog): ?Product {
+        $channel = $webhookLog?->channel ?: app(EcommerceChannelService::class)->resolveForShopifyPayload($payload, $webhookLog?->headers);
+
+        return DB::transaction(function () use ($payload, $webhookLog, $channel): ?Product {
             if ($webhookLog?->topic === 'products/delete') {
-                $product = Product::where('shopify_product_id', $this->shopifyId(Arr::get($payload, 'id')))->first();
+                $product = Product::where('shopify_product_id', $this->shopifyId(Arr::get($payload, 'id')))
+                    ->when($channel, fn ($query) => $query->where('channel_id', $channel->id))
+                    ->first();
 
                 if ($product) {
                     $product->update(['status' => 'deleted']);
@@ -29,10 +33,10 @@ class ShopifyProductImportService
                 return $product;
             }
 
-            $product = $this->upsertProduct($payload);
+            $product = $this->upsertProduct($payload, $channel?->id);
 
             foreach ($this->arrayList(Arr::get($payload, 'variants', [])) as $variantPayload) {
-                $this->upsertVariant($product, $variantPayload);
+                $this->upsertVariant($product, $variantPayload, $channel?->id);
             }
 
             $webhookLog?->update(['status' => 'processed', 'processed_at' => now()]);
@@ -58,8 +62,11 @@ class ShopifyProductImportService
         }
 
         $variant = ProductVariant::query()
-            ->where('meta->inventory_item_id', $inventoryItemId)
-            ->orWhere('meta->inventory_item_id', (int) $inventoryItemId)
+            ->where(function ($query) use ($inventoryItemId): void {
+                $query->where('meta->inventory_item_id', $inventoryItemId)
+                    ->orWhere('meta->inventory_item_id', (int) $inventoryItemId);
+            })
+            ->when($webhookLog?->channel_id, fn ($query, int $channelId) => $query->where('channel_id', $channelId))
             ->first();
 
         if (! $variant instanceof ProductVariant) {
@@ -109,10 +116,12 @@ class ShopifyProductImportService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function upsertProduct(array $payload): Product
+    private function upsertProduct(array $payload, ?int $channelId = null): Product
     {
+        $channelId ??= app(EcommerceChannelService::class)->resolveForShopifyPayload($payload)?->id;
+
         return Product::withTrashed()->updateOrCreate(
-            ['shopify_product_id' => $this->shopifyId(Arr::get($payload, 'id'))],
+            ['shopify_product_id' => $this->shopifyId(Arr::get($payload, 'id')), 'channel_id' => $channelId],
             [
                 'name' => $this->stringValue(Arr::get($payload, 'title'), 'Shopify Product'),
                 'sku' => $this->nullableString(Arr::get($payload, 'variants.0.sku')),
@@ -131,10 +140,10 @@ class ShopifyProductImportService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function upsertVariant(Product $product, array $payload): ProductVariant
+    private function upsertVariant(Product $product, array $payload, ?int $channelId = null): ProductVariant
     {
         return ProductVariant::withTrashed()->updateOrCreate(
-            ['shopify_variant_id' => $this->shopifyId(Arr::get($payload, 'id'))],
+            ['shopify_variant_id' => $this->shopifyId(Arr::get($payload, 'id')), 'channel_id' => $channelId],
             [
                 'product_id' => $product->id,
                 'name' => $this->nullableString(Arr::get($payload, 'title')),

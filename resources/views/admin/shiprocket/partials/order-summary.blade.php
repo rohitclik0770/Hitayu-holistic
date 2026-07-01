@@ -6,3 +6,6 @@
 <div class="small">
     <i class="ti ti-brand-shopify text-success me-1"></i>{{ str($order?->source ?? 'CRM')->title() }}
 </div>
+@if ($order?->channel || $shipment->channel)
+    <div class="small text-muted">{{ ($order?->channel ?: $shipment->channel)?->displayName() }}</div>
+@endif

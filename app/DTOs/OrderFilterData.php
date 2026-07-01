@@ -11,6 +11,7 @@ final readonly class OrderFilterData
         public ?string $status,
         public ?string $paymentStatus,
         public ?string $recoveryType,
+        public ?int $channelId,
         public ?string $segment = null,
         public int $perPage = 15,
     ) {}
@@ -22,6 +23,7 @@ final readonly class OrderFilterData
             status: $request->filled('status') ? $request->string('status')->toString() : null,
             paymentStatus: $request->filled('payment_status') ? $request->string('payment_status')->toString() : null,
             recoveryType: $request->filled('recovery_type') ? $request->string('recovery_type')->toString() : null,
+            channelId: $request->filled('channel_id') && is_numeric($request->input('channel_id')) ? (int) $request->input('channel_id') : null,
             segment: $segment,
         );
     }

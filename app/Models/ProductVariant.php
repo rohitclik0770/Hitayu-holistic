@@ -33,4 +33,12 @@ class ProductVariant extends Model
     {
         return $this->belongsTo(Product::class);
     }
+
+    /**
+     * @return BelongsTo<EcommerceChannel, $this>
+     */
+    public function channel(): BelongsTo
+    {
+        return $this->belongsTo(EcommerceChannel::class, 'channel_id');
+    }
 }

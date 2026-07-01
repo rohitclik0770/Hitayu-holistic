@@ -4,7 +4,13 @@
 @section('page-subtitle', '')
 
 @section('page-actions')
-    <a href="{{ route('erp.shiprocket.segment', 'orders') }}" class="btn btn-outline-primary">
+    @include('admin.partials.channel-filter-action', [
+        'action' => route('erp.shiprocket.segment', 'overview'),
+        'selectId' => 'shiprocketOverviewChannel',
+        'selectedChannelId' => $selectedChannelId,
+        'channelOptions' => $channelOptions,
+    ])
+    <a href="{{ route('erp.shiprocket.segment', ['segment' => 'orders', 'channel_id' => $selectedChannelId]) }}" class="btn btn-outline-primary">
         <i class="ti ti-package me-1"></i>View Orders
     </a>
     <form method="POST" action="{{ route('erp.shiprocket.sync-all') }}">

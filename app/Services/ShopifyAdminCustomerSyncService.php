@@ -52,9 +52,12 @@ class ShopifyAdminCustomerSyncService
     public function importWebhook(WebhookLog $webhookLog): ?Customer
     {
         $payload = $this->arrayValue($webhookLog->payload);
+        $channel = $webhookLog->channel ?: app(EcommerceChannelService::class)->resolveForShopifyPayload($payload, $webhookLog->headers);
 
         if ($webhookLog->topic === 'customers/delete') {
-            $customer = Customer::where('shopify_customer_id', $this->stringValue(Arr::get($payload, 'id')))->first();
+            $customer = Customer::where('shopify_customer_id', $this->stringValue(Arr::get($payload, 'id')))
+                ->when($channel, fn ($query) => $query->where('channel_id', $channel->id))
+                ->first();
 
             if ($customer instanceof Customer) {
                 $customer->delete();
@@ -65,7 +68,7 @@ class ShopifyAdminCustomerSyncService
             return $customer;
         }
 
-        $customer = $this->upsertCustomer($payload);
+        $customer = $this->upsertCustomer($payload, $channel?->id);
         $webhookLog->update(['status' => 'processed', 'processed_at' => now()]);
 
         return $customer;
@@ -97,8 +100,9 @@ class ShopifyAdminCustomerSyncService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function upsertCustomer(array $payload): Customer
+    private function upsertCustomer(array $payload, ?int $channelId = null): Customer
     {
+        $channelId ??= app(EcommerceChannelService::class)->resolveForShopifyPayload($payload)?->id;
         $customerId = $this->stringValue(Arr::get($payload, 'id'));
         $firstName = $this->stringValue(Arr::get($payload, 'first_name'));
         $lastName = $this->stringValue(Arr::get($payload, 'last_name'));
@@ -106,7 +110,7 @@ class ShopifyAdminCustomerSyncService
         $name = trim($firstName.' '.$lastName) ?: $this->stringValue(Arr::get($defaultAddress, 'name'), 'Shopify Customer');
 
         $customer = Customer::withTrashed()->updateOrCreate(
-            ['shopify_customer_id' => $customerId],
+            ['shopify_customer_id' => $customerId, 'channel_id' => $channelId],
             [
                 'name' => $name,
                 'email' => $this->nullableString(Arr::get($payload, 'email')),

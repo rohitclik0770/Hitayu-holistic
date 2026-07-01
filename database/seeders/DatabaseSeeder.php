@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             ErpStatusSeeder::class,
             LeadStatusSeeder::class,
             AdminUserSeeder::class,
+            EcommerceChannelsSeeder::class,
         ]);
     }
 }

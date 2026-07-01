@@ -4,6 +4,18 @@
 @section('page-subtitle', $pageSubtitle ?? 'Filterable Shopify order intake and fulfillment queue.')
 
 @section('page-actions')
+    @include('admin.partials.channel-filter-action', [
+        'action' => request()->url(),
+        'selectId' => 'ordersChannel',
+        'selectedChannelId' => $filters['channel_id'],
+        'channelOptions' => $channelOptions,
+        'hiddenFields' => [
+            'search' => $filters['search'],
+            'status' => $filters['status'],
+            'payment_status' => $filters['payment_status'],
+            'recovery_type' => $filters['recovery_type'],
+        ],
+    ])
     {{-- <a href="{{ route('settings.integrations') }}" class="btn btn-outline-primary">
         <i class="ti ti-plug-connected me-1"></i>Integration Settings
     </a> --}}
@@ -47,7 +59,10 @@
                 @if (($segment ?? null) === 'abandoned-orders' && $filters['recovery_type'] !== '')
                     <input type="hidden" name="recovery_type" value="{{ $filters['recovery_type'] }}">
                 @endif
-                <div class="col-lg-4 col-md-6">
+                @if ($filters['channel_id'] !== '')
+                    <input type="hidden" name="channel_id" value="{{ $filters['channel_id'] }}">
+                @endif
+                <div class="col-lg-3 col-md-6">
                     <label class="form-label">Search</label>
                     <input type="search" name="search" value="{{ $filters['search'] }}" class="form-control" placeholder="Order, Shopify ID, customer, phone">
                 </div>
@@ -60,7 +75,7 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-lg-3 col-md-6">
+                <div class="col-lg-2 col-md-6">
                     <label class="form-label">Payment</label>
                     <select name="payment_status" class="form-select">
                         <option value="">All Payment</option>

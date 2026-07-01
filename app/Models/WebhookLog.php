@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
+ * @property int|null $channel_id
  * @property array<string, mixed> $payload
  * @property array<string, mixed>|null $headers
  * @property string|null $status
@@ -23,5 +25,13 @@ class WebhookLog extends Model
             'payload' => 'array',
             'processed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<EcommerceChannel, $this>
+     */
+    public function channel(): BelongsTo
+    {
+        return $this->belongsTo(EcommerceChannel::class, 'channel_id');
     }
 }
