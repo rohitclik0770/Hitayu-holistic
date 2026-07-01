@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Enums\ShipmentStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\ShipmentStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Shipment;
