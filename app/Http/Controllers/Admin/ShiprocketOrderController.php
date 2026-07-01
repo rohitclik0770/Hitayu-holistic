@@ -11,6 +11,7 @@ use App\Services\EcommerceChannelService;
 use App\Services\ShiprocketApiClient;
 use App\Services\ShiprocketDashboardService;
 use App\Services\ShiprocketOrderDataTableService;
+use App\Services\ShiprocketStageFilter;
 use App\Services\ShiprocketSyncService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -27,6 +28,7 @@ class ShiprocketOrderController extends Controller
         ShiprocketApiClient $client,
         ShiprocketDashboardService $dashboardService,
         ShiprocketOrderDataTableService $dataTableService,
+        ShiprocketStageFilter $stageFilter,
         EcommerceChannelService $channelService
     ): View|JsonResponse {
         $channelId = $channelService->selectedId($request);
@@ -53,7 +55,7 @@ class ShiprocketOrderController extends Controller
         }
 
         return view('admin.shiprocket.order-workspace', [
-            'tabs' => $this->tabs($days, $channelId),
+            'tabs' => $this->tabs($days, $channelId, $stageFilter),
             'stage' => $stage,
             'days' => $days,
             'channelOptions' => $channelService->activeOptions(),
@@ -117,27 +119,23 @@ class ShiprocketOrderController extends Controller
     /**
      * @param  Builder<Shipment>  $query
      */
-    private function applyStage(Builder $query, string $stage): void
+    private function applyStage(Builder $query, string $stage, ShiprocketStageFilter $stageFilter): void
     {
-        $statuses = ShipmentStatus::valuesForShiprocketStage($stage);
-
-        if ($statuses !== []) {
-            $query->whereIn('current_status', $statuses);
-        }
+        $stageFilter->apply($query, $stage);
     }
 
     /**
      * @return list<array{key: string, label: string, count: int, url: string}>
      */
-    private function tabs(int $days, ?int $channelId): array
+    private function tabs(int $days, ?int $channelId, ShiprocketStageFilter $stageFilter): array
     {
         $definitions = ShipmentStatus::shiprocketStages();
 
-        return collect($definitions)->map(function (string $label, string $key) use ($days, $channelId): array {
+        return collect($definitions)->map(function (string $label, string $key) use ($days, $channelId, $stageFilter): array {
             $query = Shipment::query()
                 ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
                 ->where('created_at', '>=', now()->subDays($days));
-            $this->applyStage($query, $key);
+            $this->applyStage($query, $key, $stageFilter);
 
             return [
                 'key' => $key,

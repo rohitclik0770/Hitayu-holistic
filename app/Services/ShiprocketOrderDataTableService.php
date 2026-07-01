@@ -10,6 +10,8 @@ use Yajra\DataTables\Facades\DataTables;
 
 class ShiprocketOrderDataTableService
 {
+    public function __construct(private readonly ShiprocketStageFilter $stageFilter) {}
+
     public function response(string $stage, int $days, string $keyword = '', string $status = '', ?int $channelId = null): JsonResponse
     {
         return DataTables::eloquent($this->query($stage, $days, $keyword, $status, $channelId))
@@ -81,11 +83,7 @@ class ShiprocketOrderDataTableService
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('shipments.channel_id', $channelId))
             ->where('shipments.created_at', '>=', now()->subDays($days));
 
-        $statuses = ShipmentStatus::valuesForShiprocketStage($stage);
-
-        if ($statuses !== []) {
-            $query->whereIn('current_status', $statuses);
-        }
+        $this->stageFilter->apply($query, $stage);
 
         if ($status !== '' && ShipmentStatus::tryFrom($status)) {
             $query->where('current_status', $status);
