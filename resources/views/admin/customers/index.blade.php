@@ -4,9 +4,9 @@
 @section('page-subtitle', 'Shopify customers, contact details, addresses and order history.')
 
 @section('page-actions')
-    <a href="{{ route('settings.integrations') }}" class="btn btn-outline-primary">
+    {{-- <a href="{{ route('settings.integrations') }}" class="btn btn-outline-primary">
         <i class="ti ti-plug-connected me-1"></i>Integration Settings
-    </a>
+    </a> --}}
 @endsection
 
 @section('content')

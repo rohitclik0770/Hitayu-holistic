@@ -12,9 +12,9 @@
                 subtitle="Shopify orders, verification, Shiprocket movement tracking and webhook health."
             >
                 <x-slot:actions>
-                    <a href="{{ route('settings.integrations') }}" class="btn btn-primary d-inline-flex align-items-center gap-1">
+                    {{-- <a href="{{ route('settings.integrations') }}" class="btn btn-primary d-inline-flex align-items-center gap-1">
                         <i class="ti ti-settings"></i> Integration Settings
-                    </a>
+                    </a> --}}
                 </x-slot:actions>
             </x-crm.page-header>
 

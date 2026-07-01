@@ -15,25 +15,24 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Artisan::command('shopify:sync-products {--cursor= : Continue product sync after a Shopify GraphQL cursor}', function (): int {
-    $storeDomain = config('services.shopify.store_domain');
-    $accessToken = config('services.shopify.storefront_access_token');
-
-    if (! is_string($storeDomain) || trim($storeDomain) === '' || ! is_string($accessToken) || trim($accessToken) === '') {
-        $this->error('Shopify product sync was not queued. Set SHOPIFY_STORE_DOMAIN and SHOPIFY_STOREFRONT_ACCESS_TOKEN first.');
+Artisan::command('shopify:sync-products {--page-info= : Continue product sync after a Shopify Admin REST page_info cursor}', function (ShopifyAdminTokenService $tokenService): int {
+    try {
+        $tokenService->accessToken();
+    } catch (Throwable $exception) {
+        $this->error('Shopify product sync was not queued: '.$exception->getMessage());
 
         return 1;
     }
 
-    $cursor = $this->option('cursor');
-    $cursor = is_string($cursor) && $cursor !== '' ? $cursor : null;
+    $pageInfo = $this->option('page-info');
+    $pageInfo = is_string($pageInfo) && $pageInfo !== '' ? $pageInfo : null;
 
-    SyncShopifyProductsPageJob::dispatch($cursor)->onQueue('shopify-sync');
+    SyncShopifyProductsPageJob::dispatch($pageInfo)->onQueue('shopify-sync');
 
     $this->info('Shopify product sync queued.');
 
     return 0;
-})->purpose('Queue a Shopify Storefront GraphQL product sync into the CRM ingestion pipeline');
+})->purpose('Queue a Shopify Admin REST product sync into the CRM ingestion pipeline');
 
 Artisan::command('shopify:admin-token {--force : Force a token refresh even if the cached token is still fresh}', function (ShopifyAdminTokenService $service): int {
     $token = $service->accessToken((bool) $this->option('force'));

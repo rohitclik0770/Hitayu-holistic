@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
+use App\Models\Customer;
+use App\Models\CustomerAddress;
+use App\Models\IvrCall;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\ProductVariant;
+
+class IvrOrderMutationService
+{
+    public function __construct(private readonly OrderWorkflowService $orderWorkflowService) {}
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function createOrUpdate(IvrCall $call, Customer $customer, array $data, bool $createWhenMissing): ?Order
+    {
+        $order = $call->order;
+
+        if (! $order instanceof Order && ! $createWhenMissing) {
+            return null;
+        }
+
+        $address = $this->shippingAddress($customer, $data);
+        $order = $order instanceof Order ? $this->updateOrder($order, $customer, $address, $data) : $this->createOrder($call, $customer, $address, $data);
+
+        if (($data['lead_type'] ?? null) === 'product_buying') {
+            $this->replaceItems($order, $this->productItems($data));
+        }
+
+        return $order->fresh(['items', 'customer', 'shippingAddress']);
+    }
+
+    public function markCod(Order $order, string $remarks): Order
+    {
+        $order->forceFill([
+            'payment_status' => PaymentStatus::Pending,
+            'notes' => $this->appendNote($order, 'COD confirmed from IVR: '.$remarks),
+            'raw_payload' => array_merge((array) $order->raw_payload, ['payment_option' => 'cod']),
+        ])->save();
+
+        return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::PaymentPending, $remarks, ['action' => 'ivr_cod']);
+    }
+
+    public function cancel(Order $order, string $remarks): Order
+    {
+        $order->forceFill([
+            'tags' => array_values(array_unique(array_filter([...(array) $order->tags, 'ivr_cancelled']))),
+            'notes' => $this->appendNote($order, 'Cancelled from IVR: '.$remarks),
+        ])->save();
+
+        return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::Cancelled, $remarks, ['action' => 'ivr_cancel']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function createOrder(IvrCall $call, Customer $customer, ?CustomerAddress $address, array $data): Order
+    {
+        $items = $this->productItems($data);
+        $subtotal = $this->itemsTotal($items);
+
+        return Order::create([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address?->id,
+            'order_number' => 'IVR-'.now()->format('YmdHis').'-'.$customer->id,
+            'source' => 'ivr',
+            'source_reference' => $call->call_reference,
+            'status' => OrderStatus::PaymentPending,
+            'payment_status' => PaymentStatus::Pending,
+            'subtotal' => $subtotal,
+            'grand_total' => $subtotal,
+            'currency' => 'INR',
+            'ordered_at' => now(),
+            'assigned_to' => $call->assigned_to,
+            'assigned_at' => $call->assigned_at,
+            'notes' => $this->appendNote(new Order, (string) ($data['remarks'] ?? 'Order created from IVR call.')),
+            'raw_payload' => ['ivr_call_id' => $call->id, 'lead_type' => $data['lead_type'] ?? null],
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function updateOrder(Order $order, Customer $customer, ?CustomerAddress $address, array $data): Order
+    {
+        $items = ($data['lead_type'] ?? null) === 'product_buying' ? $this->productItems($data) : [];
+        $subtotal = $items === [] ? (float) $order->subtotal : $this->itemsTotal($items);
+
+        $order->forceFill([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address?->id ?: $order->shipping_address_id,
+            'subtotal' => $subtotal,
+            'grand_total' => $items === [] ? $order->grand_total : $subtotal,
+            'notes' => $this->appendNote($order, 'Updated from IVR: '.(string) ($data['remarks'] ?? 'Customer requested order update.')),
+        ])->save();
+
+        return $order->refresh();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     */
+    private function replaceItems(Order $order, array $items): void
+    {
+        $order->items()->delete();
+
+        foreach ($items as $item) {
+            OrderItem::create([
+                'order_id' => $order->id,
+                'product_id' => $item['product']?->id,
+                'product_variant_id' => $item['variant']?->id,
+                'sku' => $item['sku'],
+                'name' => $item['name'],
+                'quantity' => $item['quantity'],
+                'unit_price' => $item['unit_price'],
+                'line_total' => $item['line_total'],
+                'raw_payload' => ['source' => 'ivr_console'],
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function shippingAddress(Customer $customer, array $data): ?CustomerAddress
+    {
+        if (! ($data['address1'] ?? null)) {
+            return $customer->addresses()->latest('id')->first();
+        }
+
+        return $customer->addresses()->updateOrCreate(
+            ['type' => 'shipping', 'address1' => $data['address1'], 'pincode' => $data['pincode'] ?? null],
+            [
+                'name' => ($data['customer_name'] ?? null) ?: $customer->name,
+                'phone' => $this->normalizePhone($data['customer_phone'] ?? $customer->phone),
+                'address2' => $data['address2'] ?? null,
+                'city' => $data['city'] ?? null,
+                'state' => $data['state'] ?? null,
+                'country' => $data['country'] ?? 'India',
+            ],
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return list<array{product: Product|null, variant: ProductVariant|null, sku: string|null, name: string, quantity: int, unit_price: float, line_total: float}>
+     */
+    private function productItems(array $data): array
+    {
+        $rows = is_array($data['product_items'] ?? null) ? $data['product_items'] : [];
+        $items = [];
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $variant = $this->selectedVariant($row);
+            $product = $variant instanceof ProductVariant ? $variant->product : $this->selectedProduct($row);
+
+            if (! $product && ! $variant && empty($row['product_name'])) {
+                continue;
+            }
+
+            $quantity = max(1, (int) ($row['quantity'] ?? 1));
+            $unitPrice = max(0, (float) ($row['unit_price'] ?? ($variant instanceof ProductVariant ? $variant->price : null) ?? 0));
+            $items[] = [
+                'product' => $product,
+                'variant' => $variant,
+                'sku' => ($row['sku'] ?? null) ?: $variant?->sku ?: $product?->sku,
+                'name' => ($row['product_name'] ?? null) ?: $product?->name ?: 'Manual IVR Order',
+                'quantity' => $quantity,
+                'unit_price' => $unitPrice,
+                'line_total' => $quantity * $unitPrice,
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     */
+    private function itemsTotal(array $items): float
+    {
+        return array_reduce($items, fn (float $total, array $item): float => $total + (float) $item['line_total'], 0.0);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function selectedProduct(array $data): ?Product
+    {
+        return ($data['product_id'] ?? null) ? Product::query()->whereKey($data['product_id'])->first() : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function selectedVariant(array $data): ?ProductVariant
+    {
+        return ($data['product_variant_id'] ?? null) ? ProductVariant::query()->with('product')->whereKey($data['product_variant_id'])->first() : null;
+    }
+
+    private function appendNote(Order $order, string $note): string
+    {
+        return trim(implode("\n", array_filter([
+            $order->notes,
+            now()->format('d M Y H:i').' - '.$note,
+        ])));
+    }
+
+    private function normalizePhone(?string $value): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value) ?: '';
+
+        if ($digits === '') {
+            return null;
+        }
+
+        return strlen($digits) === 10 ? '+91'.$digits : '+'.$digits;
+    }
+}

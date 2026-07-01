@@ -19,7 +19,21 @@
 @endsection
 
 @section('content')
+    @include('admin.partials.channel-dashboard-styles')
+
     <style>
+        .ivr-queue-summary .channel-hero .card-body {
+            min-height: 128px;
+            padding: 20px 24px;
+        }
+
+        .ivr-queue-summary .channel-hero-icon {
+            width: 62px;
+            height: 62px;
+            border-radius: 18px;
+            font-size: 30px;
+        }
+
         .ivr-product-panel {
             border: 1px solid #e9edf5;
             border-radius: 8px;
@@ -50,13 +64,167 @@
             border-color: #ffd0ca;
             background: #fff5f3;
         }
+
+        .ivr-form-section {
+            border: 1px solid #e9edf5;
+            border-radius: 8px;
+            padding: 16px;
+            background: #ffffff;
+        }
+
+        .ivr-form-section + .ivr-form-section {
+            margin-top: 16px;
+        }
+
+        .ivr-section-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .ivr-section-title h6 {
+            margin: 0;
+            font-weight: 700;
+        }
+
+        .ivr-product-row {
+            border: 1px solid #eef1f6;
+            border-radius: 8px;
+            padding: 12px;
+            background: #fbfcff;
+        }
+
+        .ivr-action-panel {
+            border: 1px solid #dbe7ff;
+            border-radius: 8px;
+            padding: 12px;
+            background: #f7fbff;
+        }
+
+        .ivr-step-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .ivr-step-title span {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            color: #ffffff;
+            background: #9dc83e;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .ivr-action-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+        }
+
+        .ivr-action-card {
+            position: relative;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            min-height: 82px;
+            padding: 14px;
+            border: 1px solid #dfe6f1;
+            border-radius: 8px;
+            background: #ffffff;
+            cursor: pointer;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+
+        .ivr-action-card:hover,
+        .ivr-action-card:has(input:checked) {
+            border-color: #9dc83e;
+            background: #fbfff1;
+            box-shadow: 0 0 0 3px rgba(157, 200, 62, 0.12);
+        }
+
+        .ivr-action-card input {
+            margin-top: 3px;
+        }
+
+        .ivr-action-card strong {
+            display: block;
+            color: #0f172a;
+            line-height: 1.25;
+        }
+
+        .ivr-action-card small {
+            display: block;
+            margin-top: 4px;
+            color: #64748b;
+            line-height: 1.35;
+        }
+
+        @media (max-width: 575.98px) {
+            .ivr-action-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .ivr-form-section {
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+
+        .ivr-section-title h6 {
+            color: #0f172a;
+        }
+
+        .ivr-product-row {
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .ivr-product-row:focus-within {
+            border-color: #9dc83e;
+            box-shadow: 0 0 0 3px rgba(157, 200, 62, 0.12);
+        }
+
+        .ivr-product-row .select2-container {
+            width: 100% !important;
+        }
+
+        .call-action-modal .select2-container {
+            width: 100% !important;
+        }
+
+        .call-action-modal .select2-dropdown {
+            z-index: 1060;
+        }
     </style>
 
-    <div class="row">
-        <x-admin.stat-card label="Open Calls" :value="$calls->whereNull('handled_at')->count()" icon="ti ti-phone-call" color="primary" />
-        <x-admin.stat-card label="Available Executives" :value="$agents->where('is_available', true)->count()" icon="ti ti-user-check" color="success" />
-        <x-admin.stat-card label="Handled On Page" :value="$calls->whereNotNull('handled_at')->count()" icon="ti ti-circle-check" color="info" />
-        <x-admin.stat-card label="Fallback Ready" :value="$agents->count()" icon="ti ti-route" color="warning" />
+    <div class="row g-3 mb-3 ivr-queue-summary">
+        <div class="col-xl-6 col-md-6">
+            <div class="card channel-hero h-100" style="--channel-start:#0891b2;--channel-end:#2563eb">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="channel-hero-icon flex-shrink-0"><i class="ti ti-phone-call"></i></div>
+                    <div>
+                        <p class="mb-1 opacity-75">Queue Calls</p>
+                        <h3 class="text-white mb-1">{{ number_format($calls->whereNull('handled_at')->count()) }} calls</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-6 col-md-6">
+            <div class="card channel-hero h-100" style="--channel-start:#16a34a;--channel-end:#0d9488">
+                <div class="card-body d-flex align-items-center gap-3">
+                    <div class="channel-hero-icon flex-shrink-0"><i class="ti ti-user-check"></i></div>
+                    <div>
+                        <p class="mb-1 opacity-75">Available Executives</p>
+                        <h3 class="text-white mb-1">{{ number_format($agents->where('is_available', true)->count()) }} active</h3>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="card mb-3">
@@ -94,13 +262,13 @@
         </div>
     </div>
 
-    <div class="alert alert-info d-flex align-items-start gap-2">
+    {{-- <div class="alert alert-info d-flex align-items-start gap-2">
         <i class="ti ti-webhook fs-20 mt-1"></i>
         <div>
             <div><strong>IVR Webhook:</strong> Share this URL with the IVR provider.</div>
             <code>{{ url('/webhook') }}?mobileno=#CNUM#&Time=#START#&VMN=#VMN#&END=#END#&DURATION=#DURATION#&EXENO=#EXENO#&RFN=#RFN#&STAT=#STAT#&REC=#REC#</code>
         </div>
-    </div>
+    </div> --}}
 
     <div class="row g-3">
         @forelse ($calls as $call)
@@ -218,6 +386,7 @@
 @section('modals')
     @php
         $ivrProductCatalog = $productCatalog ?? [];
+        $ivrCustomerOptions = $customerOptions ?? [];
     @endphp
 
     <div class="modal fade" id="ivrAgentModal" tabindex="-1" aria-hidden="true">
@@ -303,8 +472,15 @@
             $order = $call->order ?: $customer?->orders?->first();
             $address = $order?->shippingAddress ?: $customer?->addresses?->first();
             $firstItem = $order?->items?->first();
+            $initialItems = $order?->items?->map(fn ($item) => [
+                'product_id' => $item->product_id,
+                'product_variant_id' => $item->product_variant_id,
+                'quantity' => $item->quantity,
+                'unit_price' => (float) $item->unit_price,
+                'sku' => $item->sku,
+            ])->values()->all() ?: [];
         @endphp
-        <div class="modal fade" id="callActionModal{{ $call->id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal fade call-action-modal" id="callActionModal{{ $call->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered modal-xl">
                 <div class="modal-content">
                     <form method="POST" action="{{ route('ivr.calls.actions.store', $call) }}">
@@ -316,112 +492,164 @@
                             </div>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
-                        <div class="modal-body">
-                            <div class="row g-3">
-                                <div class="col-md-3">
-                                    <label class="form-label">Action</label>
-                                    <select name="action" class="form-select ivr-action-select" required>
-                                        <option value="pay_now">Place Order & Pay Now</option>
-                                        <option value="partial_payment">Pay Partial</option>
-                                        <option value="pay_later">Pay Later</option>
-                                        <option value="follow_up">Follow-up</option>
-                                        <option value="cancel">Cancel With Remarks</option>
-                                    </select>
+                        <div class="modal-body bg-light">
+                            <div class="ivr-form-section">
+                                <div class="ivr-section-title">
+                                    <h6 class="ivr-step-title"><span>1</span>Lead Details</h6>
                                 </div>
-                                <div class="col-md-3">
-                                    <label class="form-label">Customer Name</label>
-                                    <input type="text" name="customer_name" class="form-control" value="{{ $customer?->name }}">
-                                </div>
-                                <div class="col-md-3">
-                                    <label class="form-label">Customer Phone</label>
-                                    <input type="text" name="customer_phone" class="form-control" value="{{ $customer?->phone ?: $call->customer_number }}">
-                                </div>
-                                <div class="col-md-3">
-                                    <label class="form-label">Customer Email</label>
-                                    <input type="email" name="customer_email" class="form-control" value="{{ $customer?->email }}">
-                                </div>
-
-                                <div class="col-md-3">
-                                    <label class="form-label">Lead Type</label>
-                                    <select name="lead_type" class="form-select ivr-lead-type-select" required>
-                                        <option value="inquiry">General inquiry</option>
-                                        <option value="product_buying" @selected((bool) $firstItem)>Product buying</option>
-                                    </select>
-                                </div>
-                                <div class="col-md-9 ivr-query-field">
-                                    <label class="form-label">Query Item</label>
-                                    <input type="text" name="product_name" class="form-control ivr-product-name-input" value="{{ $firstItem?->name }}" placeholder="Customer requirement or product query">
-                                </div>
-                                <div class="col-md-12 ivr-product-panel d-none">
-                                    <div class="row g-3 align-items-end">
-                                        <div class="col-lg-4 col-md-6">
-                                            <label class="form-label">Product</label>
-                                            <select name="product_id" class="form-select ivr-product-select">
-                                                <option value="">Select product</option>
-                                                @foreach ($ivrProductCatalog as $product)
-                                                    <option value="{{ $product['id'] }}" @selected($firstItem?->product_id === $product['id'])>{{ $product['name'] }}</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                        <div class="col-lg-4 col-md-6">
-                                            <label class="form-label">Variant</label>
-                                            <select name="product_variant_id" class="form-select ivr-variant-select" data-selected="{{ $firstItem?->product_variant_id }}">
-                                                <option value="">Select variant</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-lg-2 col-md-4">
-                                            <label class="form-label">Qty</label>
-                                            <input type="number" name="quantity" class="form-control ivr-quantity-input" value="{{ $firstItem?->quantity ?? 1 }}" min="1">
-                                        </div>
-                                        <div class="col-lg-2 col-md-4">
-                                            <label class="form-label">Unit Price</label>
-                                            <input type="number" name="unit_price" class="form-control ivr-unit-price-input" value="{{ $firstItem?->unit_price ?? $order?->grand_total ?? 0 }}" min="0" step="0.01">
-                                        </div>
-                                        <div class="col-lg-3 col-md-4">
-                                            <label class="form-label">Availability</label>
-                                            <div class="ivr-availability-pill ivr-availability-status">
-                                                <i class="ti ti-info-circle"></i><span>Select variant</span>
-                                            </div>
-                                        </div>
-                                        <div class="col-lg-3 col-md-4">
-                                            <label class="form-label">SKU</label>
-                                            <input type="text" name="sku" class="form-control ivr-sku-input" value="{{ $firstItem?->sku }}" readonly>
-                                        </div>
-                                        <div class="col-lg-3 col-md-4">
-                                            <label class="form-label">Payment Amount</label>
-                                            <input type="number" name="amount" class="form-control ivr-amount-input" value="{{ $order?->grand_total ?? 0 }}" min="1" step="0.01">
-                                        </div>
+                                <div class="row g-3">
+                                    <div class="col-md-3">
+                                        <label class="form-label">Lead Type</label>
+                                        <select name="lead_type" class="form-select ivr-lead-type-select" required>
+                                            <option value="inquiry">General inquiry</option>
+                                            <option value="product_buying" @selected((bool) $firstItem)>Product buying</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-9 ivr-query-field">
+                                        <label class="form-label">Requirement</label>
+                                        <input type="text" name="product_name" class="form-control ivr-product-name-input" value="{{ $firstItem?->name }}" placeholder="Customer requirement or product query">
                                     </div>
                                 </div>
+                            </div>
 
-                                <div class="col-md-4">
-                                    <label class="form-label">Address</label>
-                                    <input type="text" name="address1" class="form-control" value="{{ $address?->address1 }}">
+                            <div class="ivr-form-section">
+                                <div class="ivr-section-title">
+                                    <h6 class="ivr-step-title"><span>2</span>Customer</h6>
                                 </div>
-                                <div class="col-md-3">
-                                    <label class="form-label">Address 2</label>
-                                    <input type="text" name="address2" class="form-control" value="{{ $address?->address2 }}">
+                                <input type="hidden" name="customer_id" class="ivr-customer-id" value="{{ $customer?->id }}">
+                                <div class="row g-3">
+                                    <div class="col-md-12">
+                                        <label class="form-label">Customer</label>
+                                        <select class="form-select ivr-customer-select" data-placeholder="Search existing customer or type a new name / phone / email">
+                                            <option value=""></option>
+                                            @foreach ($ivrCustomerOptions as $option)
+                                                <option value="{{ $option['id'] }}" @selected($customer?->id === $option['id'])>
+                                                    {{ trim(($option['name'] ?: 'Customer').' | '.($option['phone'] ?: '-').' | '.($option['email'] ?: '-')) }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">Customer Name</label>
+                                        <input type="text" name="customer_name" class="form-control ivr-customer-name" value="{{ $customer?->name }}">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">WhatsApp / Phone</label>
+                                        <input type="text" name="customer_phone" class="form-control ivr-customer-phone" value="{{ $customer?->phone ?: $call->customer_number }}">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">Email</label>
+                                        <input type="email" name="customer_email" class="form-control ivr-customer-email" value="{{ $customer?->email }}">
+                                    </div>
                                 </div>
-                                <div class="col-md-2">
-                                    <label class="form-label">City</label>
-                                    <input type="text" name="city" class="form-control" value="{{ $address?->city }}">
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label">State</label>
-                                    <input type="text" name="state" class="form-control" value="{{ $address?->state }}">
-                                </div>
-                                <div class="col-md-1">
-                                    <label class="form-label">PIN</label>
-                                    <input type="text" name="pincode" class="form-control" value="{{ $address?->pincode }}">
-                                </div>
+                            </div>
 
-                                <div class="col-md-4">
-                                    <label class="form-label">Follow-up Date</label>
-                                    <input type="datetime-local" name="followup_at" class="form-control">
+                            <div class="ivr-form-section ivr-product-panel d-none">
+                                <div class="ivr-section-title">
+                                    <h6 class="ivr-step-title"><span>3</span>Products To Buy</h6>
+                                    <button type="button" class="btn btn-sm btn-outline-primary ivr-add-product">
+                                        <i class="ti ti-plus me-1"></i>Add Product
+                                    </button>
                                 </div>
-                                <div class="col-md-8">
-                                    <label class="form-label">Remarks</label>
-                                    <textarea name="remarks" class="form-control" rows="3" required placeholder="Mandatory remarks for call outcome, customer query, payment commitment or cancellation reason.">{{ $call->remarks }}</textarea>
+                                <div class="ivr-product-rows" data-next-index="0">
+                                    <script type="application/json" class="ivr-initial-items">@json($initialItems)</script>
+                                </div>
+                                <div class="d-flex justify-content-end mt-3">
+                                    <div class="text-end">
+                                        <div class="text-muted small">Order Total</div>
+                                        <h5 class="mb-0">Rs. <span class="ivr-order-total">0.00</span></h5>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="ivr-form-section">
+                                <div class="ivr-section-title">
+                                    <h6 class="ivr-step-title"><span>4</span>Delivery Address</h6>
+                                </div>
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label">Address</label>
+                                        <input type="text" name="address1" class="form-control ivr-address1" value="{{ $address?->address1 }}">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">Address 2</label>
+                                        <input type="text" name="address2" class="form-control ivr-address2" value="{{ $address?->address2 }}">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">City</label>
+                                        <input type="text" name="city" class="form-control ivr-city" value="{{ $address?->city }}">
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">State</label>
+                                        <input type="text" name="state" class="form-control ivr-state" value="{{ $address?->state }}">
+                                    </div>
+                                    <div class="col-md-1">
+                                        <label class="form-label">PIN</label>
+                                        <input type="text" name="pincode" class="form-control ivr-pincode" value="{{ $address?->pincode }}">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="ivr-form-section">
+                                <div class="ivr-section-title">
+                                    <h6 class="ivr-step-title"><span>5</span>Call Outcome</h6>
+                                </div>
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <input type="hidden" name="action" class="ivr-action-select" value="{{ $firstItem ? 'pay_now' : 'follow_up' }}">
+                                        <div class="ivr-action-grid">
+                                            <label class="ivr-action-card ivr-product-action">
+                                                <input type="radio" class="form-check-input ivr-action-radio" value="pay_now" @checked((bool) $firstItem)>
+                                                <span>
+                                                    <strong>Create Order & Pay Now</strong>
+                                                    <small>Confirm products and send the full payment link.</small>
+                                                </span>
+                                            </label>
+                                            <label class="ivr-action-card ivr-product-action">
+                                                <input type="radio" class="form-check-input ivr-action-radio" value="pay_later">
+                                                <span>
+                                                    <strong>Create Order & Pay Later</strong>
+                                                    <small>Confirm products and keep payment pending as COD.</small>
+                                                </span>
+                                            </label>
+                                            <label class="ivr-action-card ivr-product-action">
+                                                <input type="radio" class="form-check-input ivr-action-radio" value="partial_payment">
+                                                <span>
+                                                    <strong>Create Order & Pay Partial</strong>
+                                                    <small>Confirm products and collect a partial payment now.</small>
+                                                </span>
+                                            </label>
+                                            <label class="ivr-action-card">
+                                                <input type="radio" class="form-check-input ivr-action-radio" value="follow_up" @checked(! $firstItem)>
+                                                <span>
+                                                    <strong>Follow Up With Reminder</strong>
+                                                    <small>Schedule the next call without placing an order.</small>
+                                                </span>
+                                            </label>
+                                            <label class="ivr-action-card">
+                                                <input type="radio" class="form-check-input ivr-action-radio" value="cancel">
+                                                <span>
+                                                    <strong>Cancel With Remarks</strong>
+                                                    <small>Record the cancellation reason against this call/order.</small>
+                                                </span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4 ivr-followup-panel">
+                                        <label class="form-label">Follow-up Date</label>
+                                        <input type="datetime-local" name="followup_at" class="form-control">
+                                    </div>
+                                    <div class="col-md-4 ivr-payment-panel d-none">
+                                        <label class="form-label ivr-amount-label">Payment Link Amount</label>
+                                        <input type="number" name="amount" class="form-control ivr-amount-input" value="{{ $order?->grand_total ?? 0 }}" min="1" step="0.01">
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label class="form-label">Remarks</label>
+                                        <textarea name="remarks" class="form-control" rows="3" required placeholder="Mandatory remarks for call outcome, customer query, payment commitment or cancellation reason.">{{ $call->remarks }}</textarea>
+                                    </div>
+                                </div>
+                                <div class="ivr-action-panel mt-3">
+                                    <div class="small ivr-action-help"></div>
                                 </div>
                             </div>
                         </div>
@@ -437,9 +665,11 @@
 
     <script>
         window.ivrProductCatalog = @json($ivrProductCatalog);
+        window.ivrCustomerOptions = @json($ivrCustomerOptions);
 
         document.addEventListener('DOMContentLoaded', function () {
             const catalog = window.ivrProductCatalog || [];
+            const customers = window.ivrCustomerOptions || [];
 
             function findProduct(id) {
                 return catalog.find((product) => String(product.id) === String(id));
@@ -453,18 +683,8 @@
                 return Number.parseFloat(value || 0).toFixed(2);
             }
 
-            function updateAmount(form) {
-                const quantity = Math.max(1, Number.parseInt(form.querySelector('.ivr-quantity-input')?.value || '1', 10));
-                const price = Number.parseFloat(form.querySelector('.ivr-unit-price-input')?.value || '0');
-                const amountInput = form.querySelector('.ivr-amount-input');
-
-                if (amountInput) {
-                    amountInput.value = money(quantity * price);
-                }
-            }
-
-            function setAvailability(form, variant) {
-                const status = form.querySelector('.ivr-availability-status');
+            function setAvailability(row, variant) {
+                const status = row.querySelector('.ivr-availability-status');
 
                 if (!status) {
                     return;
@@ -488,67 +708,348 @@
                 }
             }
 
-            function syncVariant(form) {
-                const product = findProduct(form.querySelector('.ivr-product-select')?.value);
-                const variant = findVariant(product, form.querySelector('.ivr-variant-select')?.value);
-                const productNameInput = form.querySelector('.ivr-product-name-input');
+            function syncTotals(form) {
+                const total = Array.from(form.querySelectorAll('.ivr-product-row')).reduce((sum, row) => {
+                    const quantity = Math.max(1, Number.parseInt(row.querySelector('.ivr-quantity-input')?.value || '1', 10));
+                    const price = Number.parseFloat(row.querySelector('.ivr-unit-price-input')?.value || '0');
+                    return sum + (quantity * price);
+                }, 0);
+                const totalEl = form.querySelector('.ivr-order-total');
+                const amountInput = form.querySelector('.ivr-amount-input');
+                const action = form.querySelector('.ivr-action-select')?.value;
 
-                form.querySelector('.ivr-sku-input').value = variant?.sku || product?.sku || '';
-                form.querySelector('.ivr-unit-price-input').value = money(variant?.price || 0);
-
-                if (productNameInput) {
-                    productNameInput.value = product?.name || '';
+                if (totalEl) {
+                    totalEl.textContent = money(total);
                 }
 
-                setAvailability(form, variant);
-                updateAmount(form);
+                if (amountInput && action !== 'partial_payment') {
+                    amountInput.value = money(total);
+                }
             }
 
-            function rebuildVariants(form, keepSelected = false) {
-                const product = findProduct(form.querySelector('.ivr-product-select')?.value);
-                const variantSelect = form.querySelector('.ivr-variant-select');
-                const selectedVariant = keepSelected ? variantSelect.dataset.selected : null;
+            function syncVariant(row) {
+                const product = findProduct(row.querySelector('.ivr-product-select')?.value);
+                const variant = findVariant(product, row.querySelector('.ivr-variant-select')?.value);
+
+                row.querySelector('.ivr-product-name-input').value = product?.name || '';
+                row.querySelector('.ivr-sku-input').value = variant?.sku || product?.sku || '';
+                row.querySelector('.ivr-unit-price-input').value = money(variant?.price || 0);
+
+                setAvailability(row, variant);
+                syncTotals(row.closest('form'));
+            }
+
+            function rebuildVariants(row, selectedVariant = null) {
+                const product = findProduct(row.querySelector('.ivr-product-select')?.value);
+                const variantSelect = row.querySelector('.ivr-variant-select');
+                const variants = product?.variants || [];
 
                 variantSelect.innerHTML = '<option value="">Select variant</option>';
+                variantSelect.disabled = variants.length === 0;
 
-                (product?.variants || []).forEach((variant) => {
+                variants.forEach((variant) => {
                     const option = document.createElement('option');
                     option.value = variant.id;
                     option.textContent = variant.name + ' / Rs. ' + money(variant.price) + ' / ' + (variant.available ? 'Available ' + variant.quantity : 'Unavailable');
                     variantSelect.appendChild(option);
                 });
 
-                if (selectedVariant && findVariant(product, selectedVariant)) {
-                    variantSelect.value = selectedVariant;
-                } else if ((product?.variants || []).length === 1) {
-                    variantSelect.value = product.variants[0].id;
+                if (product && variants.length === 0) {
+                    const option = document.createElement('option');
+                    option.value = '';
+                    option.textContent = 'No variants found';
+                    variantSelect.appendChild(option);
                 }
 
-                syncVariant(form);
+                if (selectedVariant && findVariant(product, selectedVariant)) {
+                    variantSelect.value = selectedVariant;
+                } else if (variants.length === 1) {
+                    variantSelect.value = variants[0].id;
+                }
+
+                syncVariant(row);
+
+                if (row.closest('.modal')?.classList.contains('show')) {
+                    refreshSelect2(variantSelect, row.closest('form'), { placeholder: 'Search variant' });
+                }
+            }
+
+            function productOptions(selectedProduct = '') {
+                return ['<option value="">Select product</option>'].concat(catalog.map((product) => {
+                    const selected = String(product.id) === String(selectedProduct) ? ' selected' : '';
+                    return '<option value="' + product.id + '"' + selected + '>' + product.name + '</option>';
+                })).join('');
+            }
+
+            function initSelect2(select, form, options = {}) {
+                if (!window.jQuery || !jQuery.fn.select2 || jQuery(select).hasClass('select2-hidden-accessible')) {
+                    return;
+                }
+
+                jQuery(select).select2({
+                    width: '100%',
+                    dropdownParent: jQuery(form.closest('.modal-content')),
+                    allowClear: true,
+                    ...options
+                });
+            }
+
+            function refreshSelect2(select, form, options = {}) {
+                if (!window.jQuery || !jQuery.fn.select2) {
+                    return;
+                }
+
+                const $select = jQuery(select);
+
+                if ($select.hasClass('select2-hidden-accessible')) {
+                    $select.select2('destroy');
+                }
+
+                initSelect2(select, form, options);
+            }
+
+            function refreshFormSelect2(form) {
+                const customerSelect = form.querySelector('.ivr-customer-select');
+                const productPanel = form.querySelector('.ivr-product-panel');
+
+                refreshSelect2(customerSelect, form, {
+                    tags: true,
+                    placeholder: customerSelect?.dataset.placeholder,
+                    createTag: function (params) {
+                        const term = jQuery.trim(params.term);
+
+                        if (term === '') {
+                            return null;
+                        }
+
+                        return { id: 'new:' + term, text: term };
+                    }
+                });
+
+                if (productPanel?.classList.contains('d-none')) {
+                    return;
+                }
+
+                form.querySelectorAll('.ivr-product-select').forEach((select) => {
+                    refreshSelect2(select, form, { placeholder: 'Search product' });
+                });
+
+                form.querySelectorAll('.ivr-variant-select').forEach((select) => {
+                    refreshSelect2(select, form, { placeholder: 'Search variant' });
+                });
+            }
+
+            function bindSelectChange(select, handler) {
+                if (window.jQuery) {
+                    jQuery(select).off('change.ivrProducts').on('change.ivrProducts', handler);
+                    return;
+                }
+
+                select.addEventListener('change', handler);
+            }
+
+            function inferNewCustomer(form, value) {
+                const trimmed = String(value || '').trim();
+
+                form.querySelector('.ivr-customer-id').value = '';
+                form.querySelector('.ivr-customer-name').value = '';
+                form.querySelector('.ivr-customer-phone').value = '';
+                form.querySelector('.ivr-customer-email').value = '';
+
+                if (trimmed.includes('@')) {
+                    form.querySelector('.ivr-customer-email').value = trimmed;
+                } else if ((trimmed.match(/\d/g) || []).length >= 8) {
+                    form.querySelector('.ivr-customer-phone').value = trimmed;
+                } else {
+                    form.querySelector('.ivr-customer-name').value = trimmed;
+                }
+            }
+
+            function fillCustomer(form, customer) {
+                form.querySelector('.ivr-customer-id').value = customer.id || '';
+                form.querySelector('.ivr-customer-name').value = customer.name || '';
+                form.querySelector('.ivr-customer-phone').value = customer.phone || '';
+                form.querySelector('.ivr-customer-email').value = customer.email || '';
+
+                if (customer.address) {
+                    form.querySelector('.ivr-address1').value = customer.address.address1 || '';
+                    form.querySelector('.ivr-address2').value = customer.address.address2 || '';
+                    form.querySelector('.ivr-city').value = customer.address.city || '';
+                    form.querySelector('.ivr-state').value = customer.address.state || '';
+                    form.querySelector('.ivr-pincode').value = customer.address.pincode || '';
+                }
+            }
+
+            function addProductRow(form, values = {}) {
+                const container = form.querySelector('.ivr-product-rows');
+                const index = Number.parseInt(container.dataset.nextIndex || '0', 10);
+                container.dataset.nextIndex = String(index + 1);
+
+                const row = document.createElement('div');
+                row.className = 'ivr-product-row mb-2';
+                row.innerHTML =
+                    '<div class="row g-2 align-items-end">' +
+                        '<div class="col-lg-3 col-md-6">' +
+                            '<label class="form-label">Product</label>' +
+                            '<select name="product_items[' + index + '][product_id]" class="form-select ivr-product-select">' + productOptions(values.product_id || '') + '</select>' +
+                            '<input type="hidden" name="product_items[' + index + '][product_name]" class="ivr-product-name-input" value="">' +
+                        '</div>' +
+                        '<div class="col-lg-3 col-md-6">' +
+                            '<label class="form-label">Variant</label>' +
+                            '<select name="product_items[' + index + '][product_variant_id]" class="form-select ivr-variant-select"><option value="">Select variant</option></select>' +
+                        '</div>' +
+                        '<div class="col-lg-1 col-md-3">' +
+                            '<label class="form-label">Qty</label>' +
+                            '<input type="number" name="product_items[' + index + '][quantity]" class="form-control ivr-quantity-input" value="' + (values.quantity || 1) + '" min="1">' +
+                        '</div>' +
+                        '<div class="col-lg-2 col-md-3">' +
+                            '<label class="form-label">Unit Price</label>' +
+                            '<input type="number" name="product_items[' + index + '][unit_price]" class="form-control ivr-unit-price-input" value="' + money(values.unit_price || 0) + '" min="0" step="0.01">' +
+                        '</div>' +
+                        '<div class="col-lg-2 col-md-4">' +
+                            '<label class="form-label">Availability</label>' +
+                            '<div class="ivr-availability-pill ivr-availability-status"><i class="ti ti-info-circle"></i><span>Select variant</span></div>' +
+                            '<input type="hidden" name="product_items[' + index + '][sku]" class="ivr-sku-input" value="' + (values.sku || '') + '">' +
+                        '</div>' +
+                        '<div class="col-lg-1 col-md-2 text-end">' +
+                            '<button type="button" class="btn btn-light ivr-remove-product" aria-label="Remove product"><i class="ti ti-trash"></i></button>' +
+                        '</div>' +
+                    '</div>';
+
+                container.appendChild(row);
+                bindSelectChange(row.querySelector('.ivr-product-select'), () => rebuildVariants(row));
+                bindSelectChange(row.querySelector('.ivr-variant-select'), () => syncVariant(row));
+                row.querySelector('.ivr-quantity-input').addEventListener('input', () => syncTotals(form));
+                row.querySelector('.ivr-unit-price-input').addEventListener('input', () => syncTotals(form));
+                row.querySelector('.ivr-remove-product').addEventListener('click', () => {
+                    row.remove();
+                    if (!container.querySelector('.ivr-product-row')) {
+                        addProductRow(form);
+                    }
+                    syncTotals(form);
+                });
+
+                rebuildVariants(row, values.product_variant_id || null);
+                if (form.closest('.modal')?.classList.contains('show') && !row.closest('.ivr-product-panel')?.classList.contains('d-none')) {
+                    initSelect2(row.querySelector('.ivr-product-select'), form, { placeholder: 'Search product' });
+                    initSelect2(row.querySelector('.ivr-variant-select'), form, { placeholder: 'Search variant' });
+                }
+
+                syncTotals(form);
             }
 
             document.querySelectorAll('[id^="callActionModal"] form').forEach((form) => {
                 const leadType = form.querySelector('.ivr-lead-type-select');
                 const productPanel = form.querySelector('.ivr-product-panel');
                 const queryField = form.querySelector('.ivr-query-field');
+                const actionSelect = form.querySelector('.ivr-action-select');
+                const actionRadios = form.querySelectorAll('.ivr-action-radio');
+                const customerSelect = form.querySelector('.ivr-customer-select');
+                const productRows = form.querySelector('.ivr-product-rows');
+
+                function setAction(value) {
+                    actionSelect.value = value;
+                    actionRadios.forEach((radio) => {
+                        radio.checked = radio.value === value;
+                    });
+                    syncAction();
+                }
 
                 function syncLeadType() {
                     const isProductBuying = leadType.value === 'product_buying';
                     productPanel.classList.toggle('d-none', !isProductBuying);
                     queryField.classList.toggle('d-none', isProductBuying);
-                    productPanel.querySelectorAll('select').forEach((field) => {
-                        field.required = isProductBuying;
+
+                    form.querySelectorAll('.ivr-product-action').forEach((card) => {
+                        card.classList.toggle('d-none', !isProductBuying);
+                        card.querySelector('input').disabled = !isProductBuying;
                     });
+
+                    if (!isProductBuying && ['pay_now', 'pay_later', 'partial_payment'].includes(actionSelect.value)) {
+                        setAction('follow_up');
+                        return;
+                    }
+
+                    if (isProductBuying && !actionSelect.value) {
+                        setAction('pay_now');
+                        return;
+                    }
+
+                    syncAction();
+
+                    if (isProductBuying && form.closest('.modal')?.classList.contains('show')) {
+                        form.querySelectorAll('.ivr-product-select').forEach((select) => {
+                            refreshSelect2(select, form, { placeholder: 'Search product' });
+                        });
+
+                        form.querySelectorAll('.ivr-variant-select').forEach((select) => {
+                            refreshSelect2(select, form, { placeholder: 'Search variant' });
+                        });
+                    }
+                }
+
+                function syncAction() {
+                    const action = actionSelect.value;
+                    const paymentPanel = form.querySelector('.ivr-payment-panel');
+                    const followupPanel = form.querySelector('.ivr-followup-panel');
+                    const amountLabel = form.querySelector('.ivr-amount-label');
+                    const help = form.querySelector('.ivr-action-help');
+
+                    paymentPanel.classList.toggle('d-none', !['pay_now', 'partial_payment'].includes(action));
+                    followupPanel.classList.toggle('d-none', action !== 'follow_up');
+                    form.querySelector('.ivr-amount-input').readOnly = action === 'pay_now';
+
+                    if (amountLabel) {
+                        amountLabel.textContent = action === 'partial_payment' ? 'Partial Payment Amount' : 'Payment Link Amount';
+                    }
+
+                    const messages = {
+                        pay_now: 'The linked order will be updated, then a full PayU payment link will be queued for WhatsApp and email.',
+                        partial_payment: 'The linked order will be updated. Enter the amount to collect now; the balance stays pending as COD.',
+                        pay_later: 'The linked order will be updated and kept as COD with payment pending.',
+                        follow_up: 'No order will be placed. Save a follow-up date and remarks.',
+                        cancel: 'The linked order will be cancelled with these remarks when an order is attached.'
+                    };
+
+                    help.textContent = messages[action] || '';
+                    syncTotals(form);
                 }
 
                 leadType.addEventListener('change', syncLeadType);
-                form.querySelector('.ivr-product-select').addEventListener('change', () => rebuildVariants(form));
-                form.querySelector('.ivr-variant-select').addEventListener('change', () => syncVariant(form));
-                form.querySelector('.ivr-quantity-input').addEventListener('input', () => updateAmount(form));
-                form.querySelector('.ivr-unit-price-input').addEventListener('input', () => updateAmount(form));
+                actionRadios.forEach((radio) => {
+                    radio.addEventListener('change', () => {
+                        if (radio.checked) {
+                            setAction(radio.value);
+                        }
+                    });
+                });
+                form.querySelector('.ivr-add-product').addEventListener('click', () => addProductRow(form));
+
+                jQuery(customerSelect).on('change', function () {
+                    const value = String(this.value || '');
+                    const customer = customers.find((item) => String(item.id) === value);
+
+                    if (customer) {
+                        fillCustomer(form, customer);
+                    } else if (value.startsWith('new:')) {
+                        inferNewCustomer(form, value.slice(4));
+                    }
+                });
+
+                const initialScript = productRows.querySelector('.ivr-initial-items');
+                const initialItems = initialScript ? JSON.parse(initialScript.textContent || '[]') : [];
+
+                if (initialItems.length > 0) {
+                    initialItems.forEach((item) => addProductRow(form, item));
+                } else {
+                    addProductRow(form);
+                }
 
                 syncLeadType();
-                rebuildVariants(form, true);
+
+                form.closest('.modal')?.addEventListener('shown.bs.modal', () => {
+                    refreshFormSelect2(form);
+                });
             });
         });
     </script>

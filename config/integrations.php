@@ -4,7 +4,7 @@ return [
     'providers' => [
         'shopify' => [
             'name' => 'Shopify',
-            'description' => 'Storefront order sync and webhook verification.',
+            'description' => 'Admin API sync and webhook verification.',
             'icon' => 'ti ti-brand-shopify',
             'keys' => [
                 'store_domain' => [
@@ -20,11 +20,24 @@ return [
                     'required' => true,
                     'secret' => true,
                 ],
-                'storefront_access_token' => [
-                    'label' => 'Storefront Access Token',
-                    'env' => 'SHOPIFY_STOREFRONT_ACCESS_TOKEN',
-                    'value' => env('SHOPIFY_STOREFRONT_ACCESS_TOKEN', env('SHOPIFY_ACCESS_TOKEN')),
+                'admin_access_token' => [
+                    'label' => 'Admin Access Token',
+                    'env' => 'SHOPIFY_ADMIN_ACCESS_TOKEN',
+                    'value' => env('SHOPIFY_ADMIN_ACCESS_TOKEN'),
                     'required' => true,
+                    'secret' => true,
+                ],
+                'admin_client_id' => [
+                    'label' => 'Admin Client ID',
+                    'env' => 'SHOPIFY_ADMIN_CLIENT_ID',
+                    'value' => env('SHOPIFY_ADMIN_CLIENT_ID', env('SHOPIFY_API_KEY')),
+                    'required' => false,
+                ],
+                'admin_client_secret' => [
+                    'label' => 'Admin Client Secret',
+                    'env' => 'SHOPIFY_ADMIN_CLIENT_SECRET',
+                    'value' => env('SHOPIFY_ADMIN_CLIENT_SECRET', env('SHOPIFY_API_SECRET')),
+                    'required' => false,
                     'secret' => true,
                 ],
             ],

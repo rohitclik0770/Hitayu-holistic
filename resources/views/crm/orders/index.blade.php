@@ -4,13 +4,13 @@
 @section('page-subtitle', $pageSubtitle ?? 'Filterable Shopify order intake and fulfillment queue.')
 
 @section('page-actions')
-    <a href="{{ route('settings.integrations') }}" class="btn btn-outline-primary">
+    {{-- <a href="{{ route('settings.integrations') }}" class="btn btn-outline-primary">
         <i class="ti ti-plug-connected me-1"></i>Integration Settings
-    </a>
+    </a> --}}
 @endsection
 
 @section('content')
-    <div class="row">
+    {{-- <div class="row">
         <x-admin.stat-card label="Orders" :value="$stats['total_orders']" icon="ti ti-shopping-cart" color="primary" />
         <x-admin.stat-card label="Paid" :value="$stats['paid_orders']" icon="ti ti-credit-card" color="success" />
         <x-admin.stat-card label="Payment Pending" :value="$stats['pending_payment']" icon="ti ti-clock" color="warning" />
@@ -18,13 +18,14 @@
         @if (($segment ?? null) === 'abandoned-orders')
             <x-admin.stat-card label="Recovery Orders" :value="$stats['recovery_orders']" icon="ti ti-shopping-cart-x" color="danger" />
         @endif
-    </div>
+    </div> --}}
 
     @if (($segment ?? null) === 'abandoned-orders')
         <div class="card mb-3">
             <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div>
-                    <h6 class="mb-1">Recovery Type</h6>
+                    <h6 class="mb-1">Recovery Orders</h6>
+                    <p class="text-muted mb-0 small">Filter by recovery type</p>
                 </div>
                 <div class="btn-group" role="group" aria-label="Recovery type filters">
                     <a href="{{ route('sales.abandoned-orders') }}" class="btn {{ $filters['recovery_type'] === '' ? 'btn-primary' : 'btn-outline-primary' }}">

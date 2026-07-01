@@ -18,17 +18,25 @@ class RecordIvrCallActionRequest extends FormRequest
     {
         return [
             'action' => ['required', Rule::in(['pay_now', 'partial_payment', 'pay_later', 'follow_up', 'cancel'])],
+            'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'customer_name' => ['nullable', 'string', 'max:255'],
             'customer_email' => ['nullable', 'email', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:30'],
             'lead_type' => ['required', Rule::in(['inquiry', 'product_buying'])],
-            'product_id' => ['nullable', 'required_if:lead_type,product_buying', 'integer', 'exists:products,id'],
-            'product_variant_id' => ['nullable', 'required_if:lead_type,product_buying', 'integer', 'exists:product_variants,id'],
+            'product_id' => ['nullable', 'integer', 'exists:products,id'],
+            'product_variant_id' => ['nullable', 'integer', 'exists:product_variants,id'],
             'product_name' => ['nullable', 'string', 'max:255'],
             'sku' => ['nullable', 'string', 'max:100'],
             'quantity' => ['nullable', 'integer', 'min:1'],
             'unit_price' => ['nullable', 'numeric', 'min:0'],
-            'amount' => ['nullable', 'numeric', 'min:1'],
+            'product_items' => ['nullable', 'array'],
+            'product_items.*.product_id' => ['nullable', 'integer', 'exists:products,id'],
+            'product_items.*.product_variant_id' => ['nullable', 'integer', 'exists:product_variants,id'],
+            'product_items.*.product_name' => ['nullable', 'string', 'max:255'],
+            'product_items.*.sku' => ['nullable', 'string', 'max:100'],
+            'product_items.*.quantity' => ['nullable', 'integer', 'min:1'],
+            'product_items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
+            'amount' => ['nullable', 'numeric'],
             'address1' => ['nullable', 'string', 'max:255'],
             'address2' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:100'],
@@ -43,18 +51,70 @@ class RecordIvrCallActionRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            if (! $this->filled('product_id') || ! $this->filled('product_variant_id')) {
-                return;
+            if ($this->input('lead_type') === 'product_buying' && ! $this->hasValidProductItem()) {
+                $validator->errors()->add('product_items', 'Add at least one product for a product buying lead.');
             }
 
-            $variantBelongsToProduct = ProductVariant::query()
-                ->whereKey($this->integer('product_variant_id'))
-                ->where('product_id', $this->integer('product_id'))
-                ->exists();
+            if ($this->input('action') === 'partial_payment' && (! $this->filled('amount') || (float) $this->input('amount') <= 0)) {
+                $validator->errors()->add('amount', 'Enter the partial payment amount.');
+            }
 
-            if (! $variantBelongsToProduct) {
-                $validator->errors()->add('product_variant_id', 'The selected variant does not belong to the selected product.');
+            if (in_array($this->input('action'), ['pay_now', 'partial_payment'], true) && ! $this->filled('customer_phone') && ! $this->filled('customer_email')) {
+                $validator->errors()->add('customer_phone', 'Phone or email is required to send a payment link.');
+            }
+
+            $items = $this->normalizedProductItems();
+
+            foreach ($items as $index => $item) {
+                if (empty($item['product_id']) || empty($item['product_variant_id'])) {
+                    continue;
+                }
+
+                $variantBelongsToProduct = ProductVariant::query()
+                    ->whereKey((int) $item['product_variant_id'])
+                    ->where('product_id', (int) $item['product_id'])
+                    ->exists();
+
+                if (! $variantBelongsToProduct) {
+                    $validator->errors()->add("product_items.{$index}.product_variant_id", 'The selected variant does not belong to the selected product.');
+                }
             }
         });
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function normalizedProductItems(): array
+    {
+        $items = $this->input('product_items', []);
+
+        if (! is_array($items) || $items === []) {
+            $items = [[
+                'product_id' => $this->input('product_id'),
+                'product_variant_id' => $this->input('product_variant_id'),
+                'product_name' => $this->input('product_name'),
+                'sku' => $this->input('sku'),
+                'quantity' => $this->input('quantity'),
+                'unit_price' => $this->input('unit_price'),
+            ]];
+        }
+
+        return array_values(array_filter($items, fn (mixed $item): bool => is_array($item) && (
+            filled($item['product_id'] ?? null)
+            || filled($item['product_variant_id'] ?? null)
+            || filled($item['product_name'] ?? null)
+        )));
+    }
+
+    private function hasValidProductItem(): bool
+    {
+        foreach ($this->normalizedProductItems() as $item) {
+            if (filled($item['product_id'] ?? null) && filled($item['product_variant_id'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

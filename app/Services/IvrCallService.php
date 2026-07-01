@@ -2,18 +2,13 @@
 
 namespace App\Services;
 
-use App\Enums\OrderStatus;
-use App\Enums\PaymentStatus;
+use App\Jobs\SendNotificationJob;
 use App\Models\Customer;
-use App\Models\CustomerAddress;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\IvrCallAction;
 use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\PaymentLink;
-use App\Models\Product;
-use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -24,6 +19,8 @@ class IvrCallService
 {
     public function __construct(
         private readonly PayUService $payUService,
+        private readonly NotificationService $notificationService,
+        private readonly IvrOrderMutationService $ivrOrderMutationService,
     ) {}
 
     /**
@@ -75,20 +72,23 @@ class IvrCallService
     {
         return DB::transaction(function () use ($call, $user, $data): IvrCallAction {
             $action = (string) $data['action'];
-            $customer = $this->customerForAction($call, $data);
-            $order = $this->orderForAction($call, $customer, $data, in_array($action, ['pay_now', 'partial_payment', 'pay_later'], true));
+            $customer = $this->customerForAction($call, $data) ?: $call->order?->customer;
+            $order = $customer instanceof Customer
+                ? $this->ivrOrderMutationService->createOrUpdate($call, $customer, $data, in_array($action, ['pay_now', 'partial_payment', 'pay_later'], true))
+                : $call->order;
             $paymentLink = null;
 
             if (in_array($action, ['pay_now', 'partial_payment'], true) && $order) {
                 $paymentLink = $this->paymentLinkForAction($order, $action, (float) ($data['amount'] ?? 0));
+                $this->queuePaymentLinkNotifications($order, $customer, $paymentLink, $action);
             }
 
             if ($action === 'pay_later' && $order) {
-                $order->update(['payment_status' => PaymentStatus::Pending, 'status' => OrderStatus::PaymentPending]);
+                $order = $this->ivrOrderMutationService->markCod($order, (string) ($data['remarks'] ?? 'COD confirmed from IVR.'));
             }
 
             if ($action === 'cancel' && $order) {
-                $order->update(['status' => OrderStatus::Cancelled]);
+                $order = $this->ivrOrderMutationService->cancel($order, (string) ($data['remarks'] ?? 'Cancelled from IVR.'));
             }
 
             $call->update([
@@ -220,6 +220,20 @@ class IvrCallService
      */
     private function customerForAction(IvrCall $call, array $data): ?Customer
     {
+        if (! empty($data['customer_id'])) {
+            $customer = Customer::query()->whereKey($data['customer_id'])->first();
+
+            if ($customer instanceof Customer) {
+                $customer->update([
+                    'name' => ($data['customer_name'] ?? null) ?: $customer->name,
+                    'email' => ($data['customer_email'] ?? null) ?: $customer->email,
+                    'phone' => $this->normalizePhone($data['customer_phone'] ?? null) ?: $customer->phone,
+                ]);
+
+                return $customer->fresh();
+            }
+        }
+
         if ($call->customer) {
             $call->customer->update([
                 'name' => ($data['customer_name'] ?? null) ?: $call->customer->name,
@@ -236,103 +250,28 @@ class IvrCallService
             return null;
         }
 
+        $email = ($data['customer_email'] ?? null) ?: null;
+        $customer = Customer::query()
+            ->whereNotNull('phone')
+            ->get()
+            ->first(fn (Customer $customer): bool => $this->phoneDigits($customer->phone) === $this->phoneDigits($phone))
+            ?: ($email ? Customer::query()->where('email', $email)->first() : null);
+
+        if ($customer instanceof Customer) {
+            $customer->update([
+                'name' => ($data['customer_name'] ?? null) ?: $customer->name,
+                'email' => $email ?: $customer->email,
+                'phone' => $phone,
+            ]);
+
+            return $customer->fresh();
+        }
+
         return Customer::create([
             'name' => ($data['customer_name'] ?? null) ?: 'IVR Customer '.$phone,
-            'email' => ($data['customer_email'] ?? null) ?: null,
+            'email' => $email,
             'phone' => $phone,
             'tags' => ['ivr'],
-        ]);
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private function orderForAction(IvrCall $call, ?Customer $customer, array $data, bool $createWhenMissing): ?Order
-    {
-        if ($call->order) {
-            return $call->order;
-        }
-
-        if (! $createWhenMissing || ! $customer) {
-            return null;
-        }
-
-        $quantity = max(1, (int) ($data['quantity'] ?? 1));
-        $variant = $this->selectedVariant($data);
-        $product = $variant instanceof ProductVariant ? $variant->product : $this->selectedProduct($data);
-        $unitPrice = max(0, (float) ($data['unit_price'] ?? ($variant instanceof ProductVariant ? $variant->price : null) ?? 0));
-        $lineTotal = $quantity * $unitPrice;
-        $address = $this->shippingAddress($customer, $data);
-
-        $order = Order::create([
-            'customer_id' => $customer->id,
-            'shipping_address_id' => $address?->id,
-            'order_number' => 'IVR-'.now()->format('YmdHis').'-'.$customer->id,
-            'source' => 'ivr',
-            'source_reference' => $call->call_reference,
-            'status' => OrderStatus::PaymentPending,
-            'payment_status' => PaymentStatus::Pending,
-            'subtotal' => $lineTotal,
-            'grand_total' => $lineTotal,
-            'currency' => 'INR',
-            'ordered_at' => now(),
-            'assigned_to' => $call->assigned_to,
-            'assigned_at' => $call->assigned_at,
-            'raw_payload' => ['ivr_call_id' => $call->id],
-        ]);
-
-        OrderItem::create([
-            'order_id' => $order->id,
-            'product_id' => $product?->id,
-            'product_variant_id' => $variant?->id,
-            'sku' => ($data['sku'] ?? null) ?: $variant?->sku ?: $product?->sku,
-            'name' => ($data['product_name'] ?? null) ?: $product?->name ?: 'Manual IVR Order',
-            'quantity' => $quantity,
-            'unit_price' => $unitPrice,
-            'line_total' => $lineTotal,
-            'raw_payload' => ['source' => 'ivr_console'],
-        ]);
-
-        return $order->fresh(['items']);
-    }
-
-    private function selectedProduct(array $data): ?Product
-    {
-        if (! ($data['product_id'] ?? null)) {
-            return null;
-        }
-
-        return Product::query()->whereKey($data['product_id'])->first();
-    }
-
-    private function selectedVariant(array $data): ?ProductVariant
-    {
-        if (! ($data['product_variant_id'] ?? null)) {
-            return null;
-        }
-
-        return ProductVariant::query()->with('product')->whereKey($data['product_variant_id'])->first();
-    }
-
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private function shippingAddress(Customer $customer, array $data): ?CustomerAddress
-    {
-        if (! ($data['address1'] ?? null)) {
-            return $customer->addresses()->latest('id')->first();
-        }
-
-        return $customer->addresses()->create([
-            'type' => 'shipping',
-            'name' => ($data['customer_name'] ?? null) ?: $customer->name,
-            'phone' => $this->normalizePhone($data['customer_phone'] ?? $customer->phone),
-            'address1' => $data['address1'],
-            'address2' => $data['address2'] ?? null,
-            'city' => $data['city'] ?? null,
-            'state' => $data['state'] ?? null,
-            'country' => $data['country'] ?? 'India',
-            'pincode' => $data['pincode'] ?? null,
         ]);
     }
 
@@ -345,6 +284,27 @@ class IvrCallService
         }
 
         return $link->fresh();
+    }
+
+    private function queuePaymentLinkNotifications(Order $order, ?Customer $customer, PaymentLink $paymentLink, string $action): void
+    {
+        $payload = [
+            'order_number' => $order->order_number,
+            'amount' => $paymentLink->amount,
+            'currency' => $order->currency ?: 'INR',
+            'payment_link' => $paymentLink->url,
+            'payment_type' => $action === 'partial_payment' ? 'partial_payment' : 'full_payment',
+        ];
+
+        if ($customer?->phone) {
+            $log = $this->notificationService->queue('whatsapp', 'payment_link', $order->id, $customer->id, $customer->phone, $payload);
+            SendNotificationJob::dispatch($log->id);
+        }
+
+        if ($customer?->email) {
+            $log = $this->notificationService->queue('email', 'payment_link', $order->id, $customer->id, $customer->email, $payload);
+            SendNotificationJob::dispatch($log->id);
+        }
     }
 
     /**

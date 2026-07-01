@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Services\ShopifyGraphqlClient;
+use App\Services\ShopifyAdminRestClient;
 use App\Services\ShopifyProductImportService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -16,72 +16,26 @@ class SyncShopifyProductsPageJob implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public ?string $cursor = null) {}
+    public function __construct(public ?string $pageInfo = null) {}
 
-    public function handle(ShopifyGraphqlClient $client, ShopifyProductImportService $importService): void
+    public function handle(ShopifyAdminRestClient $client, ShopifyProductImportService $importService): void
     {
         $pageSize = max(1, min((int) config('services.shopify.sync_page_size', 50), 250));
-        $payload = $client->query($this->query(), ['first' => $pageSize, 'after' => $this->cursor]);
-        $products = Arr::get($payload, 'data.products', []);
+        $query = ['limit' => $pageSize];
 
-        foreach ($this->arrayList(Arr::get($products, 'edges', [])) as $edge) {
-            $node = Arr::get($edge, 'node');
-
-            if (is_array($node)) {
-                $importService->importGraphqlProduct($node);
-            }
+        if ($this->pageInfo !== null) {
+            $query['page_info'] = $this->pageInfo;
         }
 
-        $pageInfo = is_array(Arr::get($products, 'pageInfo')) ? Arr::get($products, 'pageInfo') : [];
+        $response = $client->get('products.json', $query);
 
-        if (Arr::get($pageInfo, 'hasNextPage') === true && is_string(Arr::get($pageInfo, 'endCursor'))) {
-            self::dispatch(Arr::get($pageInfo, 'endCursor'))->onQueue(self::QUEUE);
+        foreach ($this->arrayList(Arr::get($response['body'], 'products', [])) as $productPayload) {
+            $importService->importPayload($productPayload);
         }
-    }
 
-    private function query(): string
-    {
-        return <<<'GRAPHQL'
-query ProductsForCrmSync($first: Int!, $after: String) {
-  products(first: $first, after: $after) {
-    edges {
-      cursor
-      node {
-        id
-        title
-        handle
-        vendor
-        productType
-        tags
-        description
-        availableForSale
-        featuredImage {
-          url
+        if ($response['next_page_info'] !== null) {
+            self::dispatch($response['next_page_info'])->onQueue(self::QUEUE);
         }
-        variants(first: 50) {
-          edges {
-            node {
-              id
-              title
-              sku
-              availableForSale
-              quantityAvailable
-              price {
-                amount
-                currencyCode
-              }
-            }
-          }
-        }
-      }
-    }
-    pageInfo {
-      hasNextPage
-      endCursor
-    }
-  }
-}
-GRAPHQL;
     }
 
     /**

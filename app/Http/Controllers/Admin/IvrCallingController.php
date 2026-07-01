@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\RecordIvrCallActionRequest;
 use App\Http\Requests\StoreIvrAgentRequest;
 use App\Http\Requests\UpdateIvrAvailabilityRequest;
+use App\Models\Customer;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Product;
@@ -36,6 +37,7 @@ class IvrCallingController extends Controller
             'agents' => IvrAgentProfile::query()->with('user')->orderBy('priority')->get(),
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
             'productCatalog' => $this->productCatalog(),
+            'customerOptions' => $this->customerOptions(),
             'filters' => [
                 'status' => $request->string('status')->toString(),
                 'assigned_to' => $request->string('assigned_to')->toString(),
@@ -105,6 +107,30 @@ class IvrCallingController extends Controller
                     'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
                     'available' => $product->status === 'active' && (int) data_get($variant->meta, 'quantity_available', 0) > 0,
                 ])->values()->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function customerOptions(): array
+    {
+        return Customer::query()
+            ->with(['addresses' => fn ($query) => $query->latest('id')])
+            ->orderBy('name')
+            ->limit(500)
+            ->get(['id', 'name', 'email', 'phone'])
+            ->map(fn (Customer $customer): array => [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'email' => $customer->email,
+                'phone' => $customer->phone,
+                'address' => $customer->addresses->first() ? [
+                    'address1' => $customer->addresses->first()->address1,
+                    'address2' => $customer->addresses->first()->address2,
+                    'city' => $customer->addresses->first()->city,
+                    'state' => $customer->addresses->first()->state,
+                    'pincode' => $customer->addresses->first()->pincode,
+                ] : null,
             ])
             ->values()
             ->all();

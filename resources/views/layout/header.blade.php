@@ -870,6 +870,19 @@
                                         </div>
                                     </div>
                                 </div>
+                                 <div class="col-lg-6">
+                                    <div class="staff-menu-group">
+                                        <div class="staff-menu-group-title">
+                                            {{-- <i class="ti ti-bell-ringing"></i> --}}
+                                        </div>
+                                        <div class="staff-menu-grid">
+                                            <a href="{{ route('settings.integrations') }}" class="staff-menu-link">
+                                                <span class="link-icon"> <i class="ti ti-plug-connected me-1"></i></span>
+                                                <span><p>Integration Settings</p></span>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </li>
@@ -1140,25 +1153,6 @@
                                             class="menu-arrow"></span></a>
                                     <ul>
                                         <li><a href="{{ route('ecommerce.calling-queue') }}">Calling Queue</a></li>
-                                        <li><a href="{{ route('ecommerce.aditi') }}">Aditi</a></li>
-                                        <li><a href="{{ route('ecommerce.shivad') }}">Shivad</a></li>
-                                        <li><a href="{{ route('ecommerce.shubham') }}">Shubham</a></li>
-                                        <li><a href="{{ route('ecommerce.tanu') }}">Tanu</a></li>
-                                        <li><a href="{{ route('ecommerce.sagar') }}">Sagar</a></li>
-                                        <li><a href="{{ route('ecommerce.priya') }}">Priya</a></li>
-                                        <li><a href="{{ route('ecommerce.archana') }}">Archana</a></li>
-                                        <li><a href="{{ route('ecommerce.ankita-kumari') }}">Ankita Kumari</a></li>
-                                    </ul>
-                                </li>
-                                <li class="submenu" data-section="ecommerce">
-                                    <a href="javascript:void(0);"><i
-                                            class="ti ti-file-plus fs-16 me-2"></i><span>Place Order</span><span
-                                            class="menu-arrow"></span></a>
-                                    <ul>
-                                        <li><a href="{{ route('ecommerce.create-order-pay-now') }}">Create Order & Pay Now</a></li>
-                                        <li><a href="{{ route('ecommerce.create-order-pay-later') }}">Create Order & Pay Later</a></li>
-                                        <li><a href="{{ route('ecommerce.follow-up-reminder') }}">Follow Up With Reminder</a></li>
-                                        <li><a href="{{ route('ecommerce.cancel-with-remarks') }}">Cancel With Remarks</a></li>
                                     </ul>
                                 </li>
                                 <li class="submenu" data-section="orders">

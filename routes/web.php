@@ -96,6 +96,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/shipments/{shipment}', [ShipmentController::class, 'show'])->name('shipments.show');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/products', ProductMasterController::class)->name('products');
+    Route::post('/products/sync-shopify', [ProductMasterController::class, 'syncShopify'])->name('products.sync-shopify');
     Route::get('/settings/integrations', [SettingsController::class, 'integrations'])->name('settings.integrations');
     Route::post('/settings/integrations', [SettingsController::class, 'storeIntegrationSetting'])->name('settings.integrations.store');
     Route::get('/sales/team/{user}', [SalesTeamController::class, 'show'])->name('sales.team.show');
@@ -114,8 +115,6 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         'createOrder', 'sale-return', 'service-requests', 'service-add', 'complaints', 'expense',
         'current-stock', 'defective-stock', 'inventory-transfer', 'inventory-challans', 'attendance', 'attendance.map',
         'warehouse', 'service-category',
-        'ecommerce.aditi', 'ecommerce.shivad', 'ecommerce.shubham', 'ecommerce.tanu',
-        'ecommerce.sagar', 'ecommerce.priya', 'ecommerce.archana', 'ecommerce.ankita-kumari',
         'integrations.shopify', 'integrations.payment-gateway',
     ];
 

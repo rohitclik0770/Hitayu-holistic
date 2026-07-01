@@ -120,7 +120,7 @@ class ShopifyProductImportService
                 'vendor' => $this->nullableString(Arr::get($payload, 'vendor')),
                 'product_type' => $this->nullableString(Arr::get($payload, 'product_type')),
                 'description' => $this->nullableString(Arr::get($payload, 'description')),
-                'image_url' => $this->nullableString(Arr::get($payload, 'featured_image_url')),
+                'image_url' => $this->nullableString(Arr::get($payload, 'featured_image_url', Arr::get($payload, 'image.src'))),
                 'tags' => $this->stringList(Arr::get($payload, 'tags', [])),
                 'status' => strtolower($this->stringValue(Arr::get($payload, 'status'), 'active')),
                 'deleted_at' => null,
@@ -259,6 +259,10 @@ class ShopifyProductImportService
      */
     private function stringList(mixed $value): array
     {
+        if (is_scalar($value)) {
+            return array_values(array_filter(array_map('trim', explode(',', (string) $value))));
+        }
+
         if (! is_iterable($value)) {
             return [];
         }
