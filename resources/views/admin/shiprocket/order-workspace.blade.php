@@ -117,14 +117,6 @@
                         </button>
                     </form>
                 </div>
-                <div class="col-xl-3 text-xl-end">
-                    <span class="badge rounded-pill bg-light text-primary border px-3 py-2">
-                        <i class="ti ti-webhook me-1"></i>Webhook: {{ $webhookQueued ? 'Queued' : 'Direct' }}
-                    </span>
-                    @if ($webhookQueued)
-                        <span class="badge rounded-pill bg-light text-dark border px-3 py-2">{{ $queueName }}</span>
-                    @endif
-                </div>
             </div>
 
             <ul class="nav nav-pills flex-nowrap overflow-auto shiprocket-stage-nav" role="tablist">
