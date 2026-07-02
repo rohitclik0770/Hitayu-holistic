@@ -8,6 +8,7 @@
     <a href="{{ route('shipments.show', $shipment) }}" class="btn btn-sm btn-primary">
         {{ $primaryAction }}
     </a>
+    @if (user_can('shipments.manage'))
     <div class="dropdown">
         <button class="btn btn-sm btn-light rounded-circle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
             <i class="ti ti-dots"></i>
@@ -40,4 +41,5 @@
             @endif
         </ul>
     </div>
+    @endif
 </div>

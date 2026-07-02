@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -15,7 +16,7 @@ class ErpModuleNavigationTest extends TestCase
 
     public function test_core_erp_module_pages_render(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
 
         foreach ([
             route('erp.dashboard'),
@@ -34,7 +35,7 @@ class ErpModuleNavigationTest extends TestCase
 
     public function test_user_can_add_integration_setting_from_settings_page(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
 
         $this->actingAs($user)
             ->post(route('settings.integrations.store'), [
@@ -66,7 +67,7 @@ class ErpModuleNavigationTest extends TestCase
 
     public function test_product_master_lists_synced_shopify_products(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $product = Product::create([
             'shopify_product_id' => '8847498772780',
             'name' => 'Brainiac Care',
@@ -107,7 +108,7 @@ class ErpModuleNavigationTest extends TestCase
 
     public function test_order_staff_sidebar_uses_dashboard_link_instead_of_staff_name_list(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $salesUser = User::factory()->create(['name' => 'Dynamic Sales User']);
         $role = Role::create(['name' => 'sales_executive', 'label' => 'Sales Executive']);
 
@@ -119,5 +120,19 @@ class ErpModuleNavigationTest extends TestCase
             ->assertSee('Assigned Orders Dashboard')
             ->assertSee(route('erp.orders.segment', 'assigned-orders'), false)
             ->assertDontSee('Dynamic Sales User');
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function crmAdminUser(array $attributes = []): User
+    {
+        $this->seed(CrmPermissionSeeder::class);
+
+        $user = User::factory()->create($attributes);
+        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $user->roles()->syncWithoutDetaching([$adminRole->id]);
+
+        return $user;
     }
 }

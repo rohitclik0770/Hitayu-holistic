@@ -23,6 +23,7 @@ class LeadManagementService
 {
     public function __construct(
         private readonly PayUService $payUService,
+        private readonly StaffDataScopeService $staffDataScope,
     ) {}
 
     /**
@@ -150,15 +151,23 @@ class LeadManagementService
     public function stats(): array
     {
         return [
-            'total' => Lead::count(),
-            'new' => Lead::where('status', 'new')->count(),
-            'assigned' => Lead::whereNotNull('assigned_to')->open()->count(),
-            'today_followups' => Lead::whereDate('followup_at', today())->count(),
-            'overdue_followups' => Lead::whereNotNull('followup_at')->where('followup_at', '<', now())->open()->count(),
-            'payment_pending' => Lead::where('status', 'payment_pending')->count(),
-            'converted' => Lead::where('status', 'converted')->count(),
-            'rejected' => Lead::whereIn('status', ['rejected', 'cancelled'])->count(),
+            'total' => $this->scopedLeadQuery()->count(),
+            'new' => $this->scopedLeadQuery()->where('status', 'new')->count(),
+            'assigned' => $this->scopedLeadQuery()->whereNotNull('assigned_to')->whereNotIn('status', ['converted', 'rejected', 'cancelled'])->count(),
+            'today_followups' => $this->scopedLeadQuery()->whereDate('followup_at', today())->count(),
+            'overdue_followups' => $this->scopedLeadQuery()->whereNotNull('followup_at')->where('followup_at', '<', now())->whereNotIn('status', ['converted', 'rejected', 'cancelled'])->count(),
+            'payment_pending' => $this->scopedLeadQuery()->where('status', 'payment_pending')->count(),
+            'converted' => $this->scopedLeadQuery()->where('status', 'converted')->count(),
+            'rejected' => $this->scopedLeadQuery()->whereIn('status', ['rejected', 'cancelled'])->count(),
         ];
+    }
+
+    /**
+     * @return Builder<Lead>
+     */
+    private function scopedLeadQuery(): Builder
+    {
+        return $this->staffDataScope->applyAssignedScope(Lead::query(), 'leads');
     }
 
     /**

@@ -4,12 +4,14 @@
 @section('page-subtitle', 'Live shipment stages, AWB tracking scans, delivery exceptions and RTO movement.')
 
 @section('page-actions')
+    @if (user_can('shipments.manage'))
     <form method="POST" action="{{ route('erp.shiprocket.sync-all') }}">
         @csrf
         <button class="btn btn-primary" type="submit" @disabled(! $configured)>
             <i class="ti ti-refresh me-1"></i>Sync Shiprocket
         </button>
     </form>
+    @endif
 @endsection
 
 @section('content')
@@ -137,7 +139,7 @@
                                 <td class="text-end">
                                     <div class="d-flex justify-content-end gap-1">
                                         <a class="btn btn-sm btn-outline-secondary" href="{{ route('shipments.show', $shipment) }}">Details</a>
-                                        @if ($shipment->awb_code)
+                                        @if ($shipment->awb_code && user_can('shipments.manage'))
                                             <form method="POST" action="{{ route('erp.shiprocket.sync-shipment', $shipment) }}">
                                                 @csrf
                                                 <button class="btn btn-sm btn-outline-primary" type="submit" @disabled(! $configured)>Refresh</button>

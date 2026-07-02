@@ -10,6 +10,8 @@ class CrmDashboardController extends Controller
 {
     public function __invoke(DashboardService $dashboardService): View
     {
+        abort_unless(user_can('dashboard.view'), 403);
+
         return view('crm.dashboard', $dashboardService->data()->toViewData());
     }
 }

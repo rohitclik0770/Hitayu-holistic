@@ -4,12 +4,14 @@
 @section('page-subtitle', '')
 
 @section('page-actions')
+    @if (user_can('settings.integrations'))
     <form method="POST" action="{{ route('products.sync-shopify') }}">
         @csrf
         <button type="submit" class="btn btn-primary">
             <i class="ti ti-brand-shopify me-1"></i>Sync Shopify Products
         </button>
     </form>
+    @endif
     {{-- <a href="{{ route('settings.integrations') }}" class="btn btn-outline-primary">
         <i class="ti ti-plug-connected me-1"></i>Integration Settings
     </a> --}}

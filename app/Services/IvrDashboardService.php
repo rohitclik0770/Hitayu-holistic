@@ -10,20 +10,22 @@ use Illuminate\Support\Facades\Schema;
 
 class IvrDashboardService
 {
+    public function __construct(private readonly StaffDataScopeService $staffDataScope) {}
+
     /**
      * @return array<string, mixed>
      */
     public function data(): array
     {
-        $todayCalls = IvrCall::query()->whereDate('started_at', today());
+        $todayCalls = $this->calls()->whereDate('started_at', today());
         $executives = $this->ivrStaffProfiles();
 
         return [
             'metrics' => [
                 'today_calls' => (clone $todayCalls)->count(),
                 'answered' => (clone $todayCalls)->whereIn('status', ['answered', 'completed', 'connected'])->count(),
-                'open_calls' => IvrCall::query()->whereNull('handled_at')->count(),
-                'handled_today' => IvrCall::query()->whereDate('handled_at', today())->count(),
+                'open_calls' => $this->calls()->whereNull('handled_at')->count(),
+                'handled_today' => $this->calls()->whereDate('handled_at', today())->count(),
                 'missed' => (clone $todayCalls)->whereIn('status', ['missed', 'no-answer', 'busy', 'failed'])->count(),
                 'average_duration' => (int) ((clone $todayCalls)->avg('duration_seconds') ?? 0),
                 'available_agents' => (clone $executives)->where('is_available', true)->count(),
@@ -60,6 +62,7 @@ class IvrDashboardService
                 ->get(),
             'recentCalls' => IvrCall::query()
                 ->with(['customer', 'assignee'])
+                ->when(! $this->staffDataScope->canViewAll(), fn (Builder $query): Builder => $query->whereIn('assigned_to', $this->staffDataScope->visibleUserIds()))
                 ->latest('started_at')
                 ->limit(8)
                 ->get(),
@@ -69,6 +72,7 @@ class IvrDashboardService
     private function ivrStaffProfiles(): Builder
     {
         return IvrAgentProfile::query()
+            ->whereIn('user_id', $this->staffDataScope->visibleUserIds())
             ->whereHas('user', function (Builder $query): void {
                 $query->where(function (Builder $query): void {
                     if (Schema::hasColumn('users', 'user_type')) {
@@ -82,6 +86,16 @@ class IvrDashboardService
 
     private function todayActions(string $action): int
     {
-        return IvrCallAction::query()->where('action', $action)->whereDate('created_at', today())->count();
+        return IvrCallAction::query()
+            ->where('action', $action)
+            ->whereDate('created_at', today())
+            ->whereHas('ivrCall', fn (Builder $query): Builder => $query->whereIn('assigned_to', $this->staffDataScope->visibleUserIds()))
+            ->count();
+    }
+
+    private function calls(): Builder
+    {
+        return IvrCall::query()
+            ->when(! $this->staffDataScope->canViewAll(), fn (Builder $query): Builder => $query->whereIn('assigned_to', $this->staffDataScope->visibleUserIds()));
     }
 }

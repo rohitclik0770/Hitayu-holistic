@@ -57,7 +57,9 @@
                 <div class="card">
                     <div class="card-header d-flex align-items-center justify-content-between">
                         <h5 class="mb-0">Order Info</h5>
-                        <a href="{{ route('orders.show', $lead->order) }}" class="btn btn-sm btn-outline-primary">Open Order</a>
+                        @if (user_can('orders.view'))
+                            <a href="{{ route('orders.show', $lead->order) }}" class="btn btn-sm btn-outline-primary">Open Order</a>
+                        @endif
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -89,7 +91,7 @@
                         <p><strong>Call ID:</strong> {{ $lead->ivrCall->call_reference ?: '-' }}</p>
                         <p><strong>Status:</strong> {{ $lead->ivrCall->status ?: '-' }}</p>
                         <p><strong>Duration:</strong> {{ $lead->ivrCall->duration_seconds ?: 0 }} sec</p>
-                        @if ($lead->ivrCall->recording_file)
+                        @if ($lead->ivrCall->recording_file && user_can('leads.ivr.view'))
                             <p class="mb-0"><a href="{{ $lead->ivrCall->recording_file }}" target="_blank" class="btn btn-sm btn-outline-primary">Call Recording</a></p>
                         @endif
                     </div>
@@ -113,6 +115,22 @@
         </div>
 
         <div class="col-xl-4">
+            @php
+                $leadActionOptions = array_filter([
+                    'convert' => user_can('leads.convert') ? 'Convert to Order' : null,
+                    'payment_link' => user_can('leads.edit') ? 'Send Payment Link' : null,
+                    'pay_later' => user_can('leads.edit') ? 'Mark Pay Later' : null,
+                    'partial_payment' => user_can('leads.edit') ? 'Mark Partial Payment' : null,
+                    'follow_up' => user_can('leads.followups.manage') ? 'Add Follow-up' : null,
+                    'reminder' => user_can('leads.followups.manage') ? 'Add Reminder' : null,
+                    'complete_followup' => user_can('leads.followups.manage') ? 'Complete Follow-up' : null,
+                    'reject' => user_can('leads.cancel') ? 'Reject with Remarks' : null,
+                    'cancel' => user_can('leads.cancel') ? 'Cancel with Remarks' : null,
+                    'reassign' => user_can('leads.assign') ? 'Reassign Staff' : null,
+                    'note' => user_can('leads.edit') ? 'Add Note' : null,
+                ]);
+            @endphp
+            @if (! empty($leadActionOptions))
             <div class="card">
                 <div class="card-header"><h5 class="mb-0">Lead Actions</h5></div>
                 <div class="card-body">
@@ -121,19 +139,12 @@
                         <div class="mb-3">
                             <label class="form-label">Action</label>
                             <select name="action" class="form-select" required>
-                                <option value="convert">Convert to Order</option>
-                                <option value="payment_link">Send Payment Link</option>
-                                <option value="pay_later">Mark Pay Later</option>
-                                <option value="partial_payment">Mark Partial Payment</option>
-                                <option value="follow_up">Add Follow-up</option>
-                                <option value="reminder">Add Reminder</option>
-                                <option value="complete_followup">Complete Follow-up</option>
-                                <option value="reject">Reject with Remarks</option>
-                                <option value="cancel">Cancel with Remarks</option>
-                                <option value="reassign">Reassign Staff</option>
-                                <option value="note">Add Note</option>
+                                @foreach ($leadActionOptions as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
                             </select>
                         </div>
+                        @if (user_can('leads.assign'))
                         <div class="mb-3">
                             <label class="form-label">Assign To</label>
                             <select name="assigned_to" class="form-select">
@@ -143,14 +154,19 @@
                                 @endforeach
                             </select>
                         </div>
+                        @endif
+                        @if (user_can('leads.followups.manage'))
                         <div class="mb-3">
                             <label class="form-label">Follow-up / Reminder</label>
                             <input type="datetime-local" name="followup_at" class="form-control">
                         </div>
+                        @endif
+                        @if (user_can('leads.edit'))
                         <div class="mb-3">
                             <label class="form-label">Amount</label>
                             <input type="number" name="amount" class="form-control" value="{{ $lead->amount }}" min="0" step="0.01">
                         </div>
+                        @endif
                         <div class="mb-3">
                             <label class="form-label">Remarks</label>
                             <textarea name="remarks" class="form-control" rows="4" required></textarea>
@@ -159,6 +175,7 @@
                     </form>
                 </div>
             </div>
+            @endif
 
             <div class="card">
                 <div class="card-header"><h5 class="mb-0">Follow-ups</h5></div>

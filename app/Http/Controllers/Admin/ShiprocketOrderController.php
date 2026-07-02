@@ -13,6 +13,7 @@ use App\Services\ShiprocketDashboardService;
 use App\Services\ShiprocketOrderDataTableService;
 use App\Services\ShiprocketStageFilter;
 use App\Services\ShiprocketSyncService;
+use App\Services\StaffDataScopeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -29,8 +30,11 @@ class ShiprocketOrderController extends Controller
         ShiprocketDashboardService $dashboardService,
         ShiprocketOrderDataTableService $dataTableService,
         ShiprocketStageFilter $stageFilter,
-        EcommerceChannelService $channelService
+        EcommerceChannelService $channelService,
+        StaffDataScopeService $staffDataScope
     ): View|JsonResponse {
+        abort_unless(user_can('shipments.view'), 403);
+
         $channelId = $channelService->selectedId($request);
 
         if (in_array($segment, ['overview', 'dashboard'], true)) {
@@ -55,7 +59,7 @@ class ShiprocketOrderController extends Controller
         }
 
         return view('admin.shiprocket.order-workspace', [
-            'tabs' => $this->tabs($days, $channelId, $stageFilter),
+            'tabs' => $this->tabs($days, $channelId, $stageFilter, $staffDataScope),
             'stage' => $stage,
             'days' => $days,
             'channelOptions' => $channelService->activeOptions(),
@@ -75,6 +79,8 @@ class ShiprocketOrderController extends Controller
 
     public function syncAll(Request $request, ShiprocketSyncService $service): RedirectResponse
     {
+        abort_unless(user_can('shipments.manage'), 403);
+
         $mode = $this->syncMode($request);
         $limit = max(1, min((int) $request->input('limit', config('services.shiprocket.sync_limit', 100)), 500));
 
@@ -96,6 +102,9 @@ class ShiprocketOrderController extends Controller
 
     public function syncShipment(Shipment $shipment, ShiprocketSyncService $service): RedirectResponse
     {
+        abort_unless(user_can('shipments.manage'), 403);
+        abort_unless($this->canAccessShipment($shipment), 403);
+
         if (! $shipment->awb_code) {
             return back()->with('error', 'Tracking sync requires an AWB. Run Sync Orders first to link this order with Shiprocket.');
         }
@@ -127,12 +136,13 @@ class ShiprocketOrderController extends Controller
     /**
      * @return list<array{key: string, label: string, count: int, url: string}>
      */
-    private function tabs(int $days, ?int $channelId, ShiprocketStageFilter $stageFilter): array
+    private function tabs(int $days, ?int $channelId, ShiprocketStageFilter $stageFilter, StaffDataScopeService $staffDataScope): array
     {
         $definitions = ShipmentStatus::shiprocketStages();
 
-        return collect($definitions)->map(function (string $label, string $key) use ($days, $channelId, $stageFilter): array {
+        return collect($definitions)->map(function (string $label, string $key) use ($days, $channelId, $stageFilter, $staffDataScope): array {
             $query = Shipment::query()
+                ->whereHas('order', fn (Builder $order): Builder => $staffDataScope->applyAssignedScope($order, 'orders', createdColumn: null))
                 ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
                 ->where('created_at', '>=', now()->subDays($days));
             $this->applyStage($query, $key, $stageFilter);
@@ -169,5 +179,20 @@ class ShiprocketOrderController extends Controller
     private function syncMode(Request $request): string
     {
         return $request->string('mode')->toString() === 'queue' ? 'queue' : 'direct';
+    }
+
+    private function canAccessShipment(Shipment $shipment): bool
+    {
+        $shipment->loadMissing('order');
+        $order = $shipment->order;
+
+        if (! $order) {
+            return false;
+        }
+
+        $staffDataScope = app(StaffDataScopeService::class);
+
+        return $staffDataScope->canViewAll(request()->user())
+            || $staffDataScope->visibleUserIds(request()->user())->contains((int) $order->assigned_to);
     }
 }

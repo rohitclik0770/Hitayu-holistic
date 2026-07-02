@@ -17,14 +17,17 @@ class ShopifyDashboardService
      */
     public function __construct(
         private readonly EcommerceChannelService $channelService,
+        private readonly StaffDataScopeService $staffDataScope,
     ) {}
 
     public function data(?int $channelId = null): array
     {
         $orders = Order::query()
+            ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->whereIn('source', ['shopify', 'shopify_abandoned_checkout']);
         $shopifyOrders = Order::query()
+            ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->where('source', 'shopify');
 
@@ -40,12 +43,14 @@ class ShopifyDashboardService
                 'payment_pending' => (clone $shopifyOrders)->where('payment_status', PaymentStatus::Pending->value)->count(),
                 'fulfilled' => (clone $shopifyOrders)->whereNotNull('fulfillment_status')->count(),
                 'abandoned' => Order::query()
+                    ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
                     ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
                     ->where('source', 'shopify_abandoned_checkout')
                     ->count(),
                 'cancelled' => (clone $orders)->where('status', OrderStatus::Cancelled->value)->count(),
                 'customers' => Customer::query()
                     ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
+                    ->when(! $this->staffDataScope->canViewAll(), fn (Builder $query): Builder => $query->whereHas('orders', fn (Builder $order): Builder => $this->staffDataScope->applyAssignedScope($order, 'orders', createdColumn: null)))
                     ->whereNotNull('shopify_customer_id')
                     ->count(),
                 'products' => Product::query()

@@ -13,6 +13,7 @@ class OrderAssignmentService
 {
     public function __construct(
         private readonly AssignOrderRoundRobinAction $assignOrderRoundRobinAction,
+        private readonly StaffDataScopeService $staffDataScope,
     ) {}
 
     /**
@@ -43,9 +44,10 @@ class OrderAssignmentService
     /**
      * @return Collection<int, User>
      */
-    public function orderStaffUsers(): Collection
+    public function orderStaffUsers(bool $respectScope = false): Collection
     {
         return User::query()
+            ->when($respectScope, fn ($query) => $query->whereIn('id', $this->staffDataScope->visibleUserIds()))
             ->whereHas('roles', fn ($query) => $query->where('name', 'order_staff'))
             ->whereDoesntHave('roles', fn ($query) => $query->whereIn('name', ['admin', 'superadmin']))
             ->orderBy('id')

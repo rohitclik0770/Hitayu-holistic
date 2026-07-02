@@ -17,6 +17,7 @@ class OrderReadService
         private readonly OrderRepositoryInterface $orderRepository,
         private readonly OrderAssignmentService $orderAssignmentService,
         private readonly EcommerceChannelService $channelService,
+        private readonly StaffDataScopeService $staffDataScope,
     ) {}
 
     /**
@@ -49,7 +50,7 @@ class OrderReadService
             'channelOptions' => $this->channelService->activeOptions(),
             'statusOptions' => $this->statusOptions(),
             'paymentStatusOptions' => $this->paymentStatusOptions(),
-            'assigneeOptions' => $this->orderAssignmentService->orderStaffUsers(),
+            'assigneeOptions' => $this->orderAssignmentService->orderStaffUsers(respectScope: true),
             'dataTableUrl' => request()->fullUrl(),
         ];
     }
@@ -65,6 +66,7 @@ class OrderReadService
     private function stats(?int $channelId = null): array
     {
         $orders = Order::query()
+            ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId));
 
         return [
@@ -81,20 +83,20 @@ class OrderReadService
      */
     private function recoveryOrdersQuery(?int $channelId = null): Builder
     {
-        return Order::where('payment_status', PaymentStatus::Pending->value)
+        return Order::query()
+            ->where('payment_status', PaymentStatus::Pending->value)
+            ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
             ->where(function (Builder $query): void {
                 $query
                     ->where('source', 'shopify_abandoned_checkout')
-                    ->orWhere(fn (Builder $query): Builder => $this->codOrderScope($query));
+                    ->orWhere(function (Builder $query): void {
+                        $this->codOrderScope($query);
+                    });
             });
     }
 
-    /**
-     * @param  Builder<Order>  $query
-     * @return Builder<Order>
-     */
     private function codOrderScope(Builder $query): Builder
     {
         return $query

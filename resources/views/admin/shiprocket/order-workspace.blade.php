@@ -17,31 +17,33 @@
     <a href="{{ route('erp.shiprocket.segment', 'overview') }}" class="btn btn-outline-primary">
         <i class="ti ti-chart-dots me-1"></i>Overview
     </a>
-    <div class="dropdown">
-        <button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" @disabled(! $configured)>
-            <i class="ti ti-refresh me-1"></i>Sync Orders
-        </button>
-        <ul class="dropdown-menu dropdown-menu-end">
-            <li>
-                <form method="POST" action="{{ route('erp.shiprocket.sync-all') }}">
-                    @csrf
-                    <input type="hidden" name="mode" value="direct">
-                    <button class="dropdown-item" type="submit">
-                        <i class="ti ti-bolt me-2"></i>Sync now
-                    </button>
-                </form>
-            </li>
-            <li>
-                <form method="POST" action="{{ route('erp.shiprocket.sync-all') }}">
-                    @csrf
-                    <input type="hidden" name="mode" value="queue">
-                    <button class="dropdown-item" type="submit">
-                        <i class="ti ti-clock-play me-2"></i>Queue sync
-                    </button>
-                </form>
-            </li>
-        </ul>
-    </div>
+    @if (user_can('shipments.manage'))
+        <div class="dropdown">
+            <button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" @disabled(! $configured)>
+                <i class="ti ti-refresh me-1"></i>Sync Orders
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li>
+                    <form method="POST" action="{{ route('erp.shiprocket.sync-all') }}">
+                        @csrf
+                        <input type="hidden" name="mode" value="direct">
+                        <button class="dropdown-item" type="submit">
+                            <i class="ti ti-bolt me-2"></i>Sync now
+                        </button>
+                    </form>
+                </li>
+                <li>
+                    <form method="POST" action="{{ route('erp.shiprocket.sync-all') }}">
+                        @csrf
+                        <input type="hidden" name="mode" value="queue">
+                        <button class="dropdown-item" type="submit">
+                            <i class="ti ti-clock-play me-2"></i>Queue sync
+                        </button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    @endif
 @endsection
 
 @section('content')

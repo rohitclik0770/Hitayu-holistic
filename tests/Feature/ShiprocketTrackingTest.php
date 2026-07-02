@@ -7,9 +7,11 @@ use App\Jobs\ProcessShiprocketTrackingJob;
 use App\Jobs\SyncShiprocketOrdersJob;
 use App\Jobs\SyncShiprocketShipmentJob;
 use App\Models\Order;
+use App\Models\Role;
 use App\Models\Shipment;
 use App\Models\User;
 use App\Services\ShiprocketTrackingService;
+use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -123,7 +125,7 @@ class ShiprocketTrackingTest extends TestCase
         Queue::fake();
         config()->set('services.shiprocket.queue', 'shiprocket');
 
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $order = Order::factory()->create();
         $shipment = Shipment::create([
             'order_id' => $order->id,
@@ -169,7 +171,7 @@ class ShiprocketTrackingTest extends TestCase
             ]),
         ]);
 
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $order = Order::factory()->create(['status' => 'IN_TRANSIT']);
         $shipment = Shipment::create([
             'order_id' => $order->id,
@@ -188,7 +190,7 @@ class ShiprocketTrackingTest extends TestCase
 
     public function test_shiprocket_stage_dashboard_renders_tracking_orders(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $order = Order::factory()->create(['order_number' => '#SR1001']);
         Shipment::create([
             'order_id' => $order->id,
@@ -228,7 +230,7 @@ class ShiprocketTrackingTest extends TestCase
 
     public function test_shiprocket_stage_buckets_match_shiprocket_order_tabs(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $readyOrder = Order::factory()->create(['order_number' => '#READY']);
         $transitOrder = Order::factory()->create(['order_number' => '#TRANSIT']);
         $pickupExceptionOrder = Order::factory()->create(['order_number' => '#PICKUP-EXCEPTION']);
@@ -293,7 +295,7 @@ class ShiprocketTrackingTest extends TestCase
 
     public function test_shiprocket_overview_dashboard_renders_metrics(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
 
         $this->actingAs($user)
             ->get(route('erp.shiprocket.segment', 'overview'))
@@ -306,7 +308,7 @@ class ShiprocketTrackingTest extends TestCase
 
     public function test_dispatch_placeholder_flow_is_replaced_by_shiprocket_navigation(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
 
         $this->actingAs($user)
             ->get(route('erp.shiprocket.segment', 'overview'))
@@ -342,5 +344,16 @@ class ShiprocketTrackingTest extends TestCase
                 ['data' => 'actions', 'name' => 'actions', 'searchable' => false, 'orderable' => false, 'search' => ['value' => '', 'regex' => false]],
             ],
         ]);
+    }
+
+    private function crmAdminUser(): User
+    {
+        $this->seed(CrmPermissionSeeder::class);
+
+        $user = User::factory()->create();
+        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $user->roles()->syncWithoutDetaching([$adminRole->id]);
+
+        return $user;
     }
 }

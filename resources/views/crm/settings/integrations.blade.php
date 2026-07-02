@@ -26,6 +26,7 @@
                 </div>
             @endif
 
+            @if (user_can('settings.integrations'))
             <div class="card mb-3">
                 <div class="card-header">
                     <h5 class="mb-0">Add Integration Setting</h5>
@@ -97,6 +98,7 @@
                     </form>
                 </div>
             </div>
+            @endif
 
             <div class="row g-3">
                 @forelse ($providers as $provider)

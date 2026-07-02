@@ -10,7 +10,10 @@ use Yajra\DataTables\Facades\DataTables;
 
 class ShiprocketOrderDataTableService
 {
-    public function __construct(private readonly ShiprocketStageFilter $stageFilter) {}
+    public function __construct(
+        private readonly ShiprocketStageFilter $stageFilter,
+        private readonly StaffDataScopeService $staffDataScope,
+    ) {}
 
     public function response(string $stage, int $days, string $keyword = '', string $status = '', ?int $channelId = null): JsonResponse
     {
@@ -80,6 +83,7 @@ class ShiprocketOrderDataTableService
         $query = Shipment::query()
             ->with(['channel', 'order.channel', 'order.customer', 'order.items', 'order.shippingAddress'])
             ->withCount(['trackingEvents', 'exceptions'])
+            ->whereHas('order', fn (Builder $order): Builder => $this->staffDataScope->applyAssignedScope($order, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('shipments.channel_id', $channelId))
             ->where('shipments.created_at', '>=', now()->subDays($days));
 

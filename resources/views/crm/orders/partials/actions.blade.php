@@ -9,6 +9,7 @@
     $isCodOrder = $order->source === 'shopify' && (str_contains($gateway, 'cod') || str_contains($gateway, 'cash on delivery') || collect($gateways)->contains(fn ($value) => str_contains($value, 'cod') || str_contains($value, 'cash on delivery')));
     $showCodVerificationActions = $isUnpaid && ! $isConverted && ($isConfirmedUnpaid || (($segment ?? null) === 'abandoned-orders' && $isCodOrder));
     $openPaymentLink = $order->paymentLinks->first(fn ($link) => in_array($link->status, ['created', 'sent'], true));
+    $canManageOrder = user_can('orders.verify');
 @endphp
 
 <div class="d-flex justify-content-end flex-wrap gap-1">
@@ -20,7 +21,7 @@
             <a href="{{ route('orders.show', $order) }}" class="dropdown-item">
                 <i class="ti ti-eye me-1"></i>View Order
             </a>
-            @if ($showCodVerificationActions)
+            @if ($showCodVerificationActions && $canManageOrder)
                 <div class="dropdown-divider"></div>
                 <form method="POST" action="{{ route('orders.call-customer', $order) }}">
                     @csrf
@@ -49,7 +50,7 @@
                 <button type="button" class="dropdown-item text-danger js-order-reject" data-action-url="{{ route('orders.reject', $order) }}">
                     <i class="ti ti-ban me-1"></i>Rejected by Customer
                 </button>
-            @elseif ($isAbandoned && ! $isConverted)
+            @elseif ($isAbandoned && ! $isConverted && $canManageOrder)
                 <div class="dropdown-divider"></div>
                 <form method="POST" action="{{ route('orders.convert', $order) }}">
                     @csrf
@@ -66,7 +67,7 @@
             @endif
         </div>
     </div>
-    @if ($isUnpaid)
+    @if ($isUnpaid && $canManageOrder)
         <div class="dropdown">
             <button class="btn btn-sm btn-light" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
                 <i class="ti ti-user-plus"></i>

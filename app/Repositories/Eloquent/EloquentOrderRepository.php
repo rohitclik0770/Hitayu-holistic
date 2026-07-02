@@ -7,12 +7,15 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Repositories\Contracts\OrderRepositoryInterface;
+use App\Services\StaffDataScopeService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class EloquentOrderRepository implements OrderRepositoryInterface
 {
+    public function __construct(private readonly StaffDataScopeService $staffDataScope) {}
+
     public function paginated(OrderFilterData $filters): LengthAwarePaginator
     {
         return $this->query($filters)
@@ -60,6 +63,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
                 'paymentLinks' => fn ($query) => $query->latest('id'),
                 'ivrCalls' => fn ($query) => $query->with('assignee')->latest('id'),
             ])
+            ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
             ->when($filters->search, function (Builder $query, string $search): void {
                 $query->where(function (Builder $query) use ($search): void {
                     $query

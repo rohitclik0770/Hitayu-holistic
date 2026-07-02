@@ -675,6 +675,23 @@
         $canManageWarehouse = user_can('masters.warehouse');
         $canManageSettings = user_can('masters.settings');
         $canManageServiceMasters = user_can('masters.service_masters');
+        $canViewCrmDashboard = user_can('dashboard.view');
+        $canViewLeads = user_can('leads.view');
+        $canCreateLeads = user_can('leads.create');
+        $canViewIvrLeads = user_can(['leads.ivr.view', 'leads.view']);
+        $canViewShopifyLeads = user_can(['leads.shopify.view', 'leads.view']);
+        $canManageLeadStatuses = user_can('masters.lead_statuses');
+        $canViewOrders = user_can('orders.view');
+        $canVerifyOrders = user_can('orders.verify');
+        $canViewShipments = user_can('shipments.view');
+        $canManageShipments = user_can('shipments.manage');
+        $canViewNotifications = user_can('notifications.view');
+        $canManageIntegrations = user_can('settings.integrations');
+        $canViewRbac = user_can(['roles.view', 'permissions.view']);
+        $canViewProducts = $canViewOrders || $canManageIntegrations;
+        $canViewCustomers = $canViewOrders || $canViewLeads;
+        $hasCrmMastersMenu = $canManageLeadStatuses || $canViewProducts || $canViewRbac || $canViewCustomers || $canManageIntegrations;
+        $hasCrmIntegrationsMenu = $canManageIntegrations || $canViewNotifications;
         $leadStatuses = $leadStatuses ?? collect();
     @endphp
     @php
@@ -706,7 +723,7 @@
                 'short_label' => 'E-com',
                 'icon' => 'ti ti-headset',
                 'url' => route('ivr.dashboard'),
-                'enabled' => true,
+                'enabled' => $canViewIvrLeads,
                 'show_in_header' => true,
             ],
             [
@@ -715,7 +732,7 @@
                 'short_label' => 'orders',
                 'icon' => 'ti ti-shopping-cart-check',
                 'url' => route('shopify.dashboard'),
-                'enabled' => true,
+                'enabled' => $canViewOrders,
                 'show_in_header' => true,
             ],
             [
@@ -723,7 +740,7 @@
                 'label' => 'Shiprocket',
                 'icon' => 'ti ti-truck-delivery',
                 'url' => route('erp.shiprocket.segment', 'overview'),
-                'enabled' => true,
+                'enabled' => $canViewShipments,
                 'show_in_header' => true,
             ],
             // [
@@ -738,13 +755,23 @@
         $sidebarSections = array_values(array_filter($sidebarSections, fn ($section) => $section['enabled'] ?? true));
         $headerSections = array_values(array_filter($sidebarSections, fn ($section) => $section['show_in_header'] ?? false));
         $currentDashboardSection = match (true) {
-            request()->routeIs('ivr.dashboard') => 'ecommerce',
-            request()->routeIs('shopify.dashboard') => 'orders',
-            request()->routeIs('sales.*') => 'orders',
-            request()->routeIs('erp.shiprocket.segment') => 'shiprocket',
+            request()->routeIs('ivr.dashboard') && $canViewIvrLeads => 'ecommerce',
+            request()->routeIs('shopify.dashboard') && $canViewOrders => 'orders',
+            request()->routeIs('sales.*') && $canViewOrders => 'orders',
+            request()->routeIs('erp.shiprocket.segment') && $canViewShipments => 'shiprocket',
             default => null,
         };
-        $effectiveDashboardSection = $currentDashboardSection ?? auth()->user()?->active_section;
+        $allowedSectionKeys = collect($sidebarSections)->pluck('key')->all();
+        $savedDashboardSection = auth()->user()?->active_section;
+        $effectiveDashboardSection = in_array($currentDashboardSection, $allowedSectionKeys, true)
+            ? $currentDashboardSection
+            : (in_array($savedDashboardSection, $allowedSectionKeys, true) ? $savedDashboardSection : ($headerSections[0]['key'] ?? 'all'));
+        $dashboardRoute = match($effectiveDashboardSection) {
+            'ecommerce' => route('ivr.dashboard'),
+            'orders' => route('shopify.dashboard'),
+            'shiprocket' => route('erp.shiprocket.segment', 'overview'),
+            default => route('dashboard'),
+        };
     @endphp
     <!-- Main Wrapper -->
     <div class="main-wrapper">
@@ -827,7 +854,8 @@
                             </form>
                         </li>
                     @endif
-                    <li class="nav-item dropdown link-nav" data-section="all ecommerce sales">
+                    @if ($hasCrmMastersMenu)
+                    <li class="nav-item dropdown link-nav" data-section="all ecommerce sales orders shiprocket">
                         <a href="javascript:void(0);"
                             class="btn btn-success btn-md d-inline-flex align-items-center gap-1"
                             data-bs-toggle="dropdown" data-bs-auto-close="outside">
@@ -842,14 +870,18 @@
                                             {{-- <i class="ti ti-file-plus"></i> --}}
                                         </div>
                                         <div class="staff-menu-grid">
+                                            @if ($canManageLeadStatuses)
                                             <a href="{{ route('masters.lead-statuses.index') }}" class="staff-menu-link">
                                                 <span class="link-icon"><i class="ti ti-cash"></i></span>
                                                 <span><p>Lead Status</p></span>
                                             </a>
+                                            @endif
+                                            @if ($canViewProducts)
                                             <a href="{{ route('products') }}" class="staff-menu-link">
                                                 <span class="link-icon"><i class="ti ti-clock-dollar"></i></span>
                                                 <span><p>Products</p></span>
                                             </a>
+                                            @endif
                                         </div>
                                     </div>
                                 </div>
@@ -859,17 +891,22 @@
                                             {{-- <i class="ti ti-bell-ringing"></i> --}}
                                         </div>
                                         <div class="staff-menu-grid">
+                                            @if ($canViewRbac)
                                             <a href="{{ route('erp.rbac.index') }}" class="staff-menu-link">
                                                 <span class="link-icon"><i class="ti ti-message-2-share"></i></span>
                                                 <span><p>User management</p></span>
                                             </a>
+                                            @endif
+                                            @if ($canViewCustomers)
                                             <a href="{{ route('customers') }}" class="staff-menu-link">
                                                 <span class="link-icon"><i class="ti ti-users"></i></span>
                                                 <span><p>Customers</p></span>
                                             </a>
+                                            @endif
                                         </div>
                                     </div>
                                 </div>
+                                @if ($canManageIntegrations)
                                  <div class="col-lg-6">
                                     <div class="staff-menu-group">
                                         <div class="staff-menu-group-title">
@@ -883,9 +920,12 @@
                                         </div>
                                     </div>
                                 </div>
+                                @endif
                             </div>
                         </div>
                     </li>
+                    @endif
+                    @if ($hasCrmIntegrationsMenu)
                     <li class="nav-item dropdown link-nav" data-section="integrations">
                         <a href="javascript:void(0);"
                             class="btn btn-danger btn-md d-inline-flex align-items-center gap-1"
@@ -895,6 +935,7 @@
                         </a>
                             <div class="dropdown-menu dropdown-xl dropdown-menu-center">
                                 <div class="row g-2">
+                                    @if ($canManageIntegrations)
                                     <div class="col">
                                         <a href="{{ route('integrations.shopify') }}" class="link-item">
                                             <span class="link-icon"><i class="ti ti-brand-shopify"></i></span>
@@ -907,15 +948,27 @@
                                             <p>Payment Gateway</p>
                                         </a>
                                     </div>
+                                    @endif
+                                    @if ($canManageIntegrations)
                                     <div class="col">
                                         <a href="{{ route('settings.integrations') }}" class="link-item">
                                             <span class="link-icon"><i class="ti ti-settings"></i></span>
                                             <p>Settings</p>
                                         </a>
                                     </div>
+                                    @endif
+                                    @if ($canViewNotifications)
+                                    <div class="col">
+                                        <a href="{{ route('notifications.index') }}" class="link-item">
+                                            <span class="link-icon"><i class="ti ti-bell"></i></span>
+                                            <p>Notifications</p>
+                                        </a>
+                                    </div>
+                                    @endif
                                 </div>
                             </div>
                         </li>
+                    @endif
 
 
                     <!-- Flag -->
@@ -1075,15 +1128,6 @@
                             <h6 class="submenu-hdr">Main</h6>
                             <ul>
                                 <li class="active" data-section="all sales ecommerce shiprocket integrations">
-                                    @php
-                                        $dashboardRoute = match($effectiveDashboardSection) {
-                                            'ecommerce' => route('ivr.dashboard'),
-                                            'orders' => route('shopify.dashboard'),
-                                            'shiprocket' => route('erp.shiprocket.segment', 'overview'),
-                                            default => route('dashboard'),
-                                            
-                                        };
-                                    @endphp
                                     <a href="{{ $dashboardRoute }}">
                                         <i class="ti ti-layout-grid fs-16 me-2"></i>
                                         <span>Dashboard</span>
@@ -1112,6 +1156,7 @@
                                         <li><a href="{{ route('erp.logs') }}">Logs</a></li>
                                     </ul>
                                 </li> --}}
+                                @if ($canViewLeads)
                                 <li class="submenu mt-2" data-section="sales">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-shopping-cart-check fs-16 me-2"></i><span>Sales Panel</span><span
@@ -1121,13 +1166,19 @@
                                         <li><a href="{{ route('leads.segment', 'assigned') }}">Assigned Leads</a></li>
                                         <li><a href="{{ route('leads.segment', 'follow-ups') }}">Follow-ups</a></li>
                                         <li><a href="{{ route('leads.segment', 'payment-pending') }}">Payment Pending Leads</a></li>
+                                        @if ($canViewIvrLeads)
                                         <li><a href="{{ route('leads.segment', 'ivr') }}">IVR Leads</a></li>
+                                        @endif
+                                        @if ($canViewShopifyLeads)
                                         <li><a href="{{ route('leads.segment', 'shopify') }}">Shopify Leads</a></li>
+                                        @endif
                                         <li><a href="{{ route('leads.segment', 'converted') }}">Converted Leads</a></li>
                                         <li><a href="{{ route('leads.segment', 'rejected-cancelled') }}">Rejected / Cancelled Leads</a></li>
                                         <li><a href="{{ route('leads.index') }}">All Leads</a></li>
                                     </ul>
                                 </li>
+                                @endif
+                                @if ($canViewOrders)
                                 <li class="submenu" data-section="sales">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-users fs-16 me-2"></i><span>Order Staff</span><span
@@ -1139,6 +1190,7 @@
                                         <li><a href="{{ route('erp.orders.segment', 'abandoned-orders') }}">Follow-up Queue</a></li>
                                     </ul>
                                 </li>
+                                @endif
                                 {{-- <li class="submenu mt-2" data-section="masters">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-adjustments fs-16 me-2"></i><span>Masters</span><span
@@ -1147,6 +1199,7 @@
                                         <li><a href="{{ route('masters.lead-statuses.index') }}">Lead Status</a></li>
                                     </ul>
                                 </li> --}}
+                                @if ($canViewIvrLeads)
                                 <li class="submenu" data-section="ecommerce">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-headset fs-16 me-2"></i><span>IVR Calling</span><span
@@ -1155,6 +1208,8 @@
                                         <li><a href="{{ route('ecommerce.calling-queue') }}">Calling Queue</a></li>
                                     </ul>
                                 </li>
+                                @endif
+                                @if ($canViewOrders)
                                 <li class="submenu" data-section="orders">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-headset fs-16 me-2"></i><span>Orders</span><span
@@ -1166,6 +1221,8 @@
                                      <li><a href="{{ route('sales.cancelled-with-remarks') }}">Cancelled With Remarks</a></li>
                                     </ul>
                                 </li>
+                                @endif
+                                @if ($canViewShipments)
                                 <li class="submenu" data-section="shiprocket">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-truck-delivery fs-16 me-2"></i><span>Shiprocket</span><span
@@ -1174,17 +1231,26 @@
                                         <li><a href="{{ route('erp.shiprocket.segment', 'orders') }}">Orders</a></li>
                                     </ul>
                                 </li>
+                                @endif
+                                @if ($hasCrmIntegrationsMenu)
                                 <li class="submenu" data-section="integrations">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-plug-connected fs-16 me-2"></i><span>Hitayu ERP Links</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
+                                        @if ($canManageIntegrations)
                                         <li><a href="{{ route('integrations.shopify') }}">Shopify</a></li>
                                         <li><a href="{{ route('integrations.payment-gateway') }}">Payment Gateway</a></li>
+                                        @endif
+                                        @if ($canViewNotifications)
                                         <li><a href="{{ route('notifications.index') }}">Notifications</a></li>
+                                        @endif
+                                        @if ($canManageIntegrations)
                                         <li><a href="{{ route('settings.integrations') }}">Integration Settings</a></li>
+                                        @endif
                                     </ul>
                                 </li>
+                                @endif
                                 <li data-section="all sales ecommerce shiprocket integrations masters">
                                     <a href="{{ route('logout') }}"><i
                                             class="ti ti-logout fs-16 me-2"></i><span>Logout</span> </a>

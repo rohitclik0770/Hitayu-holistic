@@ -11,9 +11,12 @@ use App\Models\PaymentLink;
 use App\Models\PaymentTransaction;
 use App\Models\Shipment;
 use App\Models\ShipmentException;
+use Illuminate\Database\Eloquent\Builder;
 
 class ErpModuleService
 {
+    public function __construct(private readonly StaffDataScopeService $staffDataScope) {}
+
     public function dashboard(): ErpModulePageData
     {
         return new ErpModulePageData(
@@ -21,26 +24,26 @@ class ErpModuleService
             subtitle: 'Shopify, calling, payment, packing, Shiprocket, delivery and RTO overview.',
             module: 'dashboard',
             cards: [
-                $this->card('Total Orders', Order::query()->count(), 'ti ti-shopping-cart', 'primary'),
+                $this->card('Total Orders', $this->orderQuery()->count(), 'ti ti-shopping-cart', 'primary'),
                 $this->card('New Orders', $this->ordersByStatus(OrderStatus::VerificationPending->value), 'ti ti-shopping-bag', 'info'),
-                $this->card('Paid Orders', Order::query()->where('payment_status', PaymentStatus::Paid->value)->count(), 'ti ti-cash', 'success'),
-                $this->card('Unpaid Orders', Order::query()->where('payment_status', PaymentStatus::Pending->value)->count(), 'ti ti-credit-card-off', 'warning'),
+                $this->card('Paid Orders', $this->orderQuery()->where('payment_status', PaymentStatus::Paid->value)->count(), 'ti ti-cash', 'success'),
+                $this->card('Unpaid Orders', $this->orderQuery()->where('payment_status', PaymentStatus::Pending->value)->count(), 'ti ti-credit-card-off', 'warning'),
                 $this->card('Packing Pending', $this->ordersByStatus(OrderStatus::Verified->value), 'ti ti-package', 'purple'),
                 $this->card('Ready To Dispatch', $this->ordersByStatus(OrderStatus::Packed->value), 'ti ti-truck-loading', 'teal'),
                 $this->card('Delivered', $this->ordersByStatus(OrderStatus::Delivered->value), 'ti ti-circle-check', 'success'),
-                $this->card('NDR / RTO', ShipmentException::query()->where('status', 'open')->count(), 'ti ti-alert-triangle', 'danger'),
-                $this->card('Total Leads', Lead::query()->count(), 'ti ti-users', 'primary'),
-                $this->card('Today Follow-ups', Lead::query()->whereDate('followup_at', today())->count(), 'ti ti-calendar-time', 'warning'),
-                $this->card('Overdue Follow-ups', Lead::query()->whereNotNull('followup_at')->where('followup_at', '<', now())->whereNotIn('status', ['converted', 'rejected', 'cancelled'])->count(), 'ti ti-alert-circle', 'danger'),
-                $this->card('Lead Payments', Lead::query()->where('status', 'payment_pending')->count(), 'ti ti-credit-card', 'info'),
+                $this->card('NDR / RTO', $this->shipmentExceptionQuery()->where('status', 'open')->count(), 'ti ti-alert-triangle', 'danger'),
+                $this->card('Total Leads', $this->leadQuery()->count(), 'ti ti-users', 'primary'),
+                $this->card('Today Follow-ups', $this->leadQuery()->whereDate('followup_at', today())->count(), 'ti ti-calendar-time', 'warning'),
+                $this->card('Overdue Follow-ups', $this->leadQuery()->whereNotNull('followup_at')->where('followup_at', '<', now())->whereNotIn('status', ['converted', 'rejected', 'cancelled'])->count(), 'ti ti-alert-circle', 'danger'),
+                $this->card('Lead Payments', $this->leadQuery()->where('status', 'payment_pending')->count(), 'ti ti-credit-card', 'info'),
             ],
             filters: ['Date Range', 'Source', 'Status', 'Team Member'],
             headers: ['Section', 'Current Queue', 'Primary Action', 'Owner', 'SLA'],
             rows: [
-                $this->row('Shopify Orders', (string) Order::query()->where('source', 'shopify')->count(), 'Sync / Review', 'Order Team', '15 min'),
-                $this->row('Calling Followups', (string) Order::query()->whereNotNull('assigned_to')->count(), 'Call / Convert', 'Calling Team', 'Today'),
+                $this->row('Shopify Orders', (string) $this->orderQuery()->where('source', 'shopify')->count(), 'Sync / Review', 'Order Team', '15 min'),
+                $this->row('Calling Followups', (string) $this->orderQuery()->whereNotNull('assigned_to')->count(), 'Call / Convert', 'Calling Team', 'Today'),
                 $this->row('Packing', (string) $this->ordersByStatus(OrderStatus::Verified->value), 'Start Packing', 'Packing Staff', '4 hrs'),
-                $this->row('Shiprocket', (string) Shipment::query()->count(), 'Generate AWB', 'Dispatch Team', 'Same day'),
+                $this->row('Shiprocket', (string) $this->shipmentQuery()->count(), 'Generate AWB', 'Dispatch Team', 'Same day'),
                 $this->row('Payments', (string) PaymentLink::query()->where('status', 'created')->count(), 'Collect Payment', 'Accounts', '24 hrs'),
             ],
             actions: $this->actions(['Create Manual Order', 'Import Abandoned Cart', 'Generate Report']),
@@ -57,9 +60,9 @@ class ErpModuleService
             module: 'orders',
             cards: [
                 $this->card('Queue Size', $this->orderSegmentCount($segment), 'ti ti-list-details', 'primary'),
-                $this->card('Paid', Order::query()->where('payment_status', PaymentStatus::Paid->value)->count(), 'ti ti-cash', 'success'),
-                $this->card('Unpaid', Order::query()->where('payment_status', PaymentStatus::Pending->value)->count(), 'ti ti-hourglass', 'warning'),
-                $this->card('Assigned', Order::query()->whereNotNull('assigned_to')->count(), 'ti ti-user-check', 'info'),
+                $this->card('Paid', $this->orderQuery()->where('payment_status', PaymentStatus::Paid->value)->count(), 'ti ti-cash', 'success'),
+                $this->card('Unpaid', $this->orderQuery()->where('payment_status', PaymentStatus::Pending->value)->count(), 'ti ti-hourglass', 'warning'),
+                $this->card('Assigned', $this->orderQuery()->whereNotNull('assigned_to')->count(), 'ti ti-user-check', 'info'),
             ],
             filters: ['Order Source', 'Payment Status', 'Assigned User', 'Date Range'],
             headers: ['Order', 'Customer', 'Source', 'Payment', 'ERP Status'],
@@ -94,10 +97,10 @@ class ErpModuleService
             subtitle: 'Shiprocket order, shipment, AWB, pickup, NDR and RTO operations.',
             module: 'shiprocket',
             cards: [
-                $this->card('Shipments', Shipment::query()->count(), 'ti ti-truck-delivery', 'primary'),
-                $this->card('AWB Generated', Shipment::query()->whereNotNull('awb_code')->count(), 'ti ti-barcode', 'info'),
-                $this->card('NDR Open', ShipmentException::query()->where('type', 'ndr')->where('status', 'open')->count(), 'ti ti-alert-circle', 'danger'),
-                $this->card('RTO Open', ShipmentException::query()->where('type', 'rto')->where('status', 'open')->count(), 'ti ti-rotate-clockwise', 'warning'),
+                $this->card('Shipments', $this->shipmentQuery()->count(), 'ti ti-truck-delivery', 'primary'),
+                $this->card('AWB Generated', $this->shipmentQuery()->whereNotNull('awb_code')->count(), 'ti ti-barcode', 'info'),
+                $this->card('NDR Open', $this->shipmentExceptionQuery()->where('type', 'ndr')->where('status', 'open')->count(), 'ti ti-alert-circle', 'danger'),
+                $this->card('RTO Open', $this->shipmentExceptionQuery()->where('type', 'rto')->where('status', 'open')->count(), 'ti ti-rotate-clockwise', 'warning'),
             ],
             filters: ['Courier', 'AWB', 'Status', 'Date Range'],
             headers: ['Order', 'AWB', 'Courier', 'Current Status', 'Next Action'],
@@ -181,17 +184,17 @@ class ErpModuleService
 
     private function ordersByStatus(string $status): int
     {
-        return Order::query()->where('status', $status)->count();
+        return $this->orderQuery()->where('status', $status)->count();
     }
 
     private function orderSegmentCount(string $segment): int
     {
         return match ($segment) {
-            'paid-orders' => Order::query()->where('payment_status', PaymentStatus::Paid->value)->count(),
-            'unpaid-orders' => Order::query()->where('payment_status', PaymentStatus::Pending->value)->count(),
-            'assigned-orders' => Order::query()->whereNotNull('assigned_to')->count(),
+            'paid-orders' => $this->orderQuery()->where('payment_status', PaymentStatus::Paid->value)->count(),
+            'unpaid-orders' => $this->orderQuery()->where('payment_status', PaymentStatus::Pending->value)->count(),
+            'assigned-orders' => $this->orderQuery()->whereNotNull('assigned_to')->count(),
             'rejected-orders' => $this->ordersByStatus(OrderStatus::Cancelled->value),
-            default => Order::query()->count(),
+            default => $this->orderQuery()->count(),
         };
     }
 
@@ -200,7 +203,7 @@ class ErpModuleService
      */
     private function orderRows(string $segment): array
     {
-        $orders = Order::query()
+        $orders = $this->orderQuery()
             ->with('customer')
             ->latest()
             ->limit(10)
@@ -225,7 +228,7 @@ class ErpModuleService
      */
     private function shipmentRows(): array
     {
-        $shipments = Shipment::query()
+        $shipments = $this->shipmentQuery()
             ->with('order')
             ->latest()
             ->limit(10)
@@ -263,5 +266,39 @@ class ErpModuleService
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * @return Builder<Order>
+     */
+    private function orderQuery(): Builder
+    {
+        return $this->staffDataScope->applyAssignedScope(Order::query(), 'orders', createdColumn: null);
+    }
+
+    /**
+     * @return Builder<Lead>
+     */
+    private function leadQuery(): Builder
+    {
+        return $this->staffDataScope->applyAssignedScope(Lead::query(), 'leads');
+    }
+
+    /**
+     * @return Builder<Shipment>
+     */
+    private function shipmentQuery(): Builder
+    {
+        return Shipment::query()
+            ->whereHas('order', fn (Builder $order): Builder => $this->staffDataScope->applyAssignedScope($order, 'orders', createdColumn: null));
+    }
+
+    /**
+     * @return Builder<ShipmentException>
+     */
+    private function shipmentExceptionQuery(): Builder
+    {
+        return ShipmentException::query()
+            ->whereHas('shipment.order', fn (Builder $order): Builder => $this->staffDataScope->applyAssignedScope($order, 'orders', createdColumn: null));
     }
 }

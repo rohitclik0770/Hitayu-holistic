@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Services\OrderActionService;
 use App\Services\OrderDataTableService;
 use App\Services\OrderReadService;
+use App\Services\StaffDataScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,6 +56,7 @@ class OrderController extends Controller
     public function convert(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse
     {
         $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
         $orderActionService->convert($order, $request->remarks('Customer confirmed checkout/order.'));
 
         return back()->with('success', 'Order converted successfully.');
@@ -63,6 +65,7 @@ class OrderController extends Controller
     public function payNow(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse
     {
         $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
 
         try {
             $paymentLink = $orderActionService->payNow($order, $request->remarks('Pay Now requested by staff.'));
@@ -76,6 +79,7 @@ class OrderController extends Controller
     public function payLater(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse
     {
         $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
         $orderActionService->payLater($order, $request->remarks('Customer confirmed order and will pay later.'));
 
         return back()->with('success', 'Order converted as Pay Later.');
@@ -84,6 +88,7 @@ class OrderController extends Controller
     public function payPartial(Order $order, OrderPartialPaymentRequest $request, OrderActionService $orderActionService): RedirectResponse
     {
         $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
 
         try {
             $transaction = $orderActionService->payPartial($order, $request->amount(), $request->remarks('Customer confirmed order with partial payment.'));
@@ -97,6 +102,7 @@ class OrderController extends Controller
     public function reject(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse
     {
         $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
         $orderActionService->reject($order, $request->remarks('Rejected by customer.'));
 
         return back()->with('success', 'Order rejected with customer remarks.');
@@ -105,6 +111,7 @@ class OrderController extends Controller
     public function callCustomer(Order $order, OrderActionService $orderActionService): RedirectResponse
     {
         $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
 
         try {
             $call = $orderActionService->queueIvrCall($order);
@@ -115,9 +122,11 @@ class OrderController extends Controller
         return back()->with('success', 'IVR call queued for '.$call->assignee?->name.'.');
     }
 
-    public function assign(Order $order, AssignOrderRequest $request, OrderActionService $orderActionService): RedirectResponse
+    public function assign(Order $order, AssignOrderRequest $request, OrderActionService $orderActionService, StaffDataScopeService $staffDataScope): RedirectResponse
     {
         $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
+        abort_unless($staffDataScope->visibleUserIds($request->user())->contains($request->assignedTo()), 403);
 
         try {
             $assignee = $orderActionService->assign($order, $request->assignedTo(), $request->remarks());

@@ -6,7 +6,9 @@ use App\Models\EcommerceChannel;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
+use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -16,7 +18,7 @@ class ChannelDashboardTest extends TestCase
 
     public function test_top_channel_buttons_link_to_their_dashboards(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
 
         $this->actingAs($user)
             ->get(route('shopify.dashboard'))
@@ -28,7 +30,7 @@ class ChannelDashboardTest extends TestCase
 
     public function test_confirmed_orders_keeps_shopify_orders_sidebar_section_active(): void
     {
-        $user = User::factory()->create(['active_section' => 'ecommerce']);
+        $user = $this->crmAdminUser(['active_section' => 'ecommerce']);
 
         $this->actingAs($user)
             ->get(route('sales.confirmed-orders'))
@@ -39,7 +41,7 @@ class ChannelDashboardTest extends TestCase
 
     public function test_shopify_dashboard_uses_real_order_metrics(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         Order::factory()->create([
             'source' => 'shopify',
             'payment_status' => 'paid',
@@ -58,7 +60,7 @@ class ChannelDashboardTest extends TestCase
 
     public function test_shopify_dashboard_can_show_combined_and_individual_channel_metrics(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $primaryChannel = EcommerceChannel::create([
             'provider' => 'shopify',
             'code' => 'store-one',
@@ -102,7 +104,7 @@ class ChannelDashboardTest extends TestCase
 
     public function test_ivr_dashboard_uses_real_call_and_agent_metrics(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $agent = User::factory()->create(['name' => 'Call Agent']);
         IvrAgentProfile::create([
             'user_id' => $agent->id,
@@ -124,5 +126,19 @@ class ChannelDashboardTest extends TestCase
             ->assertSee('Call Agent')
             ->assertSee('90s')
             ->assertSee('Recent Calls');
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function crmAdminUser(array $attributes = []): User
+    {
+        $this->seed(CrmPermissionSeeder::class);
+
+        $user = User::factory()->create($attributes);
+        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $user->roles()->syncWithoutDetaching([$adminRole->id]);
+
+        return $user;
     }
 }

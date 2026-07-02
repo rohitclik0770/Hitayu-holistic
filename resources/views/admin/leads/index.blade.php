@@ -4,9 +4,11 @@
 @section('page-subtitle', '')
 
 @section('page-actions')
+    @if (user_can('leads.create'))
     <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createLeadModal">
         <i class="ti ti-circle-plus me-1"></i>Add Lead
     </button>
+    @endif
 @endsection
 
 @section('content')
@@ -57,17 +59,17 @@
     <div class="card mb-3">
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 mb-3">
-                @foreach ([
+                @foreach (array_filter([
                     'all' => 'All Leads',
                     'new' => 'New Leads',
                     'assigned' => 'Assigned Leads',
                     'follow-ups' => 'Follow-ups',
                     'payment-pending' => 'Payment Pending',
-                    'ivr' => 'IVR Leads',
-                    'shopify' => 'Shopify Leads',
+                    'ivr' => user_can('leads.ivr.view') ? 'IVR Leads' : null,
+                    'shopify' => user_can('leads.shopify.view') ? 'Shopify Leads' : null,
                     'converted' => 'Converted Leads',
                     'rejected-cancelled' => 'Rejected / Cancelled',
-                ] as $key => $label)
+                ]) as $key => $label)
                     <a href="{{ route('leads.segment', $key) }}" class="btn btn-sm {{ $segment === $key ? 'btn-primary' : 'btn-light' }}">{{ $label }}</a>
                 @endforeach
             </div>
@@ -191,6 +193,7 @@
 @endsection
 
 @section('modals')
+    @if (user_can('leads.create'))
     @php
         $leadProductCatalog = $productCatalog ?? [];
     @endphp
@@ -407,4 +410,5 @@
             });
         });
     </script>
+    @endif
 @endsection

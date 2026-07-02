@@ -12,6 +12,8 @@ class SettingsController extends Controller
 {
     public function integrations(IntegrationSettingsService $integrationSettingsService): View
     {
+        abort_unless(user_can('settings.integrations'), 403);
+
         return view('crm.settings.integrations', [
             'providers' => $integrationSettingsService->providers(),
         ]);
@@ -21,6 +23,8 @@ class SettingsController extends Controller
         StoreIntegrationSettingRequest $request,
         IntegrationSettingsService $integrationSettingsService
     ): RedirectResponse {
+        abort_unless(user_can('settings.integrations'), 403);
+
         $integrationSettingsService->createSetting($request->validated());
 
         return back()->with('success', 'Integration setting added successfully.');

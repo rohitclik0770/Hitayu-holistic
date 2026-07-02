@@ -13,12 +13,14 @@
     <a href="{{ route('erp.shiprocket.segment', ['segment' => 'orders', 'channel_id' => $selectedChannelId]) }}" class="btn btn-outline-primary">
         <i class="ti ti-package me-1"></i>View Orders
     </a>
-    <form method="POST" action="{{ route('erp.shiprocket.sync-all') }}">
-        @csrf
-        <button class="btn btn-primary" type="submit" @disabled(! $configured)>
-            <i class="ti ti-refresh me-1"></i>Sync Orders
-        </button>
-    </form>
+    @if (user_can('shipments.manage'))
+        <form method="POST" action="{{ route('erp.shiprocket.sync-all') }}">
+            @csrf
+            <button class="btn btn-primary" type="submit" @disabled(! $configured)>
+                <i class="ti ti-refresh me-1"></i>Sync Orders
+            </button>
+        </form>
+    @endif
 @endsection
 
 @section('content')

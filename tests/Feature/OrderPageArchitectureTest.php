@@ -12,6 +12,7 @@ use App\Models\OrderItem;
 use App\Models\PaymentTransaction;
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -22,7 +23,7 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_authenticated_user_can_view_order_index_through_policy_and_service_layer(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $order = Order::factory()->create(['order_number' => '#9001']);
 
         $this->actingAs($user)
@@ -40,7 +41,7 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_sales_order_submenu_routes_render_real_order_datatable(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $order = Order::factory()->create([
             'order_number' => '#9002',
             'payment_status' => 'paid',
@@ -62,7 +63,7 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_confirmed_orders_show_only_paid_orders(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $paidOrder = Order::factory()->create([
             'order_number' => '#9101',
             'payment_status' => 'paid',
@@ -88,7 +89,7 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_paid_confirmed_orders_do_not_show_calling_or_assignment_actions(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $paidOrder = Order::factory()->create([
             'order_number' => '#9103',
             'payment_status' => 'paid',
@@ -111,10 +112,10 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_unpaid_order_can_be_queued_for_ivr_round_robin_calling(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $executive = User::factory()->create(['name' => 'IVR Executive']);
-        $orderStaffRole = Role::create(['name' => 'order_staff', 'label' => 'Order Staff']);
-        $adminRole = Role::create(['name' => 'admin', 'label' => 'Administrator']);
+        $orderStaffRole = Role::firstOrCreate(['name' => 'order_staff'], ['label' => 'Order Staff']);
+        $adminRole = Role::firstOrCreate(['name' => 'admin'], ['label' => 'Administrator']);
         $executive->roles()->attach($orderStaffRole);
         $customer = Customer::create([
             'name' => 'Calling Customer',
@@ -165,7 +166,7 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_abandoned_orders_show_shopify_abandoned_checkout_rows(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $checkoutOrder = Order::factory()->create([
             'order_number' => 'CHK-token-123',
             'source' => 'shopify_abandoned_checkout',
@@ -225,7 +226,7 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_order_index_can_filter_orders_by_channel(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $primaryChannel = EcommerceChannel::create([
             'provider' => 'shopify',
             'code' => 'store-one',
@@ -263,7 +264,7 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_cod_recovery_row_exposes_customer_response_actions(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $codOrder = Order::factory()->create([
             'order_number' => '#COD-9301',
             'source' => 'shopify',
@@ -285,7 +286,7 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_cod_pay_later_confirms_order_and_creates_shipment_handoff(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $order = Order::factory()->create([
             'payment_status' => 'pending',
             'source' => 'shopify',
@@ -342,7 +343,7 @@ class OrderPageArchitectureTest extends TestCase
             ]),
         ]);
 
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $customer = Customer::create([
             'name' => 'Ramesh Kumar',
             'email' => 'ramesh@example.com',
@@ -405,7 +406,7 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_cod_partial_payment_records_collection_and_creates_shipment_handoff(): void
     {
-        $user = User::factory()->create();
+        $user = $this->crmAdminUser();
         $order = Order::factory()->create([
             'payment_status' => 'pending',
             'grand_total' => 1500.00,
@@ -439,5 +440,16 @@ class OrderPageArchitectureTest extends TestCase
             'order_id' => $order->id,
             'current_status' => 'created',
         ]);
+    }
+
+    private function crmAdminUser(): User
+    {
+        $this->seed(CrmPermissionSeeder::class);
+
+        $user = User::factory()->create();
+        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $user->roles()->syncWithoutDetaching([$adminRole->id]);
+
+        return $user;
     }
 }

@@ -140,7 +140,6 @@
 <script data-cfasync="false" src="/admin/js/chart-data_1.js"></script>
 
 <!-- Chart JS -->
-{{-- <script data-cfasync="false" src="/admin/js/jquery.peity.min.js"></script> --}}
 <script data-cfasync="false" src="/admin/js/chart-data.js"></script>
 
 <!-- ApexCharts -->

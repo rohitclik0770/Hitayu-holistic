@@ -11,16 +11,21 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ShiprocketDashboardService
 {
+    public function __construct(private readonly StaffDataScopeService $staffDataScope) {}
+
     /**
      * @return array<string, int|float>
      */
     public function metrics(?int $channelId = null): array
     {
         $orders = Order::query()
+            ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId));
         $shipments = Shipment::query()
+            ->whereHas('order', fn (Builder $order): Builder => $this->staffDataScope->applyAssignedScope($order, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId));
         $exceptions = ShipmentException::query()
+            ->whereHas('shipment.order', fn (Builder $order): Builder => $this->staffDataScope->applyAssignedScope($order, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->whereHas('shipment', fn (Builder $shipment) => $shipment->where('channel_id', $channelId)));
 
         return [
@@ -72,6 +77,7 @@ class ShiprocketDashboardService
     private function codOrders(?int $channelId = null): Builder
     {
         return Order::query()
+            ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->where(function (Builder $query): void {
                 $query

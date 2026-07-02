@@ -19,7 +19,7 @@ class OrderDataTableService
 
     public function response(OrderFilterData $filters): JsonResponse
     {
-        $assignees = $this->orderAssignmentService->orderStaffUsers();
+        $assignees = $this->orderAssignmentService->orderStaffUsers(respectScope: true);
 
         return DataTables::eloquent($this->orderRepository->query($filters))
             ->addIndexColumn()

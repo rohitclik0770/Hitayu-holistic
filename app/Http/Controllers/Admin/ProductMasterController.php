@@ -16,11 +16,15 @@ class ProductMasterController extends Controller
 {
     public function __invoke(Request $request, ProductMasterService $productMasterService): View
     {
+        abort_unless(user_can(['orders.view', 'settings.integrations']), 403);
+
         return view('admin.products.index', $productMasterService->data($request));
     }
 
     public function syncShopify(ShopifyAdminTokenService $tokenService, ShopifyAdminProductSyncService $syncService): RedirectResponse
     {
+        abort_unless(user_can('settings.integrations'), 403);
+
         try {
             $tokenService->accessToken();
         } catch (Throwable $exception) {

@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\StatusMaster;
 use App\Models\User;
 use App\Services\LeadManagementService;
+use App\Services\StaffDataScopeService;
 use App\Support\PermissionRegistrar;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,15 +19,18 @@ use Illuminate\View\View;
 
 class LeadController extends Controller
 {
-    public function index(Request $request, LeadManagementService $leadManagementService, ?string $segment = null): View
+    public function index(Request $request, LeadManagementService $leadManagementService, StaffDataScopeService $staffDataScope, ?string $segment = null): View
     {
+        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
+
         $query = Lead::query()
             ->with(['customer', 'order', 'ivrCall', 'assignee', 'product', 'productVariant'])
+            ->when(true, fn ($query) => $staffDataScope->applyAssignedScope($query, 'leads', user: Auth::user()))
             ->when($segment && $segment !== 'all', fn ($query) => $this->applySegment($query, $segment))
             ->when($request->filled('source'), fn ($query) => $query->where('source', $request->string('source')))
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
             ->when($request->filled('payment_status'), fn ($query) => $query->where('payment_status', $request->string('payment_status')))
-            ->when($request->filled('assigned_to'), fn ($query) => $query->where('assigned_to', $request->integer('assigned_to')))
+            ->when($request->filled('assigned_to') && $visibleUserIds->contains($request->integer('assigned_to')), fn ($query) => $query->where('assigned_to', $request->integer('assigned_to')))
             ->when($request->filled('date_from'), fn ($query) => $query->whereDate('created_at', '>=', $request->date('date_from')))
             ->when($request->filled('date_to'), fn ($query) => $query->whereDate('created_at', '<=', $request->date('date_to')))
             ->when($request->filled('search'), function ($query) use ($request): void {
@@ -48,7 +52,7 @@ class LeadController extends Controller
             'sources' => Lead::SOURCES,
             'statuses' => $this->leadStatuses(),
             'paymentStatuses' => Lead::PAYMENT_STATUSES,
-            'users' => User::query()->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->whereIn('id', $visibleUserIds)->orderBy('name')->get(['id', 'name']),
             'productCatalog' => $this->productCatalog(),
             'filters' => $request->only(['search', 'source', 'status', 'payment_status', 'assigned_to', 'date_from', 'date_to']),
         ]);
@@ -61,19 +65,28 @@ class LeadController extends Controller
         return redirect()->route('leads.show', $lead)->with('success', 'Lead created successfully.');
     }
 
-    public function show(Lead $lead): View
+    public function show(Lead $lead, StaffDataScopeService $staffDataScope): View
     {
+        abort_unless($this->canAccessLead($lead, $staffDataScope), 403);
+
         return view('admin.leads.show', [
             'lead' => $lead->load(['customer.addresses', 'customer.orders.items', 'order.items', 'order.payments', 'ivrCall', 'assignee', 'product', 'productVariant', 'assignments.assignee', 'followups.user', 'activities.user']),
-            'users' => User::query()->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->whereIn('id', $staffDataScope->visibleUserIds(Auth::user()))->orderBy('name')->get(['id', 'name']),
             'statuses' => $this->leadStatuses(),
         ]);
     }
 
-    public function action(LeadActionRequest $request, Lead $lead, LeadManagementService $leadManagementService): RedirectResponse
+    public function action(LeadActionRequest $request, Lead $lead, LeadManagementService $leadManagementService, StaffDataScopeService $staffDataScope): RedirectResponse
     {
+        abort_unless($this->canAccessLead($lead, $staffDataScope), 403);
+
         $action = $request->validated('action');
         $this->ensureActionAllowed($action);
+
+        if ($action === 'reassign') {
+            abort_unless($staffDataScope->visibleUserIds(Auth::user())->contains((int) $request->validated('assigned_to')), 403);
+        }
+
         $updatedLead = $leadManagementService->handleAction($lead, $action, $request->validated(), Auth::user());
 
         return redirect()->route('leads.show', $updatedLead)->with('success', 'Lead action saved successfully.');
@@ -105,6 +118,18 @@ class LeadController extends Controller
         };
 
         abort_unless(PermissionRegistrar::userCan($permission), 403);
+    }
+
+    private function canAccessLead(Lead $lead, StaffDataScopeService $staffDataScope): bool
+    {
+        if ($staffDataScope->canViewAll(Auth::user())) {
+            return true;
+        }
+
+        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
+
+        return $visibleUserIds->contains((int) $lead->assigned_to)
+            || $visibleUserIds->contains((int) $lead->created_by);
     }
 
     /**

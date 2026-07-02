@@ -3,9 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Lead;
-use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -15,17 +15,7 @@ class LeadPageArchitectureTest extends TestCase
 
     public function test_lead_index_uses_datatable_without_laravel_pagination_links(): void
     {
-        $user = User::factory()->create();
-        $role = Role::create(['name' => 'lead_viewer', 'label' => 'Lead Viewer']);
-        $permission = Permission::create([
-            'name' => 'leads.view',
-            'label' => 'View leads',
-            'module' => 'Leads',
-            'action' => 'view',
-        ]);
-
-        $role->permissions()->attach($permission);
-        $user->roles()->attach($role);
+        $user = $this->crmAdminUser();
 
         Lead::create([
             'lead_number' => 'LD-TEST-0001',
@@ -42,5 +32,16 @@ class LeadPageArchitectureTest extends TestCase
             ->assertSee('LD-TEST-0001')
             ->assertSee('table datatable', false)
             ->assertDontSee('&laquo; Previous', false);
+    }
+
+    private function crmAdminUser(): User
+    {
+        $this->seed(CrmPermissionSeeder::class);
+
+        $user = User::factory()->create();
+        $adminRole = Role::where('name', 'admin')->firstOrFail();
+        $user->roles()->syncWithoutDetaching([$adminRole->id]);
+
+        return $user;
     }
 }

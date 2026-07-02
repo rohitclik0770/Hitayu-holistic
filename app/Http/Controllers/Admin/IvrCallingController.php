@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\IvrCallService;
+use App\Services\StaffDataScopeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,15 +23,19 @@ use Illuminate\View\View;
 
 class IvrCallingController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, StaffDataScopeService $staffDataScope): View
     {
-        $executiveUsers = $this->ivrStaffUsers();
+        abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
+
+        $executiveUsers = $this->ivrStaffUsers($staffDataScope);
+        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
 
         $calls = IvrCall::query()
             ->with(['customer.orders.items', 'customer.addresses', 'order.items', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user'])
+            ->when(! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query) => $query->whereIn('assigned_to', $visibleUserIds))
             ->when($request->string('status')->toString() === 'open', fn ($query) => $query->whereNull('handled_at'))
             ->when($request->string('status')->toString() === 'handled', fn ($query) => $query->whereNotNull('handled_at'))
-            ->when($request->filled('assigned_to'), fn ($query) => $query->where('assigned_to', $request->integer('assigned_to')))
+            ->when($request->filled('assigned_to') && $visibleUserIds->contains($request->integer('assigned_to')), fn ($query) => $query->where('assigned_to', $request->integer('assigned_to')))
             ->latest('started_at')
             ->latest('id')
             ->paginate(20)
@@ -45,7 +50,7 @@ class IvrCallingController extends Controller
                 ->get(),
             'users' => $executiveUsers,
             'productCatalog' => $this->productCatalog(),
-            'customerOptions' => $this->customerOptions(),
+            'customerOptions' => $this->customerOptions($staffDataScope),
             'filters' => [
                 'status' => $request->string('status')->toString(),
                 'assigned_to' => $request->string('assigned_to')->toString(),
@@ -55,6 +60,8 @@ class IvrCallingController extends Controller
 
     public function storeAgent(StoreIvrAgentRequest $request): RedirectResponse
     {
+        abort_unless(user_can('users.permissions'), 403);
+
         $data = $request->validated();
 
         IvrAgentProfile::updateOrCreate(
@@ -79,9 +86,18 @@ class IvrCallingController extends Controller
         return back()->with('success', 'Your IVR availability has been updated.');
     }
 
-    public function recordAction(RecordIvrCallActionRequest $request, IvrCall $ivrCall, IvrCallService $ivrCallService): RedirectResponse
+    public function recordAction(RecordIvrCallActionRequest $request, IvrCall $ivrCall, IvrCallService $ivrCallService, StaffDataScopeService $staffDataScope): RedirectResponse
     {
+        abort_unless($staffDataScope->canViewAll(Auth::user()) || $staffDataScope->visibleUserIds(Auth::user())->contains((int) $ivrCall->assigned_to), 403);
+
         $data = $request->validated();
+        $permission = match ($data['action']) {
+            'pay_now', 'partial_payment', 'pay_later' => 'orders.verify',
+            'follow_up' => 'leads.followups.manage',
+            'cancel' => 'leads.cancel',
+            default => 'leads.edit',
+        };
+        abort_unless(user_can($permission), 403);
 
         $action = $ivrCallService->recordAction($ivrCall, Auth::user(), $data);
         $message = match ($action->action) {
@@ -120,10 +136,19 @@ class IvrCallingController extends Controller
             ->all();
     }
 
-    private function customerOptions(): array
+    private function customerOptions(StaffDataScopeService $staffDataScope): array
     {
+        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
+
         return Customer::query()
             ->with(['addresses' => fn ($query) => $query->latest('id')])
+            ->when(! $staffDataScope->canViewAll(Auth::user()), function (Builder $query) use ($visibleUserIds): void {
+                $query->where(function (Builder $query) use ($visibleUserIds): void {
+                    $query
+                        ->whereHas('orders', fn (Builder $order): Builder => $order->whereIn('orders.assigned_to', $visibleUserIds))
+                        ->orWhereHas('orders.ivrCalls', fn (Builder $call): Builder => $call->whereIn('ivr_calls.assigned_to', $visibleUserIds));
+                });
+            })
             ->orderBy('name')
             ->limit(500)
             ->get(['id', 'name', 'email', 'phone'])
@@ -144,9 +169,12 @@ class IvrCallingController extends Controller
             ->all();
     }
 
-    private function ivrStaffUsers()
+    private function ivrStaffUsers(StaffDataScopeService $staffDataScope)
     {
+        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
+
         return User::query()
+            ->whereIn('id', $visibleUserIds)
             ->where(function (Builder $query): void {
                 if (Schema::hasColumn('users', 'user_type')) {
                     $query->where('user_type', 'ivr_staff');

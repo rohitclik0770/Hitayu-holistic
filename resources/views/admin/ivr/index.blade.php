@@ -254,9 +254,11 @@
                     <a href="{{ route('ecommerce.calling-queue') }}" class="btn btn-light">
                         <i class="ti ti-refresh me-1"></i>Reset
                     </a>
-                    <button type="button" class="btn btn-outline-primary ms-auto" data-bs-toggle="modal" data-bs-target="#ivrAgentModal">
-                        <i class="ti ti-users-plus me-1"></i>Executives
-                    </button>
+                    @if (user_can('users.permissions'))
+                        <button type="button" class="btn btn-outline-primary ms-auto" data-bs-toggle="modal" data-bs-target="#ivrAgentModal">
+                            <i class="ti ti-users-plus me-1"></i>Executives
+                        </button>
+                    @endif
                 </div>
             </form>
         </div>
@@ -334,9 +336,11 @@
                                         </a>
                                     </div>
                                 @endif
-                                <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#callActionModal{{ $call->id }}">
-                                    <i class="ti ti-edit me-1"></i>Handle Call
-                                </button>
+                                @if (user_can(['orders.verify', 'leads.followups.manage', 'leads.cancel']))
+                                    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#callActionModal{{ $call->id }}">
+                                        <i class="ti ti-edit me-1"></i>Handle Call
+                                    </button>
+                                @endif
                             </div>
                         </div>
 
@@ -389,6 +393,7 @@
         $ivrCustomerOptions = $customerOptions ?? [];
     @endphp
 
+    @if (user_can('users.permissions'))
     <div class="modal fade" id="ivrAgentModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
@@ -465,13 +470,18 @@
             </div>
         </div>
     </div>
+    @endif
 
     @foreach ($calls as $call)
         @php
+            $canCreateOrderOutcome = user_can('orders.verify');
+            $canFollowUpOutcome = user_can('leads.followups.manage');
+            $canCancelOutcome = user_can('leads.cancel');
             $customer = $call->customer;
             $order = $call->order ?: $customer?->orders?->first();
             $address = $order?->shippingAddress ?: $customer?->addresses?->first();
             $firstItem = $order?->items?->first();
+            $defaultAction = $canCreateOrderOutcome && $firstItem ? 'pay_now' : ($canFollowUpOutcome ? 'follow_up' : ($canCancelOutcome ? 'cancel' : ''));
             $initialItems = $order?->items?->map(fn ($item) => [
                 'product_id' => $item->product_id,
                 'product_variant_id' => $item->product_variant_id,
@@ -480,6 +490,7 @@
                 'sku' => $item->sku,
             ])->values()->all() ?: [];
         @endphp
+        @continue($defaultAction === '')
         <div class="modal fade call-action-modal" id="callActionModal{{ $call->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered modal-xl">
                 <div class="modal-content">
@@ -596,10 +607,11 @@
                                 </div>
                                 <div class="row g-3">
                                     <div class="col-12">
-                                        <input type="hidden" name="action" class="ivr-action-select" value="{{ $firstItem ? 'pay_now' : 'follow_up' }}">
+                                        <input type="hidden" name="action" class="ivr-action-select" value="{{ $defaultAction }}">
                                         <div class="ivr-action-grid">
+                                            @if ($canCreateOrderOutcome)
                                             <label class="ivr-action-card ivr-product-action">
-                                                <input type="radio" class="form-check-input ivr-action-radio" value="pay_now" @checked((bool) $firstItem)>
+                                                <input type="radio" class="form-check-input ivr-action-radio" value="pay_now" @checked($defaultAction === 'pay_now')>
                                                 <span>
                                                     <strong>Create Order & Pay Now</strong>
                                                     <small>Confirm products and send the full payment link.</small>
@@ -619,20 +631,25 @@
                                                     <small>Confirm products and collect a partial payment now.</small>
                                                 </span>
                                             </label>
+                                            @endif
+                                            @if ($canFollowUpOutcome)
                                             <label class="ivr-action-card">
-                                                <input type="radio" class="form-check-input ivr-action-radio" value="follow_up" @checked(! $firstItem)>
+                                                <input type="radio" class="form-check-input ivr-action-radio" value="follow_up" @checked($defaultAction === 'follow_up')>
                                                 <span>
                                                     <strong>Follow Up With Reminder</strong>
                                                     <small>Schedule the next call without placing an order.</small>
                                                 </span>
                                             </label>
+                                            @endif
+                                            @if ($canCancelOutcome)
                                             <label class="ivr-action-card">
-                                                <input type="radio" class="form-check-input ivr-action-radio" value="cancel">
+                                                <input type="radio" class="form-check-input ivr-action-radio" value="cancel" @checked($defaultAction === 'cancel')>
                                                 <span>
                                                     <strong>Cancel With Remarks</strong>
                                                     <small>Record the cancellation reason against this call/order.</small>
                                                 </span>
                                             </label>
+                                            @endif
                                         </div>
                                     </div>
                                     <div class="col-md-4 ivr-followup-panel">
@@ -641,7 +658,7 @@
                                     </div>
                                     <div class="col-md-4 ivr-payment-panel d-none">
                                         <label class="form-label ivr-amount-label">Payment Link Amount</label>
-                                        <input type="number" name="amount" class="form-control ivr-amount-input" value="{{ $order?->grand_total ?? 0 }}" min="1" step="0.01">
+                                        <input type="number" name="amount" class="form-control ivr-amount-input" value="{{ $order?->grand_total ?? 0 }}" min="1" step="0.01" @disabled(! in_array($defaultAction, ['pay_now', 'partial_payment'], true))>
                                     </div>
                                     <div class="col-md-8">
                                         <label class="form-label">Remarks</label>
@@ -995,9 +1012,16 @@
                     const amountLabel = form.querySelector('.ivr-amount-label');
                     const help = form.querySelector('.ivr-action-help');
 
-                    paymentPanel.classList.toggle('d-none', !['pay_now', 'partial_payment'].includes(action));
+                    const requiresPayment = ['pay_now', 'partial_payment'].includes(action);
+                    const amountInput = form.querySelector('.ivr-amount-input');
+
+                    paymentPanel.classList.toggle('d-none', !requiresPayment);
                     followupPanel.classList.toggle('d-none', action !== 'follow_up');
-                    form.querySelector('.ivr-amount-input').readOnly = action === 'pay_now';
+
+                    if (amountInput) {
+                        amountInput.disabled = !requiresPayment;
+                        amountInput.readOnly = action === 'pay_now';
+                    }
 
                     if (amountLabel) {
                         amountLabel.textContent = action === 'partial_payment' ? 'Partial Payment Amount' : 'Payment Link Amount';
