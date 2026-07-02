@@ -726,6 +726,14 @@
                 'enabled' => true,
                 'show_in_header' => true,
             ],
+            [
+                'key' => 'inventory',
+                'label' => 'Inventory',
+                'icon' => 'ti ti-package',
+                'url' => route('erp.inventory.index'),
+                'enabled' => true,
+                'show_in_header' => true,
+            ],
             // [
             //     'key' => 'integrations',
             //     'label' => 'Integrations',
@@ -742,6 +750,8 @@
             request()->routeIs('shopify.dashboard') => 'orders',
             request()->routeIs('sales.*') => 'orders',
             request()->routeIs('erp.shiprocket.segment') => 'shiprocket',
+            request()->routeIs('erp.inventory.*') => 'inventory',
+            request()->routeIs('products', 'products.*') => 'inventory',
             default => null,
         };
         $effectiveDashboardSection = $currentDashboardSection ?? auth()->user()?->active_section;
@@ -1074,12 +1084,13 @@
                         <li class="submenu-open">
                             <h6 class="submenu-hdr">Main</h6>
                             <ul>
-                                <li class="active" data-section="all sales ecommerce shiprocket integrations">
+                                <li class="active" data-section="all sales ecommerce shiprocket inventory integrations">
                                     @php
                                         $dashboardRoute = match($effectiveDashboardSection) {
                                             'ecommerce' => route('ivr.dashboard'),
                                             'orders' => route('shopify.dashboard'),
                                             'shiprocket' => route('erp.shiprocket.segment', 'overview'),
+                                            'inventory' => route('erp.inventory.index'),
                                             default => route('dashboard'),
                                             
                                         };
@@ -1174,6 +1185,16 @@
                                         <li><a href="{{ route('erp.shiprocket.segment', 'orders') }}">Orders</a></li>
                                     </ul>
                                 </li>
+                                <li class="submenu" data-section="inventory">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-package fs-16 me-2"></i><span>Inventory</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('erp.inventory.index') }}">Channel Inventory</a></li>
+                                        <li><a href="{{ route('current-stock') }}">Current Stock</a></li>
+                                        <li><a href="{{ route('inventory-transfer') }}">Stock Transfer</a></li>
+                                    </ul>
+                                </li>
                                 <li class="submenu" data-section="integrations">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-plug-connected fs-16 me-2"></i><span>Hitayu ERP Links</span><span
@@ -1185,7 +1206,7 @@
                                         <li><a href="{{ route('settings.integrations') }}">Integration Settings</a></li>
                                     </ul>
                                 </li>
-                                <li data-section="all sales ecommerce shiprocket integrations masters">
+                                <li data-section="all sales ecommerce shiprocket inventory integrations masters">
                                     <a href="{{ route('logout') }}"><i
                                             class="ti ti-logout fs-16 me-2"></i><span>Logout</span> </a>
                                 </li>
