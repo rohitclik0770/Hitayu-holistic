@@ -22,16 +22,46 @@
     @include('admin.partials.channel-dashboard-styles')
 
     <style>
-        .ivr-queue-summary .channel-hero .card-body {
-            min-height: 128px;
-            padding: 20px 24px;
+        .ivr-stat-card {
+            border: 1px solid #e7edf5;
+            border-radius: 8px;
+            background: #ffffff;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
         }
 
-        .ivr-queue-summary .channel-hero-icon {
-            width: 62px;
-            height: 62px;
-            border-radius: 18px;
-            font-size: 30px;
+        .ivr-stat-card .card-body {
+            min-height: 86px;
+            padding: 14px;
+        }
+
+        .ivr-stat-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            border-radius: 8px;
+            color: #ffffff;
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+
+        .ivr-stat-card p {
+            color: #64748b;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.25;
+        }
+
+        .ivr-stat-card h5 {
+            color: #0f172a;
+            font-size: 20px;
+            line-height: 1.1;
+        }
+
+        .ivr-stat-card small {
+            color: #94a3b8;
+            font-size: 11px;
         }
 
         .ivr-product-panel {
@@ -202,29 +232,37 @@
         }
     </style>
 
-    <div class="row g-3 mb-3 ivr-queue-summary">
-        <div class="col-xl-6 col-md-6">
-            <div class="card channel-hero h-100" style="--channel-start:#0891b2;--channel-end:#2563eb">
-                <div class="card-body d-flex align-items-center gap-3">
-                    <div class="channel-hero-icon flex-shrink-0"><i class="ti ti-phone-call"></i></div>
-                    <div>
-                        <p class="mb-1 opacity-75">Queue Calls</p>
-                        <h3 class="text-white mb-1">{{ number_format($calls->whereNull('handled_at')->count()) }} calls</h3>
+    @php
+        $summary = $summary ?? [];
+        $summaryCards = [
+            ['Queue Calls', $summary['queue_calls'] ?? 0, 'Open now', 'ti ti-phone-call', 'bg-primary'],
+            ['Answered', $summary['answered_today'] ?? 0, 'Today', 'ti ti-phone-check', 'bg-success'],
+            ['Missed', $summary['missed_today'] ?? 0, 'Today', 'ti ti-phone-off', 'bg-danger'],
+            ['Handled', $summary['handled_today'] ?? 0, 'Today', 'ti ti-circle-check', 'bg-info'],
+            ['Orders Placed', $summary['orders_placed'] ?? 0, 'From IVR today', 'ti ti-shopping-cart-check', 'bg-success'],
+            ['Payment Done', $summary['payment_done'] ?? 0, 'Pay now / partial', 'ti ti-credit-card', 'bg-primary'],
+            ['Pay Later', $summary['pay_later'] ?? 0, 'COD today', 'ti ti-clock-dollar', 'bg-warning'],
+            ['Follow-up', $summary['follow_up'] ?? 0, 'Scheduled today', 'ti ti-calendar-time', 'bg-secondary'],
+            ['Cancelled', $summary['cancelled'] ?? 0, 'Today', 'ti ti-circle-x', 'bg-danger'],
+            ['Executives', $summary['available_executives'] ?? 0, 'Available now', 'ti ti-user-check', 'bg-teal'],
+        ];
+    @endphp
+
+    <div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-2 mb-3 ivr-queue-summary">
+        @foreach ($summaryCards as [$label, $value, $hint, $icon, $color])
+            <div class="col d-flex">
+                <div class="card ivr-stat-card w-100">
+                    <div class="card-body d-flex align-items-center gap-2">
+                        <span class="ivr-stat-icon {{ $color }}"><i class="{{ $icon }}"></i></span>
+                        <div class="min-w-0">
+                            <p class="mb-1">{{ $label }}</p>
+                            <h5 class="mb-0">{{ number_format($value) }}</h5>
+                            <small>{{ $hint }}</small>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
-        <div class="col-xl-6 col-md-6">
-            <div class="card channel-hero h-100" style="--channel-start:#16a34a;--channel-end:#0d9488">
-                <div class="card-body d-flex align-items-center gap-3">
-                    <div class="channel-hero-icon flex-shrink-0"><i class="ti ti-user-check"></i></div>
-                    <div>
-                        <p class="mb-1 opacity-75">Available Executives</p>
-                        <h3 class="text-white mb-1">{{ number_format($agents->where('is_available', true)->count()) }} active</h3>
-                    </div>
-                </div>
-            </div>
-        </div>
+        @endforeach
     </div>
 
     <div class="card mb-3">

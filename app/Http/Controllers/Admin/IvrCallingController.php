@@ -9,6 +9,7 @@ use App\Http\Requests\UpdateIvrAvailabilityRequest;
 use App\Models\Customer;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
+use App\Models\IvrCallAction;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -17,6 +18,7 @@ use App\Services\StaffDataScopeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
@@ -49,6 +51,7 @@ class IvrCallingController extends Controller
                 ->orderBy('priority')
                 ->get(),
             'users' => $executiveUsers,
+            'summary' => $this->queueSummary($staffDataScope, $executiveUsers->pluck('id')),
             'productCatalog' => $this->productCatalog(),
             'customerOptions' => $this->customerOptions($staffDataScope),
             'filters' => [
@@ -56,6 +59,43 @@ class IvrCallingController extends Controller
                 'assigned_to' => $request->string('assigned_to')->toString(),
             ],
         ]);
+    }
+
+    /**
+     * @param  Collection<int, int>  $executiveUserIds
+     * @return array<string, int>
+     */
+    private function queueSummary(StaffDataScopeService $staffDataScope, Collection $executiveUserIds): array
+    {
+        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
+        $calls = IvrCall::query()
+            ->when(! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds));
+
+        $todayCalls = (clone $calls)->whereDate('started_at', today());
+
+        $actionCount = function (array|string $actions) use ($visibleUserIds): int {
+            return IvrCallAction::query()
+                ->whereIn('action', (array) $actions)
+                ->whereDate('created_at', today())
+                ->whereHas('ivrCall', fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
+                ->count();
+        };
+
+        return [
+            'queue_calls' => (clone $calls)->whereNull('handled_at')->count(),
+            'answered_today' => (clone $todayCalls)->whereIn('status', ['answered', 'completed', 'connected'])->count(),
+            'missed_today' => (clone $todayCalls)->whereIn('status', ['missed', 'no-answer', 'busy', 'failed'])->count(),
+            'handled_today' => (clone $calls)->whereDate('handled_at', today())->count(),
+            'orders_placed' => $actionCount(['pay_now', 'partial_payment', 'pay_later']),
+            'payment_done' => $actionCount(['pay_now', 'partial_payment']),
+            'pay_later' => $actionCount('pay_later'),
+            'follow_up' => $actionCount('follow_up'),
+            'cancelled' => $actionCount('cancel'),
+            'available_executives' => IvrAgentProfile::query()
+                ->whereIn('user_id', $executiveUserIds)
+                ->where('is_available', true)
+                ->count(),
+        ];
     }
 
     public function storeAgent(StoreIvrAgentRequest $request): RedirectResponse
