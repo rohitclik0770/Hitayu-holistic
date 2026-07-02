@@ -13,15 +13,19 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\IvrCallService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class IvrCallingController extends Controller
 {
     public function index(Request $request): View
     {
+        $executiveUsers = $this->ivrStaffUsers();
+
         $calls = IvrCall::query()
             ->with(['customer.orders.items', 'customer.addresses', 'order.items', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user'])
             ->when($request->string('status')->toString() === 'open', fn ($query) => $query->whereNull('handled_at'))
@@ -34,8 +38,12 @@ class IvrCallingController extends Controller
 
         return view('admin.ivr.index', [
             'calls' => $calls,
-            'agents' => IvrAgentProfile::query()->with('user')->orderBy('priority')->get(),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
+            'agents' => IvrAgentProfile::query()
+                ->with('user')
+                ->whereIn('user_id', $executiveUsers->pluck('id'))
+                ->orderBy('priority')
+                ->get(),
+            'users' => $executiveUsers,
             'productCatalog' => $this->productCatalog(),
             'customerOptions' => $this->customerOptions(),
             'filters' => [
@@ -134,5 +142,19 @@ class IvrCallingController extends Controller
             ])
             ->values()
             ->all();
+    }
+
+    private function ivrStaffUsers()
+    {
+        return User::query()
+            ->where(function (Builder $query): void {
+                if (Schema::hasColumn('users', 'user_type')) {
+                    $query->where('user_type', 'ivr_staff');
+                }
+
+                $query->orWhereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'ivr_staff'));
+            })
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
     }
 }

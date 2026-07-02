@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\OrderStatus;
 use App\Enums\ShipmentStatus;
 use App\Models\Order;
 use App\Models\Shipment;
@@ -46,10 +47,17 @@ class ShiprocketDashboardService
                 ->whereHas('exceptions', fn (Builder $query) => $query->where('type', 'ndr'))
                 ->count(),
             'cod_total' => (float) $this->codOrders($channelId)->where('ordered_at', '>=', now()->subDays(30))->sum('grand_total'),
-            'cod_available' => (float) $this->codOrders($channelId)->where('status', 'DELIVERED')->sum('grand_total'),
+            'cod_available' => (float) $this->codOrders($channelId)
+                ->where(function (Builder $query): void {
+                    $query
+                        ->where('status', OrderStatus::Delivered->value)
+                        ->orWhereHas('shipment', fn (Builder $shipment): Builder => $shipment->where('current_status', ShipmentStatus::Delivered->value));
+                })
+                ->sum('grand_total'),
             'cod_pending' => (float) $this->codOrders($channelId)
                 ->where('ordered_at', '<', now()->subDays(8))
-                ->whereNotIn('status', ['DELIVERED', 'CANCELLED', 'REFUNDED'])
+                ->whereNotIn('status', [OrderStatus::Delivered->value, OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
+                ->whereDoesntHave('shipment', fn (Builder $shipment): Builder => $shipment->where('current_status', ShipmentStatus::Delivered->value))
                 ->sum('grand_total'),
             'average_shipping_cost' => (float) (clone $orders)
                 ->where('ordered_at', '>=', now()->subDays(30))
@@ -66,7 +74,12 @@ class ShiprocketDashboardService
         return Order::query()
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->where(function (Builder $query): void {
-                $query->where('raw_payload->gateway', 'like', '%cod%')
+                $query
+                    ->whereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery (COD)')
+                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery')
+                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'COD')
+                    ->orWhere('raw_payload->gateway', 'like', '%cod%')
+                    ->orWhere('raw_payload->gateway', 'like', '%Cash on Delivery%')
                     ->orWhere('raw_payload->gateway', 'like', '%cash on delivery%')
                     ->orWhere('raw_payload->payment_gateway_names', 'like', '%cod%')
                     ->orWhere('raw_payload->payment_gateway_names', 'like', '%cash on delivery%');
