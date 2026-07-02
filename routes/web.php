@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ChannelDashboardController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\ErpModuleController;
+use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\IvrCallingController;
 use App\Http\Controllers\Admin\LeadController;
 use App\Http\Controllers\Admin\LeadStatusMasterController;
@@ -46,6 +47,8 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         Route::get('/shiprocket/{segment}', [ShiprocketOrderController::class, 'index'])->name('shiprocket.segment');
         Route::post('/shiprocket/sync/all', [ShiprocketOrderController::class, 'syncAll'])->name('shiprocket.sync-all');
         Route::post('/shiprocket/sync/{shipment}', [ShiprocketOrderController::class, 'syncShipment'])->name('shiprocket.sync-shipment');
+        Route::get('/inventory/{segment?}', [InventoryController::class, 'index'])->name('inventory.index');
+        Route::post('/inventory/sync-stock', [InventoryController::class, 'syncStock'])->name('inventory.sync-stock');
         Route::get('/payments', [ErpModuleController::class, 'payments'])->name('payments');
         Route::get('/customers', CustomerController::class)->name('customers');
         Route::get('/products', ProductMasterController::class)->name('products');
@@ -100,7 +103,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/sales/team/{user}', [SalesTeamController::class, 'show'])->name('sales.team.show');
     Route::get('/logout', [LoginController::class, 'logout'])->name('logout');
 
-    Route::view('/inventory-dashboard', 'crm.placeholder', ['title' => 'Inventory Dashboard'])->name('inventory-dashboard');
+    Route::redirect('/inventory-dashboard', '/admin/inventory/current-stock')->name('inventory-dashboard');
     Route::view('/service-dashboard', 'crm.placeholder', ['title' => 'Service Dashboard'])->name('service-dashboard');
 
     $placeholderRoutes = [

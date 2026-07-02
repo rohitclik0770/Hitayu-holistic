@@ -638,7 +638,9 @@
         $hasEmployeeModule = $canUseAttendance || $canUseLocationTracking;
         $hasInventoryModule =
             $canViewInventoryDashboard ||
+            user_can('orders.view') ||
             user_can([
+                'inventory.stock_ledger',
                 'inventory.po.generate',
                 'inventory.po.pending',
                 'inventory.po.generated',
@@ -743,6 +745,14 @@
                 'enabled' => $canViewShipments,
                 'show_in_header' => true,
             ],
+            [
+                'key' => 'inventory',
+                'label' => 'Inventory',
+                'icon' => 'ti ti-building-warehouse',
+                'url' => route('erp.inventory.index', 'current-stock'),
+                'enabled' => $hasInventoryModule,
+                'show_in_header' => true,
+            ],
             // [
             //     'key' => 'integrations',
             //     'label' => 'Integrations',
@@ -759,6 +769,7 @@
             request()->routeIs('shopify.dashboard') && $canViewOrders => 'orders',
             request()->routeIs('sales.*') && $canViewOrders => 'orders',
             request()->routeIs('erp.shiprocket.segment') && $canViewShipments => 'shiprocket',
+            request()->routeIs('erp.inventory.index') && $hasInventoryModule => 'inventory',
             default => null,
         };
         $allowedSectionKeys = collect($sidebarSections)->pluck('key')->all();
@@ -770,6 +781,7 @@
             'ecommerce' => route('ivr.dashboard'),
             'orders' => route('shopify.dashboard'),
             'shiprocket' => route('erp.shiprocket.segment', 'overview'),
+            'inventory' => route('erp.inventory.index', 'current-stock'),
             default => route('ivr.dashboard'),
         };
     @endphp
@@ -855,7 +867,7 @@
                         </li>
                     @endif
                     @if ($hasCrmMastersMenu)
-                    <li class="nav-item dropdown link-nav" data-section="all ecommerce sales orders shiprocket">
+                    <li class="nav-item dropdown link-nav" data-section="all ecommerce sales orders shiprocket inventory">
                         <a href="javascript:void(0);"
                             class="btn btn-success btn-md d-inline-flex align-items-center gap-1"
                             data-bs-toggle="dropdown" data-bs-auto-close="outside">
@@ -1127,7 +1139,7 @@
                         <li class="submenu-open">
                             <h6 class="submenu-hdr">Main</h6>
                             <ul>
-                                <li class="active" data-section="all sales ecommerce shiprocket integrations">
+                                <li class="active" data-section="all sales ecommerce shiprocket inventory integrations">
                                     <a href="{{ $dashboardRoute }}">
                                         <i class="ti ti-layout-grid fs-16 me-2"></i>
                                         <span>Dashboard</span>
@@ -1232,6 +1244,17 @@
                                     </ul>
                                 </li>
                                 @endif
+                                @if ($hasInventoryModule)
+                                <li class="submenu" data-section="inventory">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-building-warehouse fs-16 me-2"></i><span>Inventory</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('erp.inventory.index', 'current-stock') }}">Current Stock</a></li>
+                                        <li><a href="{{ route('erp.inventory.index', 'movements') }}">Stock Ledger</a></li>
+                                    </ul>
+                                </li>
+                                @endif
                                 @if ($hasCrmIntegrationsMenu)
                                 <li class="submenu" data-section="integrations">
                                     <a href="javascript:void(0);"><i
@@ -1251,7 +1274,7 @@
                                     </ul>
                                 </li>
                                 @endif
-                                <li data-section="all sales ecommerce shiprocket integrations masters">
+                                <li data-section="all sales ecommerce shiprocket inventory integrations masters">
                                     <a href="{{ route('logout') }}"><i
                                             class="ti ti-logout fs-16 me-2"></i><span>Logout</span> </a>
                                 </li>
