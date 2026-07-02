@@ -42,7 +42,7 @@ class AuthenticationStandardsTest extends TestCase
         $this->post(route('login.store'), [
             'email' => 'history@example.com',
             'password' => 'password',
-        ])->assertRedirect(route('dashboard'));
+        ])->assertRedirect(route('ivr.dashboard'));
 
         $this->assertDatabaseHas('login_histories', [
             'email' => 'history@example.com',

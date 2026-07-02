@@ -10,10 +10,10 @@ class LoginEntryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_dashboard_requires_login(): void
+    public function test_generic_dashboard_route_is_removed(): void
     {
         $this->get('/dashboard')
-            ->assertRedirect(route('login'));
+            ->assertNotFound();
     }
 
     public function test_user_can_login_and_reach_dashboard(): void
@@ -26,7 +26,7 @@ class LoginEntryTest extends TestCase
         $this->post(route('login.store'), [
             'email' => 'admin@example.com',
             'password' => 'password',
-        ])->assertRedirect(route('dashboard'));
+        ])->assertRedirect(route('ivr.dashboard'));
     }
 
     public function test_login_redirects_to_users_last_active_section_dashboard(): void

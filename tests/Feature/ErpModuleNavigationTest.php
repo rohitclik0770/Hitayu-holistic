@@ -101,7 +101,7 @@ class ErpModuleNavigationTest extends TestCase
             ->assertSee('Active');
 
         $this->actingAs($user)
-            ->get(route('dashboard'))
+            ->get(route('shopify.dashboard'))
             ->assertOk()
             ->assertSee(route('products'), false);
     }
@@ -115,7 +115,7 @@ class ErpModuleNavigationTest extends TestCase
         $salesUser->roles()->attach($role);
 
         $this->actingAs($user)
-            ->get(route('dashboard'))
+            ->get(route('shopify.dashboard'))
             ->assertOk()
             ->assertSee('Assigned Orders Dashboard')
             ->assertSee(route('erp.orders.segment', 'assigned-orders'), false)

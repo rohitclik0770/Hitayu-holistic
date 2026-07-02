@@ -770,7 +770,7 @@
             'ecommerce' => route('ivr.dashboard'),
             'orders' => route('shopify.dashboard'),
             'shiprocket' => route('erp.shiprocket.segment', 'overview'),
-            default => route('dashboard'),
+            default => route('ivr.dashboard'),
         };
     @endphp
     <!-- Main Wrapper -->
