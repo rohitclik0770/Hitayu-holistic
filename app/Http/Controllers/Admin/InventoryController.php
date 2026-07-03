@@ -19,11 +19,11 @@ class InventoryController extends Controller
         Request $request,
         InventoryService $inventoryService,
         EcommerceChannelService $channelService,
-        string $segment = 'current-stock'
+        string $segment = 'dashboard'
     ): View {
-        abort_unless(user_can(['inventory.current_stock', 'inventory.stock_ledger', 'orders.view']), 403);
+        abort_unless(user_can(['inventory.current_stock', 'orders.view']), 403);
 
-        $segment = in_array($segment, ['current-stock', 'movements'], true) ? $segment : 'current-stock';
+        $segment = in_array($segment, ['dashboard', 'current-stock'], true) ? $segment : 'dashboard';
         $channelId = $channelService->selectedId($request);
 
         return view('admin.inventory.index', $inventoryService->data($request, $segment, $channelId) + [

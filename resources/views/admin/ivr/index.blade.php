@@ -230,6 +230,102 @@
         .call-action-modal .select2-dropdown {
             z-index: 1060;
         }
+
+        .ivr-order-products {
+            border: 1px solid #e5ebf3;
+            border-radius: 8px;
+            background: #fbfcff;
+        }
+
+        .ivr-order-products__summary {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 12px 14px;
+        }
+
+        .ivr-order-products__meta {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .ivr-order-products__icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            color: #2563eb;
+            background: #eaf2ff;
+            font-size: 18px;
+            flex-shrink: 0;
+        }
+
+        .ivr-order-products__title {
+            color: #0f172a;
+            font-weight: 700;
+            line-height: 1.25;
+        }
+
+        .ivr-order-products__hint {
+            color: #64748b;
+            font-size: 12px;
+            line-height: 1.35;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 760px;
+        }
+
+        .ivr-products-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .ivr-products-toggle .ti-chevron-down {
+            transition: transform 0.2s ease;
+        }
+
+        .ivr-products-toggle[aria-expanded="true"] .ti-chevron-down {
+            transform: rotate(180deg);
+        }
+
+        .ivr-products-table-wrap {
+            border-top: 1px solid #e5ebf3;
+            padding: 0 14px 14px;
+        }
+
+        .ivr-products-table {
+            background: #ffffff;
+        }
+
+        .ivr-products-table th {
+            color: #475569;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .ivr-products-table td {
+            vertical-align: middle;
+        }
+
+        @media (max-width: 767.98px) {
+            .ivr-order-products__summary {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .ivr-order-products__hint {
+                max-width: 100%;
+            }
+        }
     </style>
 
     @php
@@ -318,6 +414,11 @@
                 $paymentLink = $call->actions->pluck('paymentLink')->filter()->last();
                 $isHandled = (bool) $call->handled_at;
                 $statusColor = $isHandled ? 'success' : ($call->assigned_to ? 'primary' : 'warning');
+                $orderItems = $order?->items ?? collect();
+                $orderItemCount = $orderItems->count();
+                $orderQuantity = $orderItems->sum('quantity');
+                $firstOrderItem = $orderItems->first();
+                $productsCollapseId = 'callProducts'.$call->id;
             @endphp
             <div class="col-12">
                 <div class="card mb-0">
@@ -383,29 +484,63 @@
                         </div>
 
                         @if ($order)
-                            <div class="table-responsive mt-3">
-                                <table class="table table-sm table-bordered mb-0">
-                                    <thead class="thead-light">
-                                        <tr>
-                                            <th>Item</th>
-                                            <th>SKU</th>
-                                            <th>Qty</th>
-                                            <th>Unit</th>
-                                            <th>Total</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($order->items as $item)
-                                            <tr>
-                                                <td>{{ $item->name }}</td>
-                                                <td>{{ $item->sku ?: '-' }}</td>
-                                                <td>{{ $item->quantity }}</td>
-                                                <td>Rs. {{ number_format($item->unit_price, 2) }}</td>
-                                                <td>Rs. {{ number_format($item->line_total, 2) }}</td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                            <div class="ivr-order-products mt-3">
+                                <div class="ivr-order-products__summary">
+                                    <div class="ivr-order-products__meta">
+                                        <span class="ivr-order-products__icon"><i class="ti ti-package"></i></span>
+                                        <div class="min-w-0">
+                                            <div class="ivr-order-products__title">
+                                                {{ $orderItemCount }} product{{ $orderItemCount === 1 ? '' : 's' }}
+                                                <span class="text-muted fw-normal">/ {{ number_format($orderQuantity) }} qty</span>
+                                            </div>
+                                            <div class="ivr-order-products__hint">
+                                                {{ $firstOrderItem?->name ?: 'No products added' }}
+                                                @if ($orderItemCount > 1)
+                                                    <span class="text-muted">+ {{ $orderItemCount - 1 }} more</span>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap justify-content-md-end">
+                                        <span class="badge bg-light text-dark border">Rs. {{ number_format($order->grand_total, 2) }}</span>
+                                        <button type="button" class="btn btn-sm btn-outline-primary ivr-products-toggle" data-bs-toggle="collapse" data-bs-target="#{{ $productsCollapseId }}" aria-expanded="false" aria-controls="{{ $productsCollapseId }}">
+                                            <span class="ivr-products-toggle-text">View products</span>
+                                            <i class="ti ti-chevron-down"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="collapse" id="{{ $productsCollapseId }}">
+                                    <div class="ivr-products-table-wrap">
+                                        <div class="table-responsive">
+                                            <table class="table table-sm table-bordered mb-0 ivr-products-table">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Item</th>
+                                                        <th>SKU</th>
+                                                        <th class="text-center">Qty</th>
+                                                        <th class="text-end">Unit</th>
+                                                        <th class="text-end">Total</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @forelse ($orderItems as $item)
+                                                        <tr>
+                                                            <td>{{ $item->name }}</td>
+                                                            <td>{{ $item->sku ?: '-' }}</td>
+                                                            <td class="text-center">{{ $item->quantity }}</td>
+                                                            <td class="text-end">Rs. {{ number_format($item->unit_price, 2) }}</td>
+                                                            <td class="text-end">Rs. {{ number_format($item->line_total, 2) }}</td>
+                                                        </tr>
+                                                    @empty
+                                                        <tr>
+                                                            <td colspan="5" class="text-center text-muted py-3">No products added to this order.</td>
+                                                        </tr>
+                                                    @endforelse
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         @endif
                     </div>
@@ -725,6 +860,14 @@
         document.addEventListener('DOMContentLoaded', function () {
             const catalog = window.ivrProductCatalog || [];
             const customers = window.ivrCustomerOptions || [];
+
+            jQuery('.collapse[id^="callProducts"]').on('show.bs.collapse hide.bs.collapse', function (event) {
+                const isOpening = event.type === 'show';
+                const $toggle = jQuery('[data-bs-target="#' + this.id + '"]');
+
+                $toggle.attr('aria-expanded', isOpening ? 'true' : 'false');
+                $toggle.find('.ivr-products-toggle-text').text(isOpening ? 'Hide products' : 'View products');
+            });
 
             function findProduct(id) {
                 return catalog.find((product) => String(product.id) === String(id));

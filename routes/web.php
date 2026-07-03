@@ -103,7 +103,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/sales/team/{user}', [SalesTeamController::class, 'show'])->name('sales.team.show');
     Route::get('/logout', [LoginController::class, 'logout'])->name('logout');
 
-    Route::redirect('/inventory-dashboard', '/admin/inventory/current-stock')->name('inventory-dashboard');
+    Route::redirect('/inventory-dashboard', '/admin/inventory/dashboard')->name('inventory-dashboard');
     Route::view('/service-dashboard', 'crm.placeholder', ['title' => 'Service Dashboard'])->name('service-dashboard');
 
     $placeholderRoutes = [

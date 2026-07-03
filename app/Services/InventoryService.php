@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use stdClass;
 
 class InventoryService
 {
@@ -42,14 +41,12 @@ class InventoryService
             ->get();
 
         $variantIds = $variants->pluck('id');
-        $ledgerBalances = $this->ledgerBalances($variantIds);
         $reservedQuantities = $this->reservedQuantities($variantIds);
 
         $stockRows = $variants
-            ->map(function (ProductVariant $variant) use ($ledgerBalances, $reservedQuantities): array {
-                $shopifyAvailable = (int) data_get($variant->meta, 'quantity_available', 0);
-                $hasLedger = $ledgerBalances->has($variant->id);
-                $onHand = $hasLedger ? (int) $ledgerBalances[$variant->id] : $shopifyAvailable;
+            ->map(function (ProductVariant $variant) use ($reservedQuantities): array {
+                $channelStock = (int) data_get($variant->meta, 'quantity_available', 0);
+                $onHand = $channelStock;
                 $reserved = (int) ($reservedQuantities[$variant->id] ?? 0);
                 $available = $onHand - $reserved;
 
@@ -58,7 +55,7 @@ class InventoryService
                     'product' => $variant->product,
                     'channel' => $variant->channel ?: $variant->product?->channel,
                     'sku' => $variant->sku ?: $variant->product?->sku,
-                    'shopify_available' => $shopifyAvailable,
+                    'channel_stock' => $channelStock,
                     'on_hand' => $onHand,
                     'reserved' => $reserved,
                     'available_to_promise' => $available,
@@ -74,26 +71,7 @@ class InventoryService
             'selectedChannelId' => $channelId,
             'stats' => $this->stats($stockRows),
             'stockRows' => $stockRows,
-            'recentMovements' => $this->recentMovements($channelId),
         ];
-    }
-
-    /**
-     * @param  Collection<int, int>  $variantIds
-     * @return Collection<int, int>
-     */
-    private function ledgerBalances(Collection $variantIds): Collection
-    {
-        if ($variantIds->isEmpty()) {
-            return collect();
-        }
-
-        return DB::table('stock_ledgers')
-            ->select('product_variant_id', DB::raw('SUM(quantity_delta) as balance'))
-            ->whereIn('product_variant_id', $variantIds)
-            ->groupBy('product_variant_id')
-            ->pluck('balance', 'product_variant_id')
-            ->map(fn ($balance): int => (int) $balance);
     }
 
     /**
@@ -143,32 +121,5 @@ class InventoryService
             'low_stock' => $stockRows->where('stock_status', 'low')->count(),
             'out_of_stock' => $stockRows->where('stock_status', 'out')->count(),
         ];
-    }
-
-    /**
-     * @return Collection<int, stdClass>
-     */
-    private function recentMovements(?int $channelId = null): Collection
-    {
-        return DB::table('stock_ledgers')
-            ->leftJoin('product_variants', 'product_variants.id', '=', 'stock_ledgers.product_variant_id')
-            ->leftJoin('products', 'products.id', '=', 'product_variants.product_id')
-            ->leftJoin('warehouses', 'warehouses.id', '=', 'stock_ledgers.warehouse_id')
-            ->leftJoin('orders', 'orders.id', '=', 'stock_ledgers.order_id')
-            ->leftJoin('users', 'users.id', '=', 'stock_ledgers.created_by')
-            ->when($channelId, fn ($query, int $channelId) => $query->where('product_variants.channel_id', $channelId))
-            ->select(
-                'stock_ledgers.*',
-                'products.name as product_name',
-                'product_variants.name as variant_name',
-                'product_variants.sku as variant_sku',
-                'product_variants.channel_id',
-                'warehouses.name as warehouse_name',
-                'orders.order_number',
-                'users.name as user_name'
-            )
-            ->latest('stock_ledgers.created_at')
-            ->limit(50)
-            ->get();
     }
 }

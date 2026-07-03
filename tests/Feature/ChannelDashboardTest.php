@@ -26,7 +26,7 @@ class ChannelDashboardTest extends TestCase
             ->assertSee(route('ivr.dashboard'), false)
             ->assertSee(route('shopify.dashboard'), false)
             ->assertSee(route('erp.shiprocket.segment', 'overview'), false)
-            ->assertSee(route('erp.inventory.index', 'current-stock'), false);
+            ->assertSee(route('erp.inventory.index', 'dashboard'), false);
     }
 
     public function test_confirmed_orders_keeps_shopify_orders_sidebar_section_active(): void

@@ -34,8 +34,17 @@
             min-width: 260px;
         }
 
-        .inventory-ledger-note {
-            max-width: 280px;
+        .inventory-mini-grid {
+            display: grid;
+            gap: 14px;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        }
+
+        .inventory-mini-card {
+            border: 1px solid rgba(15, 23, 42, .08);
+            border-radius: 14px;
+            padding: 16px;
+            background: #fff;
         }
     </style>
 
@@ -73,6 +82,108 @@
             </div>
         </div>
     </div>
+
+    @if ($segment === 'dashboard')
+        <div class="row g-4 mb-4">
+            <div class="col-xl-8">
+                <div class="card channel-panel h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+                            <div>
+                                <h5 class="mb-1">Inventory Health</h5>
+                            </div>
+                            <a href="{{ route('erp.inventory.index', ['segment' => 'current-stock', 'channel_id' => $selectedChannelId]) }}" class="btn btn-sm btn-outline-primary">
+                                <i class="ti ti-packages me-1"></i>Open Stock
+                            </a>
+                        </div>
+                        <div class="inventory-mini-grid">
+                            @foreach ([
+                                ['Channel Stock', $stockRows->sum('channel_stock'), 'ti ti-building-store', 'primary'],
+                                ['CRM Stock', $stats['on_hand'], 'ti ti-stack-2', 'success'],
+                                ['Order Hold', $stats['reserved'], 'ti ti-lock', 'warning'],
+                                ['Ready to Sell', $stats['available'], 'ti ti-circle-check', 'info'],
+                            ] as [$label, $value, $icon, $color])
+                                <div class="inventory-mini-card">
+                                    <span class="avatar avatar-lg rounded-3 bg-{{ $color }} bg-opacity-10 text-{{ $color }} mb-3">
+                                        <i class="{{ $icon }} fs-3"></i>
+                                    </span>
+                                    <h3 class="mb-1">{{ number_format($value) }}</h3>
+                                    <span class="text-muted">{{ $label }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-4">
+                <div class="card channel-panel h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="mb-0">Stock Alerts</h5>
+                            <span class="badge bg-warning-transparent text-warning">{{ number_format($stats['low_stock'] + $stats['out_of_stock']) }} alerts</span>
+                        </div>
+                        <div class="d-flex justify-content-between border-bottom py-3">
+                            <span class="text-muted">Low Stock</span>
+                            <strong>{{ number_format($stats['low_stock']) }}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between border-bottom py-3">
+                            <span class="text-muted">Out of Stock</span>
+                            <strong>{{ number_format($stats['out_of_stock']) }}</strong>
+                        </div>
+                        <div class="d-flex justify-content-between py-3">
+                            <span class="text-muted">Stock Lines</span>
+                            <strong>{{ number_format($stats['variants']) }}</strong>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-xl-12">
+                <div class="card channel-panel h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+                            <h5 class="mb-0">Stock Attention</h5>
+                            <a href="{{ route('erp.inventory.index', ['segment' => 'current-stock', 'status' => 'low', 'channel_id' => $selectedChannelId]) }}">View low stock</a>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table channel-table align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Product</th>
+                                        <th>Channel</th>
+                                        <th class="text-end">Ready</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse ($stockRows->whereIn('stock_status', ['low', 'out'])->take(8) as $row)
+                                        @php
+                                            $statusClass = $row['stock_status'] === 'out' ? 'danger' : 'warning';
+                                        @endphp
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold">{{ $row['product']?->name ?? $row['variant']->name ?? 'Product' }}</div>
+                                                <div class="text-muted small">{{ $row['sku'] ?: '-' }}</div>
+                                            </td>
+                                            <td>{{ $row['channel']?->displayName() ?? 'Unassigned' }}</td>
+                                            <td class="text-end fw-semibold">{{ number_format($row['available_to_promise']) }}</td>
+                                            <td><span class="badge bg-{{ $statusClass }}">{{ str($row['stock_status'])->title() }}</span></td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="4" class="text-center text-muted py-4">No stock alerts right now.</td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 
     @if ($segment === 'current-stock')
         <div class="card channel-panel mb-4">
@@ -143,7 +254,7 @@
                                     </td>
                                     <td>{{ $row['channel']?->displayName() ?? 'Unassigned' }}</td>
                                     <td>{{ $row['sku'] ?: '-' }}</td>
-                                    <td class="text-end">{{ number_format($row['shopify_available']) }}</td>
+                                    <td class="text-end">{{ number_format($row['channel_stock']) }}</td>
                                     <td class="text-end fw-semibold">{{ number_format($row['on_hand']) }}</td>
                                     <td class="text-end">{{ number_format($row['reserved']) }}</td>
                                     <td class="text-end fw-semibold">{{ number_format($row['available_to_promise']) }}</td>
@@ -165,59 +276,4 @@
         </div>
     @endif
 
-    @if ($segment === 'movements')
-        <div class="card channel-panel">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
-                    <h5 class="mb-0">Stock Ledger</h5>
-                    <span class="badge bg-primary-transparent text-primary">Latest movements</span>
-                </div>
-                <div class="table-responsive">
-                    <table class="table channel-table align-middle mb-0">
-                        <thead>
-                            <tr>
-                                <th>Date</th>
-                                <th>Product</th>
-                                <th>Channel</th>
-                                <th>Warehouse</th>
-                                <th>Movement</th>
-                                <th class="text-end">Qty</th>
-                                <th class="text-end">Balance</th>
-                                <th>Order</th>
-                                <th>User</th>
-                                <th>Note</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($recentMovements as $movement)
-                                <tr>
-                                    <td>{{ $movement->created_at ? \Carbon\Carbon::parse($movement->created_at)->format('d M, h:i A') : '-' }}</td>
-                                    <td>
-                                        <div class="fw-semibold">{{ $movement->product_name ?? 'Product' }}</div>
-                                        <div class="text-muted small">{{ $movement->variant_sku ?: $movement->variant_name ?: '-' }}</div>
-                                    </td>
-                                    <td>
-                                        {{ $channelOptions->firstWhere('id', $movement->channel_id)?->displayName() ?? 'Unassigned' }}
-                                    </td>
-                                    <td>{{ $movement->warehouse_name ?: 'Unassigned' }}</td>
-                                    <td>{{ str($movement->movement_type)->replace('_', ' ')->title() }}</td>
-                                    <td class="text-end {{ (int) $movement->quantity_delta < 0 ? 'text-danger' : 'text-success' }} fw-semibold">
-                                        {{ (int) $movement->quantity_delta > 0 ? '+' : '' }}{{ number_format((int) $movement->quantity_delta) }}
-                                    </td>
-                                    <td class="text-end">{{ number_format((int) $movement->balance_after) }}</td>
-                                    <td>{{ $movement->order_number ?: '-' }}</td>
-                                    <td>{{ $movement->user_name ?: '-' }}</td>
-                                    <td class="inventory-ledger-note">{{ $movement->note ?: '-' }}</td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="10" class="text-center text-muted py-4">No stock movements have been recorded yet.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    @endif
 @endsection

@@ -43,7 +43,7 @@ class LoginController extends Controller
             'ecommerce' => route('ivr.dashboard'),
             'orders' => route('shopify.dashboard'),
             'shiprocket' => route('erp.shiprocket.segment', 'overview'),
-            'inventory' => route('erp.inventory.index', 'current-stock'),
+            'inventory' => route('erp.inventory.index', 'dashboard'),
             default => route('ivr.dashboard'),
         };
     }

@@ -640,7 +640,6 @@
             $canViewInventoryDashboard ||
             user_can('orders.view') ||
             user_can([
-                'inventory.stock_ledger',
                 'inventory.po.generate',
                 'inventory.po.pending',
                 'inventory.po.generated',
@@ -749,7 +748,7 @@
                 'key' => 'inventory',
                 'label' => 'Inventory',
                 'icon' => 'ti ti-building-warehouse',
-                'url' => route('erp.inventory.index', 'current-stock'),
+                'url' => route('erp.inventory.index', 'dashboard'),
                 'enabled' => $hasInventoryModule,
                 'show_in_header' => true,
             ],
@@ -781,7 +780,7 @@
             'ecommerce' => route('ivr.dashboard'),
             'orders' => route('shopify.dashboard'),
             'shiprocket' => route('erp.shiprocket.segment', 'overview'),
-            'inventory' => route('erp.inventory.index', 'current-stock'),
+            'inventory' => route('erp.inventory.index', 'dashboard'),
             default => route('ivr.dashboard'),
         };
     @endphp
@@ -1251,7 +1250,6 @@
                                             class="menu-arrow"></span></a>
                                     <ul>
                                         <li><a href="{{ route('erp.inventory.index', 'current-stock') }}">Current Stock</a></li>
-                                        <li><a href="{{ route('erp.inventory.index', 'movements') }}">Stock Ledger</a></li>
                                     </ul>
                                 </li>
                                 @endif

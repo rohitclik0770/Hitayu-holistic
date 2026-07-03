@@ -9,14 +9,13 @@ use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class InventoryModuleTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_inventory_module_shows_current_stock_and_stock_ledger(): void
+    public function test_inventory_module_shows_dashboard_and_current_stock(): void
     {
         $user = $this->crmAdminUser();
         $product = Product::create([
@@ -24,54 +23,34 @@ class InventoryModuleTest extends TestCase
             'sku' => 'BRAIN-CARE',
             'status' => 'active',
         ]);
-        $variant = ProductVariant::create([
+        ProductVariant::create([
             'product_id' => $product->id,
             'sku' => 'BRAIN-CARE-1',
             'name' => 'Default Title',
             'price' => 499,
-            'meta' => ['quantity_available' => 8],
+            'meta' => ['quantity_available' => 3],
         ]);
 
-        $warehouseId = DB::table('warehouses')->insertGetId([
-            'name' => 'Hitayu Main Warehouse',
-            'code' => 'HITAYU-MAIN',
-            'pickup_location' => 'Indore',
-            'pincode' => '452001',
-            'is_active' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        DB::table('stock_ledgers')->insert([
-            'product_variant_id' => $variant->id,
-            'warehouse_id' => $warehouseId,
-            'movement_type' => 'stock_in',
-            'quantity_delta' => 12,
-            'balance_after' => 12,
-            'note' => 'Opening balance',
-            'created_by' => $user->id,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $this->actingAs($user)
+            ->get(route('erp.inventory.index', 'dashboard'))
+            ->assertOk()
+            ->assertSee('Hitayu Inventory')
+            ->assertSee('Inventory Health')
+            ->assertSee('Stock Attention')
+            ->assertSee('Ready to Sell')
+            ->assertSee('Brainiac Care')
+            ->assertDontSee('Stock Ledger');
 
         $this->actingAs($user)
             ->get(route('erp.inventory.index', 'current-stock'))
             ->assertOk()
-            ->assertSee('Hitayu Inventory')
             ->assertSee('Hitayu Current Stock')
             ->assertSee('Brainiac Care')
             ->assertSee('BRAIN-CARE-1')
             ->assertSee('Current Stock')
-            ->assertSee('Stock Ledger')
+            ->assertDontSee('Stock Ledger')
             ->assertDontSee('Calling Orders')
             ->assertDontSee('Warehouses');
-
-        $this->actingAs($user)
-            ->get(route('erp.inventory.index', 'movements'))
-            ->assertOk()
-            ->assertSee('Stock Ledger')
-            ->assertSee('Opening balance')
-            ->assertSee('Hitayu Main Warehouse');
     }
 
     public function test_inventory_header_tab_renders_after_shiprocket(): void
@@ -80,9 +59,9 @@ class InventoryModuleTest extends TestCase
 
         $html = $this->actingAs($user)->get(route('shopify.dashboard'))->getContent();
 
-        $this->assertStringContainsString(route('erp.inventory.index', 'current-stock'), $html);
+        $this->assertStringContainsString(route('erp.inventory.index', 'dashboard'), $html);
         $this->assertLessThan(
-            strpos($html, route('erp.inventory.index', 'current-stock')),
+            strpos($html, route('erp.inventory.index', 'dashboard')),
             strpos($html, route('erp.shiprocket.segment', 'overview')),
             'Inventory tab should render after Shiprocket.'
         );

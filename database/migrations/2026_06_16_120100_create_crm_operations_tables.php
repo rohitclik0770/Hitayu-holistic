@@ -28,19 +28,6 @@ return new class extends Migration
             $table->unique(['warehouse_id', 'code']);
         });
 
-        Schema::create('stock_ledgers', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('product_variant_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('warehouse_id')->nullable()->constrained()->nullOnDelete();
-            $table->foreignId('order_id')->nullable()->constrained()->nullOnDelete();
-            $table->string('movement_type')->index();
-            $table->integer('quantity_delta');
-            $table->integer('balance_after')->default(0);
-            $table->text('note')->nullable();
-            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
-            $table->timestamps();
-        });
-
         Schema::create('stock_reservations', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('order_id')->constrained()->cascadeOnDelete();
@@ -107,7 +94,6 @@ return new class extends Migration
         Schema::dropIfExists('shipment_tracking_events');
         Schema::dropIfExists('shipments');
         Schema::dropIfExists('stock_reservations');
-        Schema::dropIfExists('stock_ledgers');
         Schema::dropIfExists('warehouse_bins');
         Schema::dropIfExists('warehouses');
     }
