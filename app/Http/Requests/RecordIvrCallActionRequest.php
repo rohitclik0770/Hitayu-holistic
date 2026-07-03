@@ -63,6 +63,29 @@ class RecordIvrCallActionRequest extends FormRequest
                 $validator->errors()->add('customer_phone', 'Phone or email is required to send a payment link.');
             }
 
+            if ($this->createsOrderForDelivery()) {
+                foreach ([
+                    'customer_name' => 'Customer name is required before creating an IVR order.',
+                    'customer_phone' => 'Customer phone is required before creating an IVR order.',
+                    'address1' => 'Delivery address is required before creating an IVR order.',
+                    'city' => 'Delivery city is required before creating an IVR order.',
+                    'state' => 'Delivery state is required before creating an IVR order.',
+                    'pincode' => 'Delivery PIN code is required before creating an IVR order.',
+                ] as $field => $message) {
+                    if (! $this->filled($field)) {
+                        $validator->errors()->add($field, $message);
+                    }
+                }
+
+                if ($this->filled('customer_phone') && strlen(preg_replace('/\D+/', '', (string) $this->input('customer_phone'))) < 10) {
+                    $validator->errors()->add('customer_phone', 'Enter a valid customer phone number.');
+                }
+
+                if ($this->filled('pincode') && ! preg_match('/^\d{6}$/', preg_replace('/\D+/', '', (string) $this->input('pincode')) ?: '')) {
+                    $validator->errors()->add('pincode', 'Enter a valid 6-digit delivery PIN code.');
+                }
+            }
+
             $items = $this->normalizedProductItems();
 
             foreach ($items as $index => $item) {
@@ -116,5 +139,10 @@ class RecordIvrCallActionRequest extends FormRequest
         }
 
         return false;
+    }
+
+    private function createsOrderForDelivery(): bool
+    {
+        return in_array($this->input('action'), ['pay_now', 'partial_payment', 'pay_later'], true);
     }
 }

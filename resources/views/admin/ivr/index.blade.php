@@ -715,11 +715,11 @@
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label">Customer Name</label>
-                                        <input type="text" name="customer_name" class="form-control ivr-customer-name" value="{{ $customer?->name }}">
+                                        <input type="text" name="customer_name" class="form-control ivr-customer-name" value="{{ $customer?->name }}" data-shipment-required="1">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label">WhatsApp / Phone</label>
-                                        <input type="text" name="customer_phone" class="form-control ivr-customer-phone" value="{{ $customer?->phone ?: $call->customer_number }}">
+                                        <input type="text" name="customer_phone" class="form-control ivr-customer-phone" value="{{ $customer?->phone ?: $call->customer_number }}" data-shipment-required="1" inputmode="tel">
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label">Email</label>
@@ -753,7 +753,7 @@
                                 <div class="row g-3">
                                     <div class="col-md-4">
                                         <label class="form-label">Address</label>
-                                        <input type="text" name="address1" class="form-control ivr-address1" value="{{ $address?->address1 }}">
+                                        <input type="text" name="address1" class="form-control ivr-address1" value="{{ $address?->address1 }}" data-shipment-required="1">
                                     </div>
                                     <div class="col-md-3">
                                         <label class="form-label">Address 2</label>
@@ -761,15 +761,15 @@
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">City</label>
-                                        <input type="text" name="city" class="form-control ivr-city" value="{{ $address?->city }}">
+                                        <input type="text" name="city" class="form-control ivr-city" value="{{ $address?->city }}" data-shipment-required="1">
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">State</label>
-                                        <input type="text" name="state" class="form-control ivr-state" value="{{ $address?->state }}">
+                                        <input type="text" name="state" class="form-control ivr-state" value="{{ $address?->state }}" data-shipment-required="1">
                                     </div>
                                     <div class="col-md-1">
                                         <label class="form-label">PIN</label>
-                                        <input type="text" name="pincode" class="form-control ivr-pincode" value="{{ $address?->pincode }}">
+                                        <input type="text" name="pincode" class="form-control ivr-pincode" value="{{ $address?->pincode }}" data-shipment-required="1" inputmode="numeric" pattern="[0-9]{6}" maxlength="6">
                                     </div>
                                 </div>
                             </div>
@@ -1194,10 +1194,14 @@
                     const help = form.querySelector('.ivr-action-help');
 
                     const requiresPayment = ['pay_now', 'partial_payment'].includes(action);
+                    const createsDeliveryOrder = ['pay_now', 'partial_payment', 'pay_later'].includes(action);
                     const amountInput = form.querySelector('.ivr-amount-input');
 
                     paymentPanel.classList.toggle('d-none', !requiresPayment);
                     followupPanel.classList.toggle('d-none', action !== 'follow_up');
+                    form.querySelectorAll('[data-shipment-required]').forEach((input) => {
+                        input.required = createsDeliveryOrder;
+                    });
 
                     if (amountInput) {
                         amountInput.disabled = !requiresPayment;
@@ -1209,9 +1213,9 @@
                     }
 
                     const messages = {
-                        pay_now: 'The linked order will be updated, then a full PayU payment link will be queued for WhatsApp and email.',
-                        partial_payment: 'The linked order will be updated. Enter the amount to collect now; the balance stays pending as COD.',
-                        pay_later: 'The linked order will be updated and kept as COD with payment pending.',
+                        pay_now: 'Customer and delivery address are required. The linked order will be updated, then a full PayU payment link will be queued for WhatsApp and email.',
+                        partial_payment: 'Customer and delivery address are required. Enter the amount to collect now; the balance stays pending as COD.',
+                        pay_later: 'Customer and delivery address are required. The linked order will be updated and kept as COD with payment pending.',
                         follow_up: 'No order will be placed. Save a follow-up date and remarks.',
                         cancel: 'The linked order will be cancelled with these remarks when an order is attached.'
                     };
