@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Jobs\SendNotificationJob;
 use App\Models\Customer;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
@@ -18,8 +17,7 @@ use Illuminate\Support\Str;
 class IvrCallService
 {
     public function __construct(
-        private readonly PayUService $payUService,
-        private readonly NotificationService $notificationService,
+        private readonly PaymentLinkDeliveryService $paymentLinkDeliveryService,
         private readonly IvrOrderMutationService $ivrOrderMutationService,
     ) {}
 
@@ -277,34 +275,20 @@ class IvrCallService
 
     private function paymentLinkForAction(Order $order, string $action, float $requestedAmount): PaymentLink
     {
-        $link = $this->payUService->generatePaymentLink($order);
+        $amount = $action === 'partial_payment' && $requestedAmount > 0 && $requestedAmount < (float) $order->grand_total
+            ? $requestedAmount
+            : null;
 
-        if ($action === 'partial_payment' && $requestedAmount > 0 && $requestedAmount < (float) $order->grand_total) {
-            $link->update(['amount' => $requestedAmount]);
-        }
-
-        return $link->fresh();
+        return $this->paymentLinkDeliveryService->create($order, $amount);
     }
 
     private function queuePaymentLinkNotifications(Order $order, ?Customer $customer, PaymentLink $paymentLink, string $action): void
     {
-        $payload = [
-            'order_number' => $order->order_number,
-            'amount' => $paymentLink->amount,
-            'currency' => $order->currency ?: 'INR',
-            'payment_link' => $paymentLink->url,
-            'payment_type' => $action === 'partial_payment' ? 'partial_payment' : 'full_payment',
-        ];
-
-        if ($customer?->phone) {
-            $log = $this->notificationService->queue('whatsapp', 'payment_link', $order->id, $customer->id, $customer->phone, $payload);
-            SendNotificationJob::dispatch($log->id);
-        }
-
-        if ($customer?->email) {
-            $log = $this->notificationService->queue('email', 'payment_link', $order->id, $customer->id, $customer->email, $payload);
-            SendNotificationJob::dispatch($log->id);
-        }
+        $this->paymentLinkDeliveryService->send(
+            $order->setRelation('customer', $customer ?: $order->customer),
+            $paymentLink,
+            $action === 'partial_payment' ? 'partial_payment' : 'full_payment',
+        );
     }
 
     /**

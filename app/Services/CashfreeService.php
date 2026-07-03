@@ -15,12 +15,13 @@ class CashfreeService
         private readonly PaymentService $paymentService,
     ) {}
 
-    public function generatePaymentLink(Order $order): PaymentLink
+    public function generatePaymentLink(Order $order, ?float $amount = null): PaymentLink
     {
         $paymentLink = $this->paymentService->createPaymentLink(
             $order,
             'cashfree',
-            url('/cashfree/checkout/'.$order->id)
+            url('/cashfree/checkout/'.$order->id),
+            $amount,
         );
 
         $providerOrderId = $this->providerOrderId($paymentLink);

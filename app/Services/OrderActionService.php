@@ -21,8 +21,7 @@ class OrderActionService
     public function __construct(
         private readonly OrderAssignmentService $orderAssignmentService,
         private readonly OrderWorkflowService $orderWorkflowService,
-        private readonly PayUService $payUService,
-        private readonly CashfreeService $cashfreeService,
+        private readonly PaymentLinkDeliveryService $paymentLinkDeliveryService,
         private readonly ShiprocketService $shiprocketService,
     ) {}
 
@@ -39,10 +38,14 @@ class OrderActionService
 
         $this->markConverted($order, $remarks);
 
-        return $order->paymentLinks()
+        $paymentLink = $order->paymentLinks()
             ->whereIn('status', ['created', 'sent'])
             ->latest('id')
-            ->first() ?: $this->generatePaymentLink($order->fresh());
+            ->first() ?: $this->paymentLinkDeliveryService->create($order->fresh());
+
+        $this->paymentLinkDeliveryService->send($paymentLink->order ?: $order->fresh('customer'), $paymentLink);
+
+        return $paymentLink->fresh();
     }
 
     public function payLater(Order $order, string $remarks): Order
@@ -110,14 +113,6 @@ class OrderActionService
 
             return $transaction->fresh();
         });
-    }
-
-    private function generatePaymentLink(Order $order): PaymentLink
-    {
-        return match (strtolower((string) config('services.payment_provider', 'payu'))) {
-            'cashfree' => $this->cashfreeService->generatePaymentLink($order),
-            default => $this->payUService->generatePaymentLink($order),
-        };
     }
 
     public function reject(Order $order, string $remarks): Order

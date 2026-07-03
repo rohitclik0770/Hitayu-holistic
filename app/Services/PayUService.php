@@ -12,12 +12,13 @@ class PayUService
         private readonly PaymentService $paymentService,
     ) {}
 
-    public function generatePaymentLink(Order $order): PaymentLink
+    public function generatePaymentLink(Order $order, ?float $amount = null): PaymentLink
     {
         return $this->paymentService->createPaymentLink(
             $order,
             'payu',
-            url('/payu/checkout/'.$order->id)
+            url('/payu/checkout/'.$order->id),
+            $amount,
         );
     }
 

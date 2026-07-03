@@ -15,8 +15,6 @@ class SendNotificationJob implements ShouldQueue
 
     public function handle(NotificationService $service): void
     {
-        $service->markSent(NotificationLog::findOrFail($this->notificationLogId), [
-            'message' => 'Provider integration pending.',
-        ]);
+        $service->sendQueued(NotificationLog::findOrFail($this->notificationLogId));
     }
 }

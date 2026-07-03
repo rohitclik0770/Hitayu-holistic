@@ -4,9 +4,16 @@ namespace Tests\Feature;
 
 use App\Enums\PaymentStatus;
 use App\Jobs\ProcessPaymentWebhookJob;
+use App\Jobs\SendNotificationJob;
+use App\Models\Customer;
+use App\Models\IvrCall;
+use App\Models\NotificationLog;
 use App\Models\Order;
 use App\Models\PaymentLink;
 use App\Models\PaymentWebhookEvent;
+use App\Models\User;
+use App\Services\IvrCallService;
+use App\Services\OrderActionService;
 use App\Services\CashfreeService;
 use App\Services\PaymentGatewayService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,6 +51,217 @@ class PaymentGatewayTest extends TestCase
         Http::assertSent(fn ($request): bool => $request->hasHeader('x-client-id', 'test-app')
             && $request['order_amount'] === '499.00'
             && $request['order_currency'] === 'INR');
+    }
+
+    public function test_pay_now_queues_payment_link_notifications_for_customer(): void
+    {
+        Queue::fake();
+        config([
+            'services.payment_provider' => 'payu',
+            'services.notifications.payment_links_enabled' => true,
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'Riya Customer',
+            'email' => 'riya@example.com',
+            'phone' => '+919810244068',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'grand_total' => 499.00,
+            'currency' => 'INR',
+        ]);
+
+        $paymentLink = app(OrderActionService::class)->payNow($order, 'Customer requested payment link.');
+
+        $this->assertSame('sent', $paymentLink->refresh()->status);
+        $this->assertDatabaseHas('notification_logs', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'whatsapp',
+            'event' => 'payment_link',
+            'recipient' => '+919810244068',
+            'status' => 'queued',
+        ]);
+        $this->assertDatabaseHas('notification_logs', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'email',
+            'event' => 'payment_link',
+            'recipient' => 'riya@example.com',
+            'status' => 'queued',
+        ]);
+        Queue::assertPushed(SendNotificationJob::class, 2);
+
+        app(OrderActionService::class)->payNow($order->refresh(), 'Customer requested payment link again.');
+
+        $this->assertDatabaseCount('notification_logs', 2);
+        Queue::assertPushed(SendNotificationJob::class, 2);
+    }
+
+    public function test_payment_link_notifications_are_disabled_by_default(): void
+    {
+        Queue::fake();
+        config([
+            'services.payment_provider' => 'payu',
+            'services.notifications.payment_links_enabled' => false,
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'Silent Customer',
+            'email' => 'silent@example.com',
+            'phone' => '+919810244068',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'grand_total' => 499.00,
+            'currency' => 'INR',
+        ]);
+
+        $paymentLink = app(OrderActionService::class)->payNow($order, 'Customer requested payment link.');
+
+        $this->assertSame('created', $paymentLink->refresh()->status);
+        $this->assertDatabaseCount('notification_logs', 0);
+        Queue::assertNotPushed(SendNotificationJob::class);
+    }
+
+    public function test_ivr_partial_payment_uses_configured_provider_and_requested_amount_before_sending(): void
+    {
+        Queue::fake();
+        config([
+            'services.payment_provider' => 'cashfree',
+            'services.notifications.payment_links_enabled' => true,
+            'services.cashfree.app_id' => '',
+            'services.cashfree.secret_key' => '',
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'IVR Customer',
+            'email' => 'ivr@example.com',
+            'phone' => '+919810244068',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'grand_total' => 999.00,
+            'currency' => 'INR',
+        ]);
+        $call = IvrCall::create([
+            'customer_id' => $customer->id,
+            'order_id' => $order->id,
+            'provider' => 'exotel',
+            'call_reference' => 'CALL-PARTIAL-1',
+            'direction' => 'inbound',
+            'customer_number' => $customer->phone,
+            'status' => 'answered',
+            'started_at' => now(),
+        ]);
+        $user = User::factory()->create();
+
+        $action = app(IvrCallService::class)->recordAction($call, $user, [
+            'action' => 'partial_payment',
+            'amount' => 299.00,
+            'remarks' => 'Customer will pay partial now.',
+        ]);
+
+        $paymentLink = $action->paymentLink;
+        $this->assertSame('cashfree', $paymentLink->provider);
+        $this->assertSame(299.00, (float) $paymentLink->amount);
+        $this->assertSame('sent', $paymentLink->status);
+        $this->assertDatabaseHas('notification_logs', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'whatsapp',
+            'recipient' => '+919810244068',
+        ]);
+        $this->assertDatabaseHas('notification_logs', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'email',
+            'recipient' => 'ivr@example.com',
+        ]);
+        Queue::assertPushed(SendNotificationJob::class, 2);
+    }
+
+    public function test_notification_job_sends_payment_link_email_with_laravel_mailer(): void
+    {
+        config(['mail.default' => 'array']);
+
+        $customer = Customer::create([
+            'name' => 'Email Customer',
+            'email' => 'email@example.com',
+            'phone' => '+919810244068',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'order_number' => '#EMAIL-1',
+            'grand_total' => 499.00,
+            'currency' => 'INR',
+        ]);
+        $log = NotificationLog::create([
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'email',
+            'event' => 'payment_link',
+            'recipient' => 'email@example.com',
+            'status' => 'queued',
+            'payload' => [
+                'order_number' => '#EMAIL-1',
+                'amount' => 499.00,
+                'currency' => 'INR',
+                'payment_link' => 'https://example.test/pay',
+            ],
+        ]);
+
+        app(SendNotificationJob::class, ['notificationLogId' => $log->id])->handle(app(\App\Services\NotificationService::class));
+
+        $this->assertDatabaseHas('notification_logs', [
+            'id' => $log->id,
+            'status' => 'sent',
+        ]);
+        $this->assertSame('laravel_mail', data_get($log->refresh()->provider_response, 'provider'));
+    }
+
+    public function test_notification_job_sends_whatsapp_when_configured(): void
+    {
+        config([
+            'services.whatsapp.access_token' => 'wa-token',
+            'services.whatsapp.phone_number_id' => '123456',
+            'services.whatsapp.api_version' => 'v20.0',
+            'services.whatsapp.base_url' => 'https://graph.facebook.com',
+        ]);
+        Http::fake([
+            'https://graph.facebook.com/v20.0/123456/messages' => Http::response([
+                'messages' => [['id' => 'wamid.test']],
+            ]),
+        ]);
+
+        $customer = Customer::create(['name' => 'WhatsApp Customer', 'phone' => '+919810244068']);
+        $order = Order::factory()->create(['customer_id' => $customer->id, 'order_number' => '#WA-1']);
+        $log = NotificationLog::create([
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'whatsapp',
+            'event' => 'payment_link',
+            'recipient' => '+919810244068',
+            'status' => 'queued',
+            'payload' => [
+                'order_number' => '#WA-1',
+                'amount' => 299.00,
+                'currency' => 'INR',
+                'payment_link' => 'https://example.test/pay',
+            ],
+        ]);
+
+        app(SendNotificationJob::class, ['notificationLogId' => $log->id])->handle(app(\App\Services\NotificationService::class));
+
+        $this->assertDatabaseHas('notification_logs', [
+            'id' => $log->id,
+            'status' => 'sent',
+        ]);
+        Http::assertSent(fn ($request): bool => $request->hasHeader('Authorization', 'Bearer wa-token')
+            && $request['messaging_product'] === 'whatsapp'
+            && $request['to'] === '919810244068'
+            && str_contains($request['text']['body'], 'https://example.test/pay'));
     }
 
     public function test_cashfree_webhook_requires_valid_signature(): void
