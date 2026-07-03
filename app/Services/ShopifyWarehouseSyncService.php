@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\EcommerceChannel;
 use App\Models\Warehouse;
 use Illuminate\Support\Arr;
+use RuntimeException;
+use Throwable;
 
 class ShopifyWarehouseSyncService
 {
@@ -26,7 +28,16 @@ class ShopifyWarehouseSyncService
         $synced = 0;
 
         foreach ($channels as $channel) {
-            $response = $this->client->getForDomain((string) $channel->store_domain, 'locations.json');
+            try {
+                $response = $this->client->getForDomain((string) $channel->store_domain, 'locations.json');
+            } catch (Throwable $exception) {
+                throw new RuntimeException(sprintf(
+                    'Shopify channel "%s" (%s) could not be synced. Check that this channel uses the same store as SHOPIFY_ADMIN_ACCESS_TOKEN, or deactivate/update the channel store domain. Shopify said: %s',
+                    $channel->displayName(),
+                    (string) $channel->store_domain,
+                    $exception->getMessage()
+                ), 0, $exception);
+            }
 
             foreach ($this->arrayList(Arr::get($response['body'], 'locations', [])) as $location) {
                 $this->upsertWarehouse($channel, $location);

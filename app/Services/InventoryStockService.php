@@ -12,6 +12,7 @@ use App\Models\WebhookLog;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class InventoryStockService
 {
@@ -240,7 +241,7 @@ class InventoryStockService
      */
     private function ledger(ProductVariant $variant, int $previousStock, int $updatedStock, int $quantityDelta, string $sourceChannel, ?Order $order, ?string $note, array $meta, string $actorType, ?string $referenceId, ?Warehouse $warehouse = null): StockLedger
     {
-        return StockLedger::create([
+        $attributes = [
             'product_id' => $variant->product_id,
             'product_variant_id' => $variant->id,
             'channel_id' => $variant->channel_id ?: $variant->product?->channel_id,
@@ -258,7 +259,17 @@ class InventoryStockService
             'created_by' => $actorType === 'user' ? $this->currentUserId() : null,
             'note' => $note,
             'meta' => $meta,
-        ]);
+        ];
+
+        if (Schema::hasColumn('stock_ledgers', 'quantity_delta')) {
+            $attributes['quantity_delta'] = $quantityDelta;
+        }
+
+        if (Schema::hasColumn('stock_ledgers', 'balance_after')) {
+            $attributes['balance_after'] = $updatedStock;
+        }
+
+        return StockLedger::create($attributes);
     }
 
     /**

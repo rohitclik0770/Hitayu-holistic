@@ -15,8 +15,10 @@ use App\Models\Warehouse;
 use App\Services\InventoryStockService;
 use App\Services\OrderWorkflowService;
 use Database\Seeders\CrmPermissionSeeder;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class InventoryModuleTest extends TestCase
@@ -145,6 +147,39 @@ class InventoryModuleTest extends TestCase
             ->assertSee('Brainiac Care')
             ->assertSee('IVR12345')
             ->assertSee('Return / Cancellation');
+    }
+
+    public function test_stock_ledger_writes_legacy_quantity_columns_when_present(): void
+    {
+        $user = $this->crmAdminUser();
+        Schema::table('stock_ledgers', function (Blueprint $table): void {
+            $table->integer('quantity_delta');
+            $table->integer('balance_after');
+        });
+
+        $product = Product::create([
+            'name' => 'Brainiac Care',
+            'sku' => 'BRAIN-CARE',
+            'status' => 'active',
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'sku' => 'BRAIN-CARE-1',
+            'name' => 'Default Title',
+            'price' => 499,
+            'meta' => ['quantity_available' => 10],
+        ]);
+
+        $this->actingAs($user);
+        app(InventoryStockService::class)->adjustVariant($variant, -2, 'Shopify Order', null, 'Legacy ledger compatibility.');
+
+        $this->assertDatabaseHas('stock_ledgers', [
+            'product_variant_id' => $variant->id,
+            'quantity_changed' => 2,
+            'quantity_delta' => -2,
+            'balance_after' => 8,
+            'movement_type' => 'debit',
+        ]);
     }
 
     public function test_inventory_header_tab_renders_after_shiprocket(): void
