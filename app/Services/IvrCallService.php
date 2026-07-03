@@ -79,6 +79,12 @@ class IvrCallService
             if (in_array($action, ['pay_now', 'partial_payment'], true) && $order) {
                 $paymentLink = $this->paymentLinkForAction($order, $action, (float) ($data['amount'] ?? 0));
                 $this->queuePaymentLinkNotifications($order, $customer, $paymentLink, $action);
+                $order = $this->ivrOrderMutationService->createShiprocketHandoff(
+                    $order,
+                    $action,
+                    (string) ($data['remarks'] ?? 'IVR order created. Shiprocket handoff created.'),
+                    (float) ($data['amount'] ?? 0),
+                );
             }
 
             if ($action === 'pay_later' && $order) {

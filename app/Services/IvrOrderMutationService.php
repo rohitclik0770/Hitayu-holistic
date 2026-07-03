@@ -63,6 +63,37 @@ class IvrOrderMutationService
         ]);
     }
 
+    public function createShiprocketHandoff(Order $order, string $action, string $remarks, ?float $requestedAmount = null): Order
+    {
+        $total = (float) $order->grand_total;
+        $paymentOption = $action === 'partial_payment' ? 'partial_payment' : 'pay_now';
+        $rawPayload = array_merge((array) $order->raw_payload, [
+            'payment_option' => $paymentOption,
+        ]);
+
+        if ($action === 'partial_payment' && $requestedAmount && $requestedAmount > 0) {
+            $rawPayload['partial_payment_requested_amount'] = $requestedAmount;
+            $rawPayload['balance_amount'] = max(0, $total - $requestedAmount);
+        }
+
+        $order->forceFill([
+            'payment_status' => PaymentStatus::Pending,
+            'notes' => $this->appendNote($order, 'Shiprocket handoff from IVR: '.$remarks),
+            'raw_payload' => $rawPayload,
+        ])->save();
+
+        $shipment = $this->shiprocketService->createShipmentHandoff($order->refresh());
+
+        return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::ShipmentCreated, 'IVR order created. Shiprocket handoff created.', [
+            'action' => 'ivr_create_order_shiprocket_handoff',
+            'payment_option' => $paymentOption,
+            'requested_amount' => $requestedAmount,
+            'shipment_id' => $shipment->id,
+            'shiprocket_order_id' => $shipment->shiprocket_order_id,
+            'shiprocket_shipment_id' => $shipment->shipment_id,
+        ]);
+    }
+
     public function cancel(Order $order, string $remarks): Order
     {
         $order->forceFill([

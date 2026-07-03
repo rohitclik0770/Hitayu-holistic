@@ -125,7 +125,7 @@ return [
                 'pickup_location' => [
                     'label' => 'Pickup Location',
                     'env' => 'SHIPROCKET_PICKUP_LOCATION',
-                    'value' => env('SHIPROCKET_PICKUP_LOCATION'),
+                    'value' => env('SHIPROCKET_PICKUP_LOCATION', 'Home'),
                     'required' => true,
                 ],
             ],

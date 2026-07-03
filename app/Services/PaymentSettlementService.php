@@ -23,6 +23,10 @@ class PaymentSettlementService
         if ($total <= 0 || $collected + 0.01 >= $total) {
             $order->forceFill(['payment_status' => PaymentStatus::Paid])->save();
 
+            if ($order->shipment()->exists()) {
+                return $order->refresh();
+            }
+
             return $this->orderWorkflowService->transition(
                 $order->refresh(),
                 OrderStatus::VerificationPending,

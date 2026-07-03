@@ -19,6 +19,14 @@ class ShiprocketService
 
     public function createShipmentHandoff(Order $order): Shipment
     {
+        $existingShipment = Shipment::query()
+            ->where('order_id', $order->id)
+            ->first();
+
+        if ($existingShipment && ($existingShipment->shiprocket_order_id || $existingShipment->shipment_id || $existingShipment->awb_code)) {
+            return $existingShipment->refresh();
+        }
+
         if (! $this->shouldCreateShiprocketOrder()) {
             return $this->createShipmentPlaceholder($order);
         }
@@ -279,8 +287,9 @@ class ShiprocketService
         $status = $order->payment_status instanceof PaymentStatus
             ? $order->payment_status
             : PaymentStatus::tryFrom((string) $order->payment_status);
+        $paymentOption = strtolower((string) data_get($order->raw_payload, 'payment_option'));
 
-        return $status === PaymentStatus::Paid ? 'Prepaid' : 'COD';
+        return $status === PaymentStatus::Paid || in_array($paymentOption, ['pay_now', 'full_payment'], true) ? 'Prepaid' : 'COD';
     }
 
     private function orderWeight(Order $order): float
