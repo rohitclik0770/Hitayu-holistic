@@ -66,7 +66,7 @@ class ShopifyProductImportService
         $payload = [
             'id' => $this->idFromGid($this->stringValue(Arr::get($node, 'id'))),
             'title' => $this->stringValue(Arr::get($node, 'title'), 'Shopify Product'),
-            'status' => Arr::get($node, 'availableForSale') === false ? 'unavailable' : 'active',
+            'status' => Arr::get($node, 'availableForSale') === false ? 'draft' : 'active',
             'handle' => $this->nullableString(Arr::get($node, 'handle')),
             'vendor' => $this->nullableString(Arr::get($node, 'vendor')),
             'product_type' => $this->nullableString(Arr::get($node, 'productType')),

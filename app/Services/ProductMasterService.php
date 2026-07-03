@@ -53,7 +53,7 @@ class ProductMasterService
         return [
             'total_products' => Product::count(),
             'active_products' => Product::where('status', 'active')->count(),
-            'unavailable_products' => Product::where('status', 'unavailable')->count(),
+            'draft_products' => Product::where('status', 'draft')->count(),
             'total_variants' => Product::query()->withCount('variants')->get()->sum('variants_count'),
         ];
     }

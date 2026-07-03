@@ -21,7 +21,7 @@
     <div class="row">
         <x-admin.stat-card label="Products" :value="$stats['total_products']" icon="ti ti-package" color="primary" />
         <x-admin.stat-card label="Active" :value="$stats['active_products']" icon="ti ti-circle-check" color="success" />
-        <x-admin.stat-card label="Unavailable" :value="$stats['unavailable_products']" icon="ti ti-alert-circle" color="warning" />
+        <x-admin.stat-card label="Draft" :value="$stats['draft_products']" icon="ti ti-alert-circle" color="warning" />
         <x-admin.stat-card label="Variants" :value="$stats['total_variants']" icon="ti ti-versions" color="info" />
     </div>
 
@@ -37,7 +37,7 @@
                     <select name="status" class="form-select">
                         <option value="">All Status</option>
                         <option value="active" @selected($filters['status'] === 'active')>Active</option>
-                        <option value="unavailable" @selected($filters['status'] === 'unavailable')>Unavailable</option>
+                        <option value="draft" @selected($filters['status'] === 'draft')>Draft</option>
                         <option value="deleted" @selected($filters['status'] === 'deleted')>Deleted</option>
                     </select>
                 </div>
@@ -83,7 +83,7 @@
                                     ->first() ?? 'INR';
                                 $statusClass = match ($product->status) {
                                     'active' => 'success',
-                                    'unavailable' => 'warning',
+                                    'draft' => 'warning',
                                     'deleted' => 'danger',
                                     default => 'secondary',
                                 };
