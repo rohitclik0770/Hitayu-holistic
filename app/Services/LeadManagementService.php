@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 class LeadManagementService
 {
     public function __construct(
-        private readonly PayUService $payUService,
+        private readonly PaymentLinkDeliveryService $paymentLinkDeliveryService,
         private readonly StaffDataScopeService $staffDataScope,
     ) {}
 
@@ -271,7 +271,8 @@ class LeadManagementService
     private function sendPaymentLink(Lead $lead, ?User $actor = null): PaymentLink
     {
         $order = $lead->order instanceof Order ? $lead->order : $this->convertToOrder($lead, $actor, 'Order created for payment link.');
-        $link = $this->payUService->generatePaymentLink($order);
+        $link = $this->paymentLinkDeliveryService->create($order);
+        $this->paymentLinkDeliveryService->send($link->order ?: $order->fresh('customer'), $link);
 
         $lead->update(['status' => 'payment_pending', 'payment_status' => 'pending', 'last_remark' => 'Payment link generated.']);
         $this->activity($lead, 'payment_link_sent', 'Payment link generated.', ['payment_link_id' => $link->id, 'url' => $link->url], $actor);

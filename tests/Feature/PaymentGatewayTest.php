@@ -90,14 +90,14 @@ class PaymentGatewayTest extends TestCase
             'channel' => 'email',
             'event' => 'payment_link',
             'recipient' => 'riya@example.com',
-            'status' => 'queued',
+            'status' => 'sent',
         ]);
-        Queue::assertPushed(SendNotificationJob::class, 2);
+        Queue::assertPushed(SendNotificationJob::class, 1);
 
         app(OrderActionService::class)->payNow($order->refresh(), 'Customer requested payment link again.');
 
         $this->assertDatabaseCount('notification_logs', 2);
-        Queue::assertPushed(SendNotificationJob::class, 2);
+        Queue::assertPushed(SendNotificationJob::class, 1);
     }
 
     public function test_payment_link_notifications_are_disabled_by_default(): void
@@ -179,8 +179,9 @@ class PaymentGatewayTest extends TestCase
             'customer_id' => $customer->id,
             'channel' => 'email',
             'recipient' => 'ivr@example.com',
+            'status' => 'sent',
         ]);
-        Queue::assertPushed(SendNotificationJob::class, 2);
+        Queue::assertPushed(SendNotificationJob::class, 1);
     }
 
     public function test_notification_job_sends_payment_link_email_with_laravel_mailer(): void

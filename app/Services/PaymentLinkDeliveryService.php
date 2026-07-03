@@ -81,7 +81,12 @@ class PaymentLinkDeliveryService
         }
 
         $log = $this->notificationService->queue($channel, 'payment_link', $order->id, $customer->id, $recipient, $payload);
-        SendNotificationJob::dispatch($log->id);
+
+        if ($channel === 'email') {
+            $this->notificationService->sendQueued($log);
+        } else {
+            SendNotificationJob::dispatch($log->id);
+        }
 
         return true;
     }
