@@ -49,11 +49,12 @@ class PaymentLinkDeliveryService
         $queued = false;
 
         if ($customer->phone) {
-            $queued = $this->queueOnce('whatsapp', $order, $customer, $customer->phone, $payload) || $queued;
+            $queued = $this->queueOnce('whatsapp', $order, $customer, $customer->phone, $payload);
         }
 
         if ($customer->email) {
-            $queued = $this->queueOnce('email', $order, $customer, $customer->email, $payload) || $queued;
+            $emailQueued = $this->queueOnce('email', $order, $customer, $customer->email, $payload);
+            $queued = $queued || $emailQueued;
         }
 
         if ($queued && $paymentLink->status === 'created') {

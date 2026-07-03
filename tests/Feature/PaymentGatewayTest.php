@@ -12,9 +12,10 @@ use App\Models\Order;
 use App\Models\PaymentLink;
 use App\Models\PaymentWebhookEvent;
 use App\Models\User;
-use App\Services\IvrCallService;
-use App\Services\OrderActionService;
 use App\Services\CashfreeService;
+use App\Services\IvrCallService;
+use App\Services\NotificationService;
+use App\Services\OrderActionService;
 use App\Services\PaymentGatewayService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -212,7 +213,7 @@ class PaymentGatewayTest extends TestCase
             ],
         ]);
 
-        app(SendNotificationJob::class, ['notificationLogId' => $log->id])->handle(app(\App\Services\NotificationService::class));
+        app(SendNotificationJob::class, ['notificationLogId' => $log->id])->handle(app(NotificationService::class));
 
         $this->assertDatabaseHas('notification_logs', [
             'id' => $log->id,
@@ -252,7 +253,7 @@ class PaymentGatewayTest extends TestCase
             ],
         ]);
 
-        app(SendNotificationJob::class, ['notificationLogId' => $log->id])->handle(app(\App\Services\NotificationService::class));
+        app(SendNotificationJob::class, ['notificationLogId' => $log->id])->handle(app(NotificationService::class));
 
         $this->assertDatabaseHas('notification_logs', [
             'id' => $log->id,
