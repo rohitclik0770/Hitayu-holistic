@@ -16,7 +16,7 @@ class ProductMasterController extends Controller
 {
     public function __invoke(Request $request, ProductMasterService $productMasterService): View
     {
-        abort_unless(user_can(['orders.view', 'settings.integrations']), 403);
+        abort_unless(user_can(['products.view', 'orders.view', 'settings.integrations']), 403);
 
         return view('admin.products.index', $productMasterService->data($request));
     }

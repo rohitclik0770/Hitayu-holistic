@@ -107,7 +107,7 @@ class RbacManagementService
 
     /**
      * @param  list<int>  $roleIds
-     * @param  array<int, bool>  $overrides
+     * @param  array<int, bool|null>  $overrides
      */
     public function syncUserAccess(User $user, array $roleIds, array $overrides, ?int $reportingManagerId = null): void
     {

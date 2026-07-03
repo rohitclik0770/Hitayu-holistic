@@ -39,14 +39,16 @@ class SyncUserAccessRequest extends FormRequest
     }
 
     /**
-     * @return array<int, bool>
+     * @return array<int, bool|null>
      */
     public function overrides(): array
     {
         $overrides = [];
 
         foreach ($this->input('overrides', []) as $permissionId => $value) {
-            if ($value === 'allow' || $value === 'deny') {
+            if ($value === 'inherit') {
+                $overrides[(int) $permissionId] = null;
+            } elseif ($value === 'allow' || $value === 'deny') {
                 $overrides[(int) $permissionId] = $value === 'allow';
             }
         }

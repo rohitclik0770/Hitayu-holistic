@@ -12,6 +12,16 @@ if (! function_exists('user_can')) {
     }
 }
 
+if (! function_exists('user_can_all')) {
+    /**
+     * @param  list<string>  $permissions
+     */
+    function user_can_all(array $permissions): bool
+    {
+        return PermissionRegistrar::userCanAll($permissions);
+    }
+}
+
 if (! function_exists('user_can_view_dashboard')) {
     function user_can_view_dashboard(string $dashboard): bool
     {

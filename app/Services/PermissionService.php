@@ -26,6 +26,20 @@ class PermissionService
     }
 
     /**
+     * @param  list<string>  $permissions
+     */
+    public function userCanAll(User $user, array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if (! $this->userCan($user, $permission)) {
+                return false;
+            }
+        }
+
+        return $permissions !== [];
+    }
+
+    /**
      * @param  list<int>  $permissionIds
      */
     public function syncRolePermissions(Role $role, array $permissionIds): void
@@ -37,11 +51,19 @@ class PermissionService
     }
 
     /**
-     * @param  array<int, bool>  $overrides
+     * @param  array<int, bool|null>  $overrides
      */
     public function syncUserOverrides(User $user, array $overrides): void
     {
         foreach ($overrides as $permissionId => $allowed) {
+            if ($allowed === null) {
+                $user->permissionOverrides()
+                    ->where('permission_id', $permissionId)
+                    ->delete();
+
+                continue;
+            }
+
             $user->permissionOverrides()->updateOrCreate(
                 ['permission_id' => $permissionId],
                 ['allowed' => $allowed]

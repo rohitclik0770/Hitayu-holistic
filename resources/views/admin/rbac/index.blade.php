@@ -22,6 +22,11 @@
 @endsection
 
 @section('content')
+    @php
+        $canEditRoles = user_can('roles.edit');
+        $canAssignRolePermissions = user_can('permissions.assign');
+        $canManageUserAccess = user_can('users.permissions');
+    @endphp
     <div class="row">
         <x-admin.stat-card label="Roles" :value="$roles->count()" icon="ti ti-user-shield" color="primary" />
         <x-admin.stat-card label="Permissions" :value="$permissions->count()" icon="ti ti-key" color="info" />
@@ -80,7 +85,9 @@
                                     <th>User</th>
                                     <th>Manager</th>
                                     <th>Roles</th>
-                                    <th class="text-end">Control</th>
+                                    @if ($canManageUserAccess)
+                                        <th class="text-end">Control</th>
+                                    @endif
                                 </tr>
                             </thead>
                             <tbody>
@@ -105,11 +112,13 @@
                                                 <span class="text-muted">No role</span>
                                             @endforelse
                                         </td>
-                                        <td class="text-end">
-                                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#userAccessModal{{ $user->id }}">
-                                                Manage
-                                            </button>
-                                        </td>
+                                        @if ($canManageUserAccess)
+                                            <td class="text-end">
+                                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#userAccessModal{{ $user->id }}">
+                                                    Manage
+                                                </button>
+                                            </td>
+                                        @endif
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -135,9 +144,11 @@
                                 </h2>
                                 <div id="role{{ $role->id }}" class="accordion-collapse collapse" data-bs-parent="#rolePermissionAccordion">
                                     <div class="accordion-body">
-                                        <form method="POST" action="{{ route('erp.rbac.roles.permissions', $role) }}">
-                                            @csrf
-                                            @method('PUT')
+                                        @if ($canAssignRolePermissions)
+                                            <form method="POST" action="{{ route('erp.rbac.roles.permissions', $role) }}">
+                                                @csrf
+                                                @method('PUT')
+                                        @endif
                                             @foreach ($groupedPermissions as $module => $modulePermissions)
                                                 <div class="permission-section">
                                                     <div class="permission-section-heading">
@@ -146,7 +157,7 @@
                                                     <div class="permission-grid">
                                                         @foreach ($modulePermissions as $permission)
                                                             <label class="permission-card form-check">
-                                                                <input class="form-check-input permission-checkbox" type="checkbox" name="permissions[]" value="{{ $permission->id }}" @checked($role->permissions->contains('id', $permission->id))>
+                                                                <input class="form-check-input permission-checkbox" type="checkbox" name="permissions[]" value="{{ $permission->id }}" @checked($role->permissions->contains('id', $permission->id)) @disabled(! $canAssignRolePermissions)>
                                                                 <span class="ms-2">
                                                                     <span class="fw-semibold">{{ $permission->label }}</span>
                                                                     <small class="text-muted">{{ $permission->name }}</small>
@@ -156,8 +167,10 @@
                                                     </div>
                                                 </div>
                                             @endforeach
-                                            <button type="submit" class="btn btn-primary">Save Role Permissions</button>
-                                        </form>
+                                        @if ($canAssignRolePermissions)
+                                                <button type="submit" class="btn btn-primary">Save Role Permissions</button>
+                                            </form>
+                                        @endif
                                     </div>
                                 </div>
                             </div>
@@ -300,6 +313,7 @@
         </div>
     </div>
 
+    @if ($canManageUserAccess)
     @foreach ($users as $user)
         <div class="modal fade" id="userAccessModal{{ $user->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-xl modal-dialog-centered">
@@ -365,4 +379,5 @@
             </div>
         </div>
     @endforeach
+    @endif
 @endsection

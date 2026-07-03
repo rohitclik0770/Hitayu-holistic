@@ -23,4 +23,18 @@ class PermissionRegistrar
 
         return false;
     }
+
+    /**
+     * @param  list<string>  $permissions
+     */
+    public static function userCanAll(array $permissions, ?User $user = null): bool
+    {
+        $user ??= auth()->user();
+
+        if (! $user instanceof User) {
+            return false;
+        }
+
+        return app(PermissionService::class)->userCanAll($user, $permissions);
+    }
 }

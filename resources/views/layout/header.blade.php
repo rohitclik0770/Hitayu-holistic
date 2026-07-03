@@ -691,11 +691,77 @@
         $canViewNotifications = user_can('notifications.view');
         $canManageIntegrations = user_can('settings.integrations');
         $canViewRbac = user_can(['roles.view', 'permissions.view']);
-        $canViewProducts = $canViewOrders || $canManageIntegrations;
-        $canViewCustomers = $canViewOrders || $canViewLeads;
-        $hasCrmMastersMenu = $canManageLeadStatuses || $canViewProducts || $canViewRbac || $canViewCustomers || $canManageIntegrations;
-        $hasCrmIntegrationsMenu = $canManageIntegrations || $canViewNotifications;
+        $canViewProducts = user_can(['products.view', 'orders.view', 'settings.integrations']);
+        $canViewCustomers = user_can(['customers.view', 'orders.view', 'leads.view']);
         $leadStatuses = $leadStatuses ?? collect();
+        $canSeeNav = fn (string $permission, bool $featureAllowed = true): bool => $featureAllowed && user_can($permission);
+        $showTopIvr = $canSeeNav('navigation.top.ivr', $canViewIvrLeads);
+        $showTopOrders = $canSeeNav('navigation.top.orders', $canViewOrders);
+        $showTopShiprocket = $canSeeNav('navigation.top.shiprocket', $canViewShipments);
+        $showTopInventory = $canSeeNav('navigation.top.inventory', $hasInventoryModule);
+        $showTopAttendance = $canSeeNav('navigation.top.attendance', $canUseAttendance);
+        $showTopFullscreen = $canSeeNav('navigation.top.fullscreen');
+        $showTopSettings = $canSeeNav('navigation.top.settings', $canManageSettings);
+        $showProfileMenu = $canSeeNav('navigation.profile.menu', user_can('profile.view'));
+        $showProfileSettings = $canSeeNav('navigation.profile.settings', $canManageSettings);
+        $showMobileProfile = $canSeeNav('navigation.mobile.profile', user_can('profile.view'));
+        $showMobileSettings = $canSeeNav('navigation.mobile.settings', $canManageSettings);
+        $showMastersLeadStatus = $canSeeNav('navigation.masters.lead_status', $canManageLeadStatuses);
+        $showMastersProducts = $canSeeNav('navigation.masters.products', $canViewProducts);
+        $showMastersUserManagement = $canSeeNav('navigation.masters.user_management', $canViewRbac);
+        $showMastersCustomers = $canSeeNav('navigation.masters.customers', $canViewCustomers);
+        $showMastersIntegrationSettings = $canSeeNav('navigation.masters.integration_settings', $canManageIntegrations);
+        $showErpShopify = $canSeeNav('navigation.erp_links.shopify', $canManageIntegrations);
+        $showErpPaymentGateway = $canSeeNav('navigation.erp_links.payment_gateway', $canManageIntegrations);
+        $showErpSettings = $canSeeNav('navigation.erp_links.settings', $canManageIntegrations);
+        $showErpNotifications = $canSeeNav('navigation.erp_links.notifications', $canViewNotifications);
+        $hasCrmMastersMenu = $canSeeNav('navigation.top.masters') && ($showMastersLeadStatus || $showMastersProducts || $showMastersUserManagement || $showMastersCustomers || $showMastersIntegrationSettings);
+        $hasCrmIntegrationsMenu = $canSeeNav('navigation.top.erp_links') && ($showErpShopify || $showErpPaymentGateway || $showErpSettings || $showErpNotifications);
+        $showShortcutDashboard = $canSeeNav('navigation.shortcut.dashboard');
+        $showShortcutChat = $canSeeNav('navigation.shortcut.chat');
+        $showShortcutEmail = $canSeeNav('navigation.shortcut.email');
+        $showShortcutActivities = $canSeeNav('navigation.shortcut.activities');
+        $showShortcutSettings = $canSeeNav('navigation.shortcut.settings', $canManageSettings);
+        $showSidebarSectionAll = $canSeeNav('navigation.sidebar.section.all');
+        $showSidebarSectionIvr = $canSeeNav('navigation.sidebar.section.ivr', $canViewIvrLeads);
+        $showSidebarSectionOrders = $canSeeNav('navigation.sidebar.section.orders', $canViewOrders);
+        $showSidebarSectionShiprocket = $canSeeNav('navigation.sidebar.section.shiprocket', $canViewShipments);
+        $showSidebarSectionInventory = $canSeeNav('navigation.sidebar.section.inventory', $hasInventoryModule);
+        $showSidebarDashboard = $canSeeNav('navigation.sidebar.dashboard');
+        $showSidebarLeadNew = $canSeeNav('navigation.sidebar.leads.new', $canViewLeads);
+        $showSidebarLeadAssigned = $canSeeNav('navigation.sidebar.leads.assigned', $canViewLeads);
+        $showSidebarLeadFollowups = $canSeeNav('navigation.sidebar.leads.followups', $canViewLeads);
+        $showSidebarLeadPaymentPending = $canSeeNav('navigation.sidebar.leads.payment_pending', $canViewLeads);
+        $showSidebarLeadIvr = $canSeeNav('navigation.sidebar.leads.ivr', $canViewIvrLeads);
+        $showSidebarLeadShopify = $canSeeNav('navigation.sidebar.leads.shopify', $canViewShopifyLeads);
+        $showSidebarLeadConverted = $canSeeNav('navigation.sidebar.leads.converted', $canViewLeads);
+        $showSidebarLeadRejectedCancelled = $canSeeNav('navigation.sidebar.leads.rejected_cancelled', $canViewLeads);
+        $showSidebarLeadAll = $canSeeNav('navigation.sidebar.leads.all', $canViewLeads);
+        $showSidebarSalesPanel = $canSeeNav('navigation.sidebar.sales_panel', $canViewLeads) && ($showSidebarLeadNew || $showSidebarLeadAssigned || $showSidebarLeadFollowups || $showSidebarLeadPaymentPending || $showSidebarLeadIvr || $showSidebarLeadShopify || $showSidebarLeadConverted || $showSidebarLeadRejectedCancelled || $showSidebarLeadAll);
+        $showSidebarOrderStaffAssigned = $canSeeNav('navigation.sidebar.order_staff.assigned', $canViewOrders);
+        $showSidebarOrderStaffConverted = $canSeeNav('navigation.sidebar.order_staff.converted', $canViewOrders);
+        $showSidebarOrderStaffPaymentPending = $canSeeNav('navigation.sidebar.order_staff.payment_pending', $canViewOrders);
+        $showSidebarOrderStaffFollowupQueue = $canSeeNav('navigation.sidebar.order_staff.followup_queue', $canViewOrders);
+        $showSidebarOrderStaff = $canSeeNav('navigation.sidebar.order_staff', $canViewOrders) && ($showSidebarOrderStaffAssigned || $showSidebarOrderStaffConverted || $showSidebarOrderStaffPaymentPending || $showSidebarOrderStaffFollowupQueue);
+        $showSidebarIvrQueue = $canSeeNav('navigation.sidebar.ivr_calling.queue', $canViewIvrLeads);
+        $showSidebarIvrCalling = $canSeeNav('navigation.sidebar.ivr_calling', $canViewIvrLeads) && $showSidebarIvrQueue;
+        $showSidebarOrdersConfirmed = $canSeeNav('navigation.sidebar.orders.confirmed', $canViewOrders);
+        $showSidebarOrdersAbandoned = $canSeeNav('navigation.sidebar.orders.abandoned', $canViewOrders);
+        $showSidebarOrdersRejected = $canSeeNav('navigation.sidebar.orders.rejected', $canViewOrders);
+        $showSidebarOrdersCancelled = $canSeeNav('navigation.sidebar.orders.cancelled', $canViewOrders);
+        $showSidebarOrders = $canSeeNav('navigation.sidebar.orders', $canViewOrders) && ($showSidebarOrdersConfirmed || $showSidebarOrdersAbandoned || $showSidebarOrdersRejected || $showSidebarOrdersCancelled);
+        $showSidebarShiprocketOrders = $canSeeNav('navigation.sidebar.shiprocket.orders', $canViewShipments);
+        $showSidebarShiprocket = $canSeeNav('navigation.sidebar.shiprocket', $canViewShipments) && $showSidebarShiprocketOrders;
+        $showSidebarInventoryCurrentStock = $canSeeNav('navigation.sidebar.inventory.current_stock', user_can('inventory.current_stock'));
+        $showSidebarInventoryWarehouses = $canSeeNav('navigation.sidebar.inventory.warehouses', user_can('inventory.warehouses'));
+        $showSidebarInventoryStockActivity = $canSeeNav('navigation.sidebar.inventory.stock_activity', user_can('inventory.stock_ledger'));
+        $showSidebarInventory = $canSeeNav('navigation.sidebar.inventory', $hasInventoryModule) && ($showSidebarInventoryCurrentStock || $showSidebarInventoryWarehouses || $showSidebarInventoryStockActivity);
+        $showSidebarIntegrationShopify = $canSeeNav('navigation.sidebar.integrations.shopify', $canManageIntegrations);
+        $showSidebarIntegrationPaymentGateway = $canSeeNav('navigation.sidebar.integrations.payment_gateway', $canManageIntegrations);
+        $showSidebarIntegrationNotifications = $canSeeNav('navigation.sidebar.integrations.notifications', $canViewNotifications);
+        $showSidebarIntegrationSettings = $canSeeNav('navigation.sidebar.integrations.settings', $canManageIntegrations);
+        $showSidebarIntegrations = $canSeeNav('navigation.sidebar.integrations') && ($showSidebarIntegrationShopify || $showSidebarIntegrationPaymentGateway || $showSidebarIntegrationNotifications || $showSidebarIntegrationSettings);
+        $showSidebarLogout = $canSeeNav('navigation.sidebar.logout');
     @endphp
     @php
         $profileImage = $profileImage ?? asset('admin/images/avator1.jpg');
@@ -709,7 +775,7 @@
                 'key' => 'all',
                 'label' => 'All',
                 'icon' => 'ti ti-layout-grid',
-                'enabled' => true,
+                'enabled' => $showSidebarSectionAll,
                 'show_in_header' => false,
             ],
             // [
@@ -726,8 +792,8 @@
                 'short_label' => 'E-com',
                 'icon' => 'ti ti-headset',
                 'url' => route('ivr.dashboard'),
-                'enabled' => $canViewIvrLeads,
-                'show_in_header' => true,
+                'enabled' => $showSidebarSectionIvr,
+                'show_in_header' => $showTopIvr,
             ],
             [
                 'key' => 'orders',
@@ -735,24 +801,24 @@
                 'short_label' => 'orders',
                 'icon' => 'ti ti-shopping-cart-check',
                 'url' => route('shopify.dashboard'),
-                'enabled' => $canViewOrders,
-                'show_in_header' => true,
+                'enabled' => $showSidebarSectionOrders,
+                'show_in_header' => $showTopOrders,
             ],
             [
                 'key' => 'shiprocket',
                 'label' => 'Shiprocket',
                 'icon' => 'ti ti-truck-delivery',
                 'url' => route('erp.shiprocket.segment', 'overview'),
-                'enabled' => $canViewShipments,
-                'show_in_header' => true,
+                'enabled' => $showSidebarSectionShiprocket,
+                'show_in_header' => $showTopShiprocket,
             ],
             [
                 'key' => 'inventory',
                 'label' => 'Inventory',
                 'icon' => 'ti ti-building-warehouse',
                 'url' => route('erp.inventory.index', 'dashboard'),
-                'enabled' => $hasInventoryModule,
-                'show_in_header' => true,
+                'enabled' => $showSidebarSectionInventory,
+                'show_in_header' => $showTopInventory,
             ],
             // [
             //     'key' => 'integrations',
@@ -847,7 +913,7 @@
                     <!-- /Select Store -->
 
                     <!-- Add New - Default/All Sections -->
-                    @if ($canUseAttendance)
+                    @if ($showTopAttendance)
                         <li class="nav-item">
                             <form action="{{ route('attendance.punch') }}" method="POST"
                                 class="d-inline attendance-punch-form">
@@ -883,13 +949,13 @@
                                             {{-- <i class="ti ti-file-plus"></i> --}}
                                         </div>
                                         <div class="staff-menu-grid">
-                                            @if ($canManageLeadStatuses)
+                                            @if ($showMastersLeadStatus)
                                             <a href="{{ route('masters.lead-statuses.index') }}" class="staff-menu-link">
                                                 <span class="link-icon"><i class="ti ti-cash"></i></span>
                                                 <span><p>Lead Status</p></span>
                                             </a>
                                             @endif
-                                            @if ($canViewProducts)
+                                            @if ($showMastersProducts)
                                             <a href="{{ route('products') }}" class="staff-menu-link">
                                                 <span class="link-icon"><i class="ti ti-clock-dollar"></i></span>
                                                 <span><p>Products</p></span>
@@ -904,13 +970,13 @@
                                             {{-- <i class="ti ti-bell-ringing"></i> --}}
                                         </div>
                                         <div class="staff-menu-grid">
-                                            @if ($canViewRbac)
+                                            @if ($showMastersUserManagement)
                                             <a href="{{ route('erp.rbac.index') }}" class="staff-menu-link">
                                                 <span class="link-icon"><i class="ti ti-message-2-share"></i></span>
                                                 <span><p>User management</p></span>
                                             </a>
                                             @endif
-                                            @if ($canViewCustomers)
+                                            @if ($showMastersCustomers)
                                             <a href="{{ route('customers') }}" class="staff-menu-link">
                                                 <span class="link-icon"><i class="ti ti-users"></i></span>
                                                 <span><p>Customers</p></span>
@@ -919,7 +985,7 @@
                                         </div>
                                     </div>
                                 </div>
-                                @if ($canManageIntegrations)
+                                @if ($showMastersIntegrationSettings)
                                  <div class="col-lg-6">
                                     <div class="staff-menu-group">
                                         <div class="staff-menu-group-title">
@@ -948,13 +1014,15 @@
                         </a>
                             <div class="dropdown-menu dropdown-xl dropdown-menu-center">
                                 <div class="row g-2">
-                                    @if ($canManageIntegrations)
+                                    @if ($showErpShopify)
                                     <div class="col">
                                         <a href="{{ route('integrations.shopify') }}" class="link-item">
                                             <span class="link-icon"><i class="ti ti-brand-shopify"></i></span>
                                             <p>Shopify</p>
                                         </a>
                                     </div>
+                                    @endif
+                                    @if ($showErpPaymentGateway)
                                     <div class="col">
                                         <a href="{{ route('integrations.payment-gateway') }}" class="link-item">
                                             <span class="link-icon"><i class="ti ti-credit-card"></i></span>
@@ -962,7 +1030,7 @@
                                         </a>
                                     </div>
                                     @endif
-                                    @if ($canManageIntegrations)
+                                    @if ($showErpSettings)
                                     <div class="col">
                                         <a href="{{ route('settings.integrations') }}" class="link-item">
                                             <span class="link-icon"><i class="ti ti-settings"></i></span>
@@ -970,7 +1038,7 @@
                                         </a>
                                     </div>
                                     @endif
-                                    @if ($canViewNotifications)
+                                    @if ($showErpNotifications)
                                     <div class="col">
                                         <a href="{{ route('notifications.index') }}" class="link-item">
                                             <span class="link-icon"><i class="ti ti-bell"></i></span>
@@ -990,17 +1058,20 @@
                     </li>
                     <!-- /Flag -->
 
+                    @if ($showTopFullscreen)
                     <li class="nav-item nav-item-box">
                         <a href="javascript:void(0);" id="btnFullscreen">
                             <i class="ti ti-maximize"></i>
                         </a>
                     </li>
+                    @endif
 
-                    @if ($canManageSettings)
+                    @if ($showTopSettings)
                         <li class="nav-item nav-item-box">
                             <a href="{{ route('settings') }}"><i class="ti ti-settings"></i></a>
                         </li>
                     @endif
+                    @if ($showProfileMenu)
                     <li class="nav-item dropdown has-arrow main-drop profile-nav">
                         <a href="javascript:void(0);" class="nav-link userset" data-bs-toggle="dropdown">
                             <span class="user-info p-0">
@@ -1021,13 +1092,16 @@
                             </div>
                             <a class="dropdown-item" href="{{ route('profile') }}"><i
                                     class="ti ti-user-circle me-2"></i>MyProfile</a>
+                            @if ($showProfileSettings)
                             <a class="dropdown-item" href="{{ route('settings') }}"><i
                                     class="ti ti-settings-2 me-2"></i>Settings</a>
+                            @endif
                             <hr class="my-2">
                             <a class="dropdown-item logout" href="{{ route('logout') }}"><i
                                     class="ti ti-logout me-2"></i>Logout</a>
                         </div>
                     </li>
+                    @endif
                 </ul>
                 <!-- /Header Menu -->
 
@@ -1036,8 +1110,12 @@
                     <a href="javascript:void(0);" class="nav-link dropdown-toggle" data-bs-toggle="dropdown"
                         aria-expanded="false"><i class="fa fa-ellipsis-v"></i></a>
                     <div class="dropdown-menu dropdown-menu-right">
+                        @if ($showMobileProfile)
                         <a class="dropdown-item" href="{{ route('profile') }}">My Profile</a>
+                        @endif
+                        @if ($showMobileSettings)
                         <a class="dropdown-item" href="{{ route('settings') }}">Settings</a>
+                        @endif
                         <a class="dropdown-item" href="{{ route('logout') }}"
                             onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
                             Logout
@@ -1106,32 +1184,42 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center justify-content-between menu-item mb-3">
+                    @if ($showShortcutDashboard)
                     <div>
                         <a href="/" class="btn btn-sm btn-icon bg-light">
                             <i class="ti ti-layout-grid-remove"></i>
                         </a>
                     </div>
+                    @endif
+                    @if ($showShortcutChat)
                     <div>
                         <a href="chat.html" class="btn btn-sm btn-icon bg-light">
                             <i class="ti ti-brand-hipchat"></i>
                         </a>
                     </div>
+                    @endif
+                    @if ($showShortcutEmail)
                     <div>
                         <a href="email.html" class="btn btn-sm btn-icon bg-light position-relative">
                             <i class="ti ti-message"></i>
                         </a>
                     </div>
+                    @endif
+                    @if ($showShortcutActivities)
                     <div class="notification-item">
                         <a href="activities.html" class="btn btn-sm btn-icon bg-light position-relative">
                             <i class="ti ti-bell"></i>
                             <span class="notification-status-dot"></span>
                         </a>
                     </div>
+                    @endif
+                    @if ($showShortcutSettings)
                     <div class="me-0">
                         <a href="general-settings.html" class="btn btn-sm btn-icon bg-light">
                             <i class="ti ti-settings"></i>
                         </a>
                     </div>
+                    @endif
                 </div>
             </div>
             <div class="sidebar-inner slimscroll">
@@ -1140,12 +1228,14 @@
                         <li class="submenu-open">
                             <h6 class="submenu-hdr">Main</h6>
                             <ul>
+                                @if ($showSidebarDashboard)
                                 <li class="active" data-section="all sales ecommerce shiprocket inventory integrations">
                                     <a href="{{ $dashboardRoute }}">
                                         <i class="ti ti-layout-grid fs-16 me-2"></i>
                                         <span>Dashboard</span>
                                     </a>
                                 </li>
+                                @endif
                                 {{-- <li class="submenu mt-2" data-section="sales">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-building-store fs-16 me-2"></i><span>ERP Control</span><span
@@ -1169,38 +1259,60 @@
                                         <li><a href="{{ route('erp.logs') }}">Logs</a></li>
                                     </ul>
                                 </li> --}}
-                                @if ($canViewLeads)
+                                @if ($showSidebarSalesPanel)
                                 <li class="submenu mt-2" data-section="sales">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-shopping-cart-check fs-16 me-2"></i><span>Sales Panel</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
+                                        @if ($showSidebarLeadNew)
                                         <li><a href="{{ route('leads.segment', 'new') }}">New Leads</a></li>
+                                        @endif
+                                        @if ($showSidebarLeadAssigned)
                                         <li><a href="{{ route('leads.segment', 'assigned') }}">Assigned Leads</a></li>
+                                        @endif
+                                        @if ($showSidebarLeadFollowups)
                                         <li><a href="{{ route('leads.segment', 'follow-ups') }}">Follow-ups</a></li>
+                                        @endif
+                                        @if ($showSidebarLeadPaymentPending)
                                         <li><a href="{{ route('leads.segment', 'payment-pending') }}">Payment Pending Leads</a></li>
-                                        @if ($canViewIvrLeads)
+                                        @endif
+                                        @if ($showSidebarLeadIvr)
                                         <li><a href="{{ route('leads.segment', 'ivr') }}">IVR Leads</a></li>
                                         @endif
-                                        @if ($canViewShopifyLeads)
+                                        @if ($showSidebarLeadShopify)
                                         <li><a href="{{ route('leads.segment', 'shopify') }}">Shopify Leads</a></li>
                                         @endif
+                                        @if ($showSidebarLeadConverted)
                                         <li><a href="{{ route('leads.segment', 'converted') }}">Converted Leads</a></li>
+                                        @endif
+                                        @if ($showSidebarLeadRejectedCancelled)
                                         <li><a href="{{ route('leads.segment', 'rejected-cancelled') }}">Rejected / Cancelled Leads</a></li>
+                                        @endif
+                                        @if ($showSidebarLeadAll)
                                         <li><a href="{{ route('leads.index') }}">All Leads</a></li>
+                                        @endif
                                     </ul>
                                 </li>
                                 @endif
-                                @if ($canViewOrders)
+                                @if ($showSidebarOrderStaff)
                                 <li class="submenu" data-section="sales">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-users fs-16 me-2"></i><span>Order Staff</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
+                                        @if ($showSidebarOrderStaffAssigned)
                                         <li><a href="{{ route('erp.orders.segment', 'assigned-orders') }}">Assigned Orders Dashboard</a></li>
+                                        @endif
+                                        @if ($showSidebarOrderStaffConverted)
                                         <li><a href="{{ route('erp.orders.segment', 'paid-orders') }}">Converted Orders</a></li>
+                                        @endif
+                                        @if ($showSidebarOrderStaffPaymentPending)
                                         <li><a href="{{ route('erp.orders.segment', 'unpaid-orders') }}">Payment Pending Orders</a></li>
+                                        @endif
+                                        @if ($showSidebarOrderStaffFollowupQueue)
                                         <li><a href="{{ route('erp.orders.segment', 'abandoned-orders') }}">Follow-up Queue</a></li>
+                                        @endif
                                     </ul>
                                 </li>
                                 @endif
@@ -1212,74 +1324,96 @@
                                         <li><a href="{{ route('masters.lead-statuses.index') }}">Lead Status</a></li>
                                     </ul>
                                 </li> --}}
-                                @if ($canViewIvrLeads)
+                                @if ($showSidebarIvrCalling)
                                 <li class="submenu" data-section="ecommerce">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-headset fs-16 me-2"></i><span>IVR Calling</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
+                                        @if ($showSidebarIvrQueue)
                                         <li><a href="{{ route('ecommerce.calling-queue') }}">Calling Queue</a></li>
+                                        @endif
                                     </ul>
                                 </li>
                                 @endif
-                                @if ($canViewOrders)
+                                @if ($showSidebarOrders)
                                 <li class="submenu" data-section="orders">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-headset fs-16 me-2"></i><span>Orders</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
+                                       @if ($showSidebarOrdersConfirmed)
                                        <li><a href="{{ route('sales.confirmed-orders') }}">Confirmed Orders</a></li>
+                                       @endif
+                                       @if ($showSidebarOrdersAbandoned)
                                         <li><a href="{{ route('sales.abandoned-orders') }}">Abandoned & COD Orders</a></li>
+                                       @endif
+                                       @if ($showSidebarOrdersRejected)
                                         <li><a href="{{ route('sales.customer-rejected') }}">Rejected By Customer</a></li>
+                                       @endif
+                                       @if ($showSidebarOrdersCancelled)
                                      <li><a href="{{ route('sales.cancelled-with-remarks') }}">Cancelled With Remarks</a></li>
+                                       @endif
                                     </ul>
                                 </li>
                                 @endif
-                                @if ($canViewShipments)
+                                @if ($showSidebarShiprocket)
                                 <li class="submenu" data-section="shiprocket">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-truck-delivery fs-16 me-2"></i><span>Shiprocket</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
+                                        @if ($showSidebarShiprocketOrders)
                                         <li><a href="{{ route('erp.shiprocket.segment', 'orders') }}">Orders</a></li>
+                                        @endif
                                     </ul>
                                 </li>
                                 @endif
-                                @if ($hasInventoryModule)
+                                @if ($showSidebarInventory)
                                 <li class="submenu" data-section="inventory">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-building-warehouse fs-16 me-2"></i><span>Inventory</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
+                                        @if ($showSidebarInventoryCurrentStock)
                                         <li><a href="{{ route('erp.inventory.index', 'current-stock') }}">Current Stock</a></li>
+                                        @endif
+                                        @if ($showSidebarInventoryWarehouses)
                                         <li><a href="{{ route('erp.inventory.index', 'warehouses') }}">Warehouses</a></li>
+                                        @endif
+                                        @if ($showSidebarInventoryStockActivity)
                                         <li><a href="{{ route('erp.inventory.index', 'stock-activity') }}">Stock Activity</a></li>
+                                        @endif
                                     </ul>
                                 </li>
                                 @endif
-                                @if ($hasCrmIntegrationsMenu)
+                                @if ($showSidebarIntegrations)
                                 <li class="submenu" data-section="integrations">
                                     <a href="javascript:void(0);"><i
                                             class="ti ti-plug-connected fs-16 me-2"></i><span>Hitayu ERP Links</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        @if ($canManageIntegrations)
+                                        @if ($showSidebarIntegrationShopify)
                                         <li><a href="{{ route('integrations.shopify') }}">Shopify</a></li>
+                                        @endif
+                                        @if ($showSidebarIntegrationPaymentGateway)
                                         <li><a href="{{ route('integrations.payment-gateway') }}">Payment Gateway</a></li>
                                         @endif
-                                        @if ($canViewNotifications)
+                                        @if ($showSidebarIntegrationNotifications)
                                         <li><a href="{{ route('notifications.index') }}">Notifications</a></li>
                                         @endif
-                                        @if ($canManageIntegrations)
+                                        @if ($showSidebarIntegrationSettings)
                                         <li><a href="{{ route('settings.integrations') }}">Integration Settings</a></li>
                                         @endif
                                     </ul>
                                 </li>
                                 @endif
+                                @if ($showSidebarLogout)
                                 <li data-section="all sales ecommerce shiprocket inventory integrations masters">
                                     <a href="{{ route('logout') }}"><i
                                             class="ti ti-logout fs-16 me-2"></i><span>Logout</span> </a>
                                 </li>
+                                @endif
                             </ul>
                         </li>
                     </ul>
