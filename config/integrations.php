@@ -8,8 +8,8 @@ return [
             'icon' => 'ti ti-brand-shopify',
             'toggles' => [
                 'product_inventory_sync_enabled' => [
-                    'label' => 'Product Catalog Sync',
-                    'description' => 'Allow Shopify product catalog webhooks/sync. Inventory availability is managed inside CRM.',
+                    'label' => 'Product Sync',
+                    'description' => 'Allow Shopify product catalog webhooks and admin product import. Inventory is managed inside CRM.',
                     'default' => true,
                 ],
                 'order_sync_enabled' => [

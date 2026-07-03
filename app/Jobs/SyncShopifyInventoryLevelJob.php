@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\Models\WebhookLog;
-use App\Services\ShopifyProductImportService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -15,11 +14,14 @@ class SyncShopifyInventoryLevelJob implements ShouldQueue
 
     public function __construct(public int $webhookLogId) {}
 
-    public function handle(ShopifyProductImportService $service): void
+    public function handle(): void
     {
         $webhookLog = WebhookLog::findOrFail($this->webhookLogId);
-        $payload = is_array($webhookLog->payload) ? $webhookLog->payload : [];
 
-        $service->importInventoryPayload($payload, $webhookLog);
+        $webhookLog->update([
+            'status' => 'skipped',
+            'processed_at' => now(),
+            'error_message' => 'Shopify inventory webhooks are not imported. Inventory is managed inside CRM.',
+        ]);
     }
 }

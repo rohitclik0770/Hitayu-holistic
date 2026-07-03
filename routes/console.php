@@ -18,7 +18,7 @@ Artisan::command('inspire', function () {
 
 Artisan::command('shopify:sync-products {--page-info= : Continue product sync after a Shopify Admin REST page_info cursor}', function (ShopifyAdminTokenService $tokenService): int {
     if (! app(IntegrationSettingsService::class)->enabled('shopify', 'product_inventory_sync_enabled', true)) {
-        $this->warn('Shopify product and inventory sync is disabled from Integration Settings.');
+        $this->warn('Shopify product sync is disabled from Integration Settings.');
 
         return 0;
     }

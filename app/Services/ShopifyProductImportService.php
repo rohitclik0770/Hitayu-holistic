@@ -4,8 +4,6 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Models\Warehouse;
-use App\Models\WarehouseStock;
 use App\Models\WebhookLog;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +19,7 @@ class ShopifyProductImportService
             $webhookLog?->update([
                 'status' => 'skipped',
                 'processed_at' => now(),
-                'error_message' => 'Shopify product and inventory sync is disabled.',
+                'error_message' => 'Shopify product sync is disabled.',
             ]);
 
             return null;
@@ -58,140 +56,6 @@ class ShopifyProductImportService
 
             return $product;
         });
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    public function importInventoryPayload(array $payload, ?WebhookLog $webhookLog = null): ?ProductVariant
-    {
-        if (! app(IntegrationSettingsService::class)->enabled('shopify', 'product_inventory_sync_enabled', true)) {
-            $webhookLog?->update([
-                'status' => 'skipped',
-                'processed_at' => now(),
-                'error_message' => 'Shopify product and inventory sync is disabled.',
-            ]);
-
-            return null;
-        }
-
-        $inventoryItemId = $this->nullableString(Arr::get($payload, 'inventory_item_id'));
-
-        if ($inventoryItemId === null) {
-            $webhookLog?->update(['status' => 'skipped', 'processed_at' => now()]);
-
-            return null;
-        }
-
-        $variant = ProductVariant::query()
-            ->with(['channel', 'product.channel'])
-            ->where(function ($query) use ($inventoryItemId): void {
-                $query->where('meta->inventory_item_id', $inventoryItemId)
-                    ->orWhere('meta->inventory_item_id', (int) $inventoryItemId);
-            })
-            ->when($webhookLog?->channel_id, fn ($query, int $channelId) => $query->where('channel_id', $channelId))
-            ->orderByRaw('channel_id IS NULL')
-            ->first();
-
-        if (! $variant instanceof ProductVariant) {
-            $webhookLog?->update(['status' => 'skipped', 'processed_at' => now()]);
-
-            return null;
-        }
-
-        $meta = is_array($variant->meta) ? $variant->meta : [];
-        $meta['inventory_item_id'] = $inventoryItemId;
-
-        $meta['shopify_inventory_level'] = $payload;
-        $variant->update(['meta' => $meta]);
-
-        $webhookLog?->update(['status' => 'processed', 'processed_at' => now()]);
-
-        return $variant;
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function warehouseForInventoryPayload(array $payload, ?WebhookLog $webhookLog, ProductVariant $variant): ?Warehouse
-    {
-        $locationId = $this->nullableString(Arr::get($payload, 'location_id'));
-
-        if ($locationId === null) {
-            return null;
-        }
-
-        $channel = $webhookLog?->channel ?: $variant->channel ?: $variant->product?->channel;
-        $code = $channel?->id ? $this->warehouseCode((string) $channel->code, $locationId) : 'SHOPIFY-'.$locationId;
-
-        $warehouse = Warehouse::query()
-            ->where('shopify_location_id', $locationId)
-            ->where('channel_id', $channel?->id)
-            ->first();
-
-        if ($warehouse instanceof Warehouse) {
-            $warehouse->forceFill([
-                'source' => 'shopify',
-                'is_active' => true,
-                'raw_payload' => $payload,
-            ])->save();
-        } else {
-            $warehouse = Warehouse::query()->create([
-                'shopify_location_id' => $locationId,
-                'channel_id' => $channel?->id,
-                'name' => 'Shopify Location '.$locationId,
-                'code' => $code,
-                'source' => 'shopify',
-                'is_active' => true,
-                'raw_payload' => $payload,
-            ]);
-        }
-
-        $this->mergeUnassignedLocationDuplicate($variant, $warehouse, $locationId);
-
-        return $warehouse;
-    }
-
-    private function mergeUnassignedLocationDuplicate(ProductVariant $variant, Warehouse $warehouse, string $locationId): void
-    {
-        if (! $warehouse->channel_id) {
-            return;
-        }
-
-        $duplicates = Warehouse::query()
-            ->where('shopify_location_id', $locationId)
-            ->whereNull('channel_id')
-            ->whereKeyNot($warehouse->id)
-            ->get();
-
-        foreach ($duplicates as $duplicate) {
-            $duplicateStock = WarehouseStock::query()
-                ->where('warehouse_id', $duplicate->id)
-                ->where('product_variant_id', $variant->id)
-                ->first();
-
-            if ($duplicateStock instanceof WarehouseStock) {
-                $targetExists = WarehouseStock::query()
-                    ->where('warehouse_id', $warehouse->id)
-                    ->where('product_variant_id', $variant->id)
-                    ->exists();
-
-                if ($targetExists) {
-                    $duplicateStock->delete();
-                } else {
-                    $duplicateStock->forceFill(['warehouse_id' => $warehouse->id])->save();
-                }
-            }
-
-            if (! $duplicate->stocks()->exists()) {
-                $duplicate->delete();
-            }
-        }
-    }
-
-    private function warehouseCode(string $channelCode, string $locationId): string
-    {
-        return strtoupper(substr(preg_replace('/[^A-Za-z0-9]+/', '-', $channelCode) ?: 'SHOPIFY', 0, 32).'-LOC-'.$locationId);
     }
 
     /**

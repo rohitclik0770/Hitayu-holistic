@@ -6,8 +6,6 @@ use App\Jobs\ImportShopifyAbandonedCheckoutJob;
 use App\Jobs\ImportShopifyCustomerJob;
 use App\Jobs\ImportShopifyOrderJob;
 use App\Jobs\ImportShopifyProductJob;
-use App\Jobs\SyncShopifyInventoryLevelJob;
-use App\Jobs\SyncShopifyLocationJob;
 use App\Models\WebhookLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -71,11 +69,21 @@ class ShopifyWebhookService
             return $log;
         }
 
-        if ($log->wasRecentlyCreated && $this->isProductInventoryTopic($topic) && ! $this->productInventorySyncEnabled()) {
+        if ($log->wasRecentlyCreated && $this->isProductTopic($topic) && ! $this->productSyncEnabled()) {
             $log->update([
                 'status' => 'skipped',
                 'processed_at' => now(),
-                'error_message' => 'Shopify product and inventory sync is disabled.',
+                'error_message' => 'Shopify product sync is disabled.',
+            ]);
+
+            return $log;
+        }
+
+        if ($log->wasRecentlyCreated && $this->isInventoryTopic($topic)) {
+            $log->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shopify inventory webhooks are not imported. Inventory is managed inside CRM.',
             ]);
 
             return $log;
@@ -91,14 +99,6 @@ class ShopifyWebhookService
 
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'customers/')) {
             $this->handleCustomerWebhook($log);
-        }
-
-        if ($log->wasRecentlyCreated && str_starts_with($topic, 'inventory_levels/')) {
-            $this->handleInventoryWebhook($log, $payload);
-        }
-
-        if ($log->wasRecentlyCreated && str_starts_with($topic, 'locations/')) {
-            $this->handleLocationWebhook($log, $payload);
         }
 
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'checkouts/')) {
@@ -144,34 +144,6 @@ class ShopifyWebhookService
         app(ShopifyAdminCustomerSyncService::class)->importWebhook($log);
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function handleInventoryWebhook(WebhookLog $log, array $payload): void
-    {
-        if ($this->queueEnabled()) {
-            SyncShopifyInventoryLevelJob::dispatch($log->id)->onQueue('shopify-webhooks');
-
-            return;
-        }
-
-        app(ShopifyProductImportService::class)->importInventoryPayload($payload, $log);
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function handleLocationWebhook(WebhookLog $log, array $payload): void
-    {
-        if ($this->queueEnabled()) {
-            SyncShopifyLocationJob::dispatch($log->id)->onQueue('shopify-webhooks');
-
-            return;
-        }
-
-        app(ShopifyLocationWebhookService::class)->sync($payload, $log);
-    }
-
     private function handleCheckoutWebhook(WebhookLog $log): void
     {
         if ($this->queueEnabled()) {
@@ -207,15 +179,19 @@ class ShopifyWebhookService
         return app(IntegrationSettingsService::class)->enabled('shopify', 'checkout_sync_enabled', false);
     }
 
-    private function productInventorySyncEnabled(): bool
+    private function productSyncEnabled(): bool
     {
         return app(IntegrationSettingsService::class)->enabled('shopify', 'product_inventory_sync_enabled', true);
     }
 
-    private function isProductInventoryTopic(string $topic): bool
+    private function isProductTopic(string $topic): bool
     {
-        return str_starts_with($topic, 'products/')
-            || str_starts_with($topic, 'inventory_levels/')
+        return str_starts_with($topic, 'products/');
+    }
+
+    private function isInventoryTopic(string $topic): bool
+    {
+        return str_starts_with($topic, 'inventory_levels/')
             || str_starts_with($topic, 'locations/');
     }
 
