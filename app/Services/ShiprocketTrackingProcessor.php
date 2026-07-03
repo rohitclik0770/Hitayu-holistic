@@ -30,9 +30,9 @@ class ShiprocketTrackingProcessor
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function recordMovement(array $payload): ShipmentTrackingEvent
+    public function recordMovement(array $payload, bool $enforceSourceGate = false): ShipmentTrackingEvent
     {
-        $shipment = $this->findShipment($payload);
+        $shipment = $this->findShipment($payload, $enforceSourceGate);
         $scans = data_get($payload, 'scans', []);
 
         if (is_array($scans)) {
@@ -261,7 +261,7 @@ class ShiprocketTrackingProcessor
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function findShipment(array $payload): ?Shipment
+    private function findShipment(array $payload, bool $enforceSourceGate = false): ?Shipment
     {
         $awb = $this->stringValue(data_get($payload, 'awb') ?: data_get($payload, 'awb_code'));
         $shipmentId = $this->stringValue(data_get($payload, 'shipment_id'));
@@ -271,7 +271,8 @@ class ShiprocketTrackingProcessor
             return null;
         }
 
-        return Shipment::query()
+        $shipment = Shipment::query()
+            ->with('order')
             ->where(function ($query) use ($awb, $shipmentId, $shiprocketOrderId): void {
                 if ($awb !== '') {
                     $query->orWhere('awb_code', $awb);
@@ -284,6 +285,27 @@ class ShiprocketTrackingProcessor
                 }
             })
             ->first();
+
+        if (! $shipment instanceof Shipment) {
+            return null;
+        }
+
+        return ! $enforceSourceGate || $this->trackingWebhookAllowedForShipment($shipment) ? $shipment : null;
+    }
+
+    private function trackingWebhookAllowedForShipment(Shipment $shipment): bool
+    {
+        $source = (string) $shipment->order?->source;
+
+        if ($source === 'ivr') {
+            return app(IntegrationSettingsService::class)->enabled('shiprocket', 'tracking_webhooks_ivr_orders_enabled', true);
+        }
+
+        if (in_array($source, ['shopify', 'shopify_abandoned_checkout'], true)) {
+            return app(IntegrationSettingsService::class)->enabled('shiprocket', 'tracking_webhooks_shopify_orders_enabled', false);
+        }
+
+        return true;
     }
 
     private function shouldAdvance(Shipment $shipment, ShipmentStatus $status, Carbon $eventTime): bool

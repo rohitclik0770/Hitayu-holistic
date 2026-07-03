@@ -8,6 +8,7 @@ use App\Jobs\SyncShiprocketOrdersJob;
 use App\Jobs\SyncShiprocketShipmentJob;
 use App\Models\Shipment;
 use App\Services\EcommerceChannelService;
+use App\Services\IntegrationSettingsService;
 use App\Services\ShiprocketApiClient;
 use App\Services\ShiprocketDashboardService;
 use App\Services\ShiprocketOrderDataTableService;
@@ -84,6 +85,14 @@ class ShiprocketOrderController extends Controller
         $mode = $this->syncMode($request);
         $limit = max(1, min((int) $request->input('limit', config('services.shiprocket.sync_limit', 100)), 500));
 
+        if (! app(IntegrationSettingsService::class)->enabled(
+            'shiprocket',
+            'sync_enabled',
+            (bool) config('services.shiprocket.sync_enabled', false),
+        )) {
+            return back()->with('warning', 'Shiprocket order and tracking sync is disabled from Integration Settings.');
+        }
+
         if ($mode === 'queue') {
             SyncShiprocketOrdersJob::dispatch($limit)
                 ->onQueue((string) config('services.shiprocket.queue', 'shiprocket'));
@@ -107,6 +116,14 @@ class ShiprocketOrderController extends Controller
 
         if (! $shipment->awb_code) {
             return back()->with('error', 'Tracking sync requires an AWB. Run Sync Orders first to link this order with Shiprocket.');
+        }
+
+        if (! app(IntegrationSettingsService::class)->enabled(
+            'shiprocket',
+            'sync_enabled',
+            (bool) config('services.shiprocket.sync_enabled', false),
+        )) {
+            return back()->with('warning', 'Shiprocket order and tracking sync is disabled from Integration Settings.');
         }
 
         if ($this->syncMode(request()) === 'queue') {

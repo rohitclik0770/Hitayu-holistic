@@ -183,7 +183,11 @@ class ShiprocketService
 
     private function shouldCreateShiprocketOrder(): bool
     {
-        return (bool) config('services.shiprocket.create_orders_enabled', false)
+        return app(IntegrationSettingsService::class)->enabled(
+            'shiprocket',
+            'create_orders_enabled',
+            (bool) config('services.shiprocket.create_orders_enabled', false),
+        )
             && $this->client->configured()
             && filled(config('services.shiprocket.pickup_location'));
     }

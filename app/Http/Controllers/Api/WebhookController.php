@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\WebhookRequest;
 use App\Jobs\ProcessNotificationStatusWebhookJob;
+use App\Services\IntegrationSettingsService;
 use App\Services\IvrCallService;
 use App\Services\LeadManagementService;
 use App\Services\PaymentGatewayService;
@@ -140,6 +141,14 @@ class WebhookController extends Controller
         WebhookLogService $webhookLogService,
         ShiprocketTrackingDispatchService $dispatchService
     ): JsonResponse {
+        if (! app(IntegrationSettingsService::class)->enabled(
+            'shiprocket',
+            'tracking_webhooks_enabled',
+            (bool) config('services.shiprocket.tracking_webhooks_enabled', true),
+        )) {
+            return response()->json(['status' => 'disabled']);
+        }
+
         if (! $this->validShiprocketToken($request)) {
             return response()->json(['status' => 'unauthorized'], 401);
         }
@@ -164,6 +173,14 @@ class WebhookController extends Controller
         WebhookLogService $webhookLogService,
         ShiprocketTrackingDispatchService $dispatchService
     ): JsonResponse {
+        if (! app(IntegrationSettingsService::class)->enabled(
+            'shiprocket',
+            'tracking_webhooks_enabled',
+            (bool) config('services.shiprocket.tracking_webhooks_enabled', true),
+        )) {
+            return response()->json(['status' => 'disabled']);
+        }
+
         if (! $this->validShiprocketToken($request)) {
             return response()->json(['status' => 'unauthorized'], 401);
         }

@@ -27,6 +27,10 @@ class ShopifyAbandonedCheckoutSyncService
      */
     public function sync(int $limit = 50, ?string $createdAtMin = null, bool $forceTokenRefresh = false): array
     {
+        if (! app(IntegrationSettingsService::class)->enabled('shopify', 'checkout_sync_enabled', false)) {
+            return ['imported' => 0, 'pages' => 0];
+        }
+
         $remaining = max(1, $limit);
         $pageInfo = null;
         $imported = 0;
@@ -68,6 +72,16 @@ class ShopifyAbandonedCheckoutSyncService
 
     public function importWebhook(WebhookLog $webhookLog): ?Order
     {
+        if (! app(IntegrationSettingsService::class)->enabled('shopify', 'checkout_sync_enabled', false)) {
+            $webhookLog->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shopify abandoned checkout sync is disabled.',
+            ]);
+
+            return null;
+        }
+
         $checkout = $this->arrayValue($webhookLog->payload);
         $channel = $webhookLog->channel ?: app(EcommerceChannelService::class)->resolveForShopifyPayload($checkout, $webhookLog->headers);
 

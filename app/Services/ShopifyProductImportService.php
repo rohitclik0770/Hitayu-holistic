@@ -17,6 +17,16 @@ class ShopifyProductImportService
      */
     public function importPayload(array $payload, ?WebhookLog $webhookLog = null): ?Product
     {
+        if (! app(IntegrationSettingsService::class)->enabled('shopify', 'product_inventory_sync_enabled', true)) {
+            $webhookLog?->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shopify product and inventory sync is disabled.',
+            ]);
+
+            return null;
+        }
+
         $channel = $webhookLog?->channel ?: app(EcommerceChannelService::class)->resolveForShopifyPayload($payload, $webhookLog?->headers);
 
         return DB::transaction(function () use ($payload, $webhookLog, $channel): ?Product {
@@ -55,6 +65,16 @@ class ShopifyProductImportService
      */
     public function importInventoryPayload(array $payload, ?WebhookLog $webhookLog = null): ?ProductVariant
     {
+        if (! app(IntegrationSettingsService::class)->enabled('shopify', 'product_inventory_sync_enabled', true)) {
+            $webhookLog?->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shopify product and inventory sync is disabled.',
+            ]);
+
+            return null;
+        }
+
         $inventoryItemId = $this->nullableString(Arr::get($payload, 'inventory_item_id'));
 
         if ($inventoryItemId === null) {

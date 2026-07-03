@@ -6,6 +6,7 @@ use App\Enums\ShipmentStatus;
 use App\Jobs\ProcessShiprocketTrackingJob;
 use App\Jobs\SyncShiprocketOrdersJob;
 use App\Jobs\SyncShiprocketShipmentJob;
+use App\Models\IntegrationSetting;
 use App\Models\Order;
 use App\Models\Role;
 use App\Models\Shipment;
@@ -25,7 +26,7 @@ class ShiprocketTrackingTest extends TestCase
 
     public function test_official_awb_response_is_idempotent_and_updates_delivery_status(): void
     {
-        $order = Order::factory()->create(['status' => 'IN_TRANSIT']);
+        $order = Order::factory()->create(['source' => 'ivr', 'status' => 'IN_TRANSIT']);
         $shipment = Shipment::create([
             'order_id' => $order->id,
             'awb_code' => '141123221084922',
@@ -81,6 +82,7 @@ class ShiprocketTrackingTest extends TestCase
         config()->set('services.shiprocket.webhook_token', 'tracking-secret');
         config()->set('services.shiprocket.webhook_queue_enabled', true);
         config()->set('services.shiprocket.queue', 'shiprocket');
+        $this->enableIntegrationToggle('shiprocket', 'tracking_webhooks_enabled');
 
         $this->postJson(route('api.webhooks.carrier.tracking'), ['awb' => 'AWB123'])
             ->assertUnauthorized();
@@ -97,8 +99,9 @@ class ShiprocketTrackingTest extends TestCase
         Queue::fake();
         config()->set('services.shiprocket.webhook_token', '');
         config()->set('services.shiprocket.webhook_queue_enabled', false);
+        $this->enableIntegrationToggle('shiprocket', 'tracking_webhooks_enabled');
 
-        $order = Order::factory()->create(['status' => 'IN_TRANSIT']);
+        $order = Order::factory()->create(['source' => 'ivr', 'status' => 'IN_TRANSIT']);
         Shipment::create([
             'order_id' => $order->id,
             'awb_code' => 'DIRECT-AWB',
@@ -120,10 +123,66 @@ class ShiprocketTrackingTest extends TestCase
         ]);
     }
 
+    public function test_tracking_webhook_can_update_ivr_orders_without_updating_shopify_orders(): void
+    {
+        config()->set('services.shiprocket.webhook_token', '');
+        config()->set('services.shiprocket.webhook_queue_enabled', false);
+        $this->enableIntegrationToggle('shiprocket', 'tracking_webhooks_enabled');
+        $this->enableIntegrationToggle('shiprocket', 'tracking_webhooks_ivr_orders_enabled');
+
+        $ivrOrder = Order::factory()->create(['source' => 'ivr', 'status' => 'IN_TRANSIT']);
+        $shopifyOrder = Order::factory()->create(['source' => 'shopify', 'status' => 'IN_TRANSIT']);
+        $oldStatusAt = now()->subHour();
+        $ivrShipment = Shipment::create([
+            'order_id' => $ivrOrder->id,
+            'awb_code' => 'IVR-SOURCE-AWB',
+            'current_status' => ShipmentStatus::InTransit,
+            'current_status_at' => $oldStatusAt,
+        ]);
+        $shopifyShipment = Shipment::create([
+            'order_id' => $shopifyOrder->id,
+            'awb_code' => 'SHOPIFY-SOURCE-AWB',
+            'current_status' => ShipmentStatus::InTransit,
+            'current_status_at' => $oldStatusAt,
+        ]);
+
+        $this->postJson(route('api.webhooks.shiprocket.tracking'), [
+            'awb' => 'IVR-SOURCE-AWB',
+            'current_status' => 'Delivered',
+            'current_status_id' => 7,
+            'current_timestamp' => now()->toISOString(),
+        ])->assertOk()->assertJson(['status' => 'processed']);
+
+        $this->postJson(route('api.webhooks.shiprocket.tracking'), [
+            'awb' => 'SHOPIFY-SOURCE-AWB',
+            'current_status' => 'Delivered',
+            'current_status_id' => 7,
+            'current_timestamp' => now()->toISOString(),
+        ])->assertOk()->assertJson(['status' => 'processed']);
+
+        $this->assertSame(ShipmentStatus::Delivered, $ivrShipment->refresh()->current_status);
+        $this->assertSame('DELIVERED', $ivrOrder->refresh()->status->value);
+        $this->assertSame(ShipmentStatus::InTransit, $shopifyShipment->refresh()->current_status);
+        $this->assertSame('IN_TRANSIT', $shopifyOrder->refresh()->status->value);
+
+        $this->enableIntegrationToggle('shiprocket', 'tracking_webhooks_shopify_orders_enabled');
+
+        $this->postJson(route('api.webhooks.shiprocket.tracking'), [
+            'awb' => 'SHOPIFY-SOURCE-AWB',
+            'current_status' => 'Delivered',
+            'current_status_id' => 7,
+            'current_timestamp' => now()->addMinute()->toISOString(),
+        ])->assertOk()->assertJson(['status' => 'processed']);
+
+        $this->assertSame(ShipmentStatus::Delivered, $shopifyShipment->refresh()->current_status);
+        $this->assertSame('DELIVERED', $shopifyOrder->refresh()->status->value);
+    }
+
     public function test_manual_shiprocket_sync_actions_can_be_queued(): void
     {
         Queue::fake();
         config()->set('services.shiprocket.queue', 'shiprocket');
+        $this->enableIntegrationToggle('shiprocket', 'sync_enabled');
 
         $user = $this->crmAdminUser();
         $order = Order::factory()->create();
@@ -152,6 +211,7 @@ class ShiprocketTrackingTest extends TestCase
         config()->set('services.shiprocket.base_url', 'https://shiprocket.test/v1/external');
         config()->set('services.shiprocket.email', 'api@example.com');
         config()->set('services.shiprocket.password', 'secret');
+        $this->enableIntegrationToggle('shiprocket', 'sync_enabled');
 
         Http::fake([
             'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
@@ -355,5 +415,21 @@ class ShiprocketTrackingTest extends TestCase
         $user->roles()->syncWithoutDetaching([$adminRole->id]);
 
         return $user;
+    }
+
+    private function enableIntegrationToggle(string $providerKey, string $settingKey): void
+    {
+        IntegrationSetting::updateOrCreate(
+            ['provider_key' => $providerKey, 'setting_key' => $settingKey],
+            [
+                'provider_name' => str($providerKey)->headline()->toString(),
+                'provider_icon' => 'ti ti-plug-connected',
+                'label' => str($settingKey)->headline()->toString(),
+                'value' => '1',
+                'is_required' => false,
+                'is_secret' => false,
+                'is_active' => true,
+            ],
+        );
     }
 }

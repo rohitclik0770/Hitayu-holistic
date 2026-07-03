@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\SyncShopifyProductsPageJob;
+use App\Services\IntegrationSettingsService;
 use App\Services\ShiprocketApiClient;
 use App\Services\ShiprocketSyncService;
 use App\Services\ShopifyAbandonedCheckoutSyncService;
@@ -16,6 +17,12 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Artisan::command('shopify:sync-products {--page-info= : Continue product sync after a Shopify Admin REST page_info cursor}', function (ShopifyAdminTokenService $tokenService): int {
+    if (! app(IntegrationSettingsService::class)->enabled('shopify', 'product_inventory_sync_enabled', true)) {
+        $this->warn('Shopify product and inventory sync is disabled from Integration Settings.');
+
+        return 0;
+    }
+
     try {
         $tokenService->accessToken();
     } catch (Throwable $exception) {
@@ -60,8 +67,12 @@ Artisan::command('shopify:sync-orders
     $statusOption = $this->option('status');
     $createdAtMinOption = $this->option('created-at-min');
 
-    if (! (bool) config('services.shopify.order_sync_enabled', false)) {
-        $this->warn('Shopify order sync is disabled. Set SHOPIFY_ORDER_SYNC_ENABLED=true to re-enable it.');
+    if (! app(IntegrationSettingsService::class)->enabled(
+        'shopify',
+        'order_sync_enabled',
+        (bool) config('services.shopify.order_sync_enabled', false),
+    )) {
+        $this->warn('Shopify order sync is disabled from Integration Settings.');
 
         return 0;
     }
@@ -87,6 +98,12 @@ Artisan::command('shopify:sync-abandoned-checkouts
     $limit = is_numeric($limitOption) ? (int) $limitOption : $configuredLimit;
     $createdAtMinOption = $this->option('created-at-min');
 
+    if (! app(IntegrationSettingsService::class)->enabled('shopify', 'checkout_sync_enabled', false)) {
+        $this->warn('Shopify abandoned checkout sync is disabled from Integration Settings.');
+
+        return 0;
+    }
+
     $result = $service->sync(
         limit: max(1, $limit),
         createdAtMin: is_scalar($createdAtMinOption) && (string) $createdAtMinOption !== '' ? (string) $createdAtMinOption : null,
@@ -105,6 +122,12 @@ Artisan::command('shopify:sync-customers
     $limitOption = $this->option('limit');
     $limit = is_numeric($limitOption) ? (int) $limitOption : $configuredLimit;
 
+    if (! app(IntegrationSettingsService::class)->enabled('shopify', 'customer_sync_enabled', false)) {
+        $this->warn('Shopify customer sync is disabled from Integration Settings.');
+
+        return 0;
+    }
+
     $result = $service->sync(
         limit: max(1, $limit),
         forceTokenRefresh: (bool) $this->option('force-token'),
@@ -116,8 +139,12 @@ Artisan::command('shopify:sync-customers
 })->purpose('Pull Shopify Admin customers into the CRM');
 
 Artisan::command('shiprocket:sync-tracking {--limit= : Maximum Shiprocket orders/shipments to process}', function (ShiprocketApiClient $client, ShiprocketSyncService $service): int {
-    if (! (bool) config('services.shiprocket.sync_enabled', false)) {
-        $this->warn('Shiprocket scheduled sync is disabled. Set SHIPROCKET_SYNC_ENABLED=true when credentials are ready.');
+    if (! app(IntegrationSettingsService::class)->enabled(
+        'shiprocket',
+        'sync_enabled',
+        (bool) config('services.shiprocket.sync_enabled', false),
+    )) {
+        $this->warn('Shiprocket order and tracking sync is disabled from Integration Settings.');
 
         return 0;
     }

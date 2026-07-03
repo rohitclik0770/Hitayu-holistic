@@ -10,6 +10,16 @@ class ShiprocketTrackingDispatchService
 {
     public function dispatch(WebhookLog $webhookLog, ?bool $queued = null): string
     {
+        if (! app(IntegrationSettingsService::class)->enabled('shiprocket', 'tracking_webhooks_enabled', false)) {
+            $webhookLog->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shiprocket tracking webhooks are disabled.',
+            ]);
+
+            return 'disabled';
+        }
+
         $queued ??= (bool) config('services.shiprocket.webhook_queue_enabled', true);
 
         if ($queued) {
@@ -23,7 +33,7 @@ class ShiprocketTrackingDispatchService
 
         try {
             $webhookLog->update(['status' => 'processing']);
-            app(ShiprocketTrackingService::class)->recordMovement(is_array($webhookLog->payload) ? $webhookLog->payload : []);
+            app(ShiprocketTrackingService::class)->recordMovement(is_array($webhookLog->payload) ? $webhookLog->payload : [], true);
             $webhookLog->update([
                 'status' => 'processed',
                 'processed_at' => now(),

@@ -17,6 +17,10 @@ class ShopifyAdminCustomerSyncService
      */
     public function sync(int $limit = 100, bool $forceTokenRefresh = false): array
     {
+        if (! app(IntegrationSettingsService::class)->enabled('shopify', 'customer_sync_enabled', false)) {
+            return ['imported' => 0, 'pages' => 0];
+        }
+
         $remaining = max(1, $limit);
         $pageInfo = null;
         $imported = 0;
@@ -51,6 +55,16 @@ class ShopifyAdminCustomerSyncService
 
     public function importWebhook(WebhookLog $webhookLog): ?Customer
     {
+        if (! app(IntegrationSettingsService::class)->enabled('shopify', 'customer_sync_enabled', false)) {
+            $webhookLog->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shopify customer sync is disabled.',
+            ]);
+
+            return null;
+        }
+
         $payload = $this->arrayValue($webhookLog->payload);
         $channel = $webhookLog->channel ?: app(EcommerceChannelService::class)->resolveForShopifyPayload($payload, $webhookLog->headers);
 

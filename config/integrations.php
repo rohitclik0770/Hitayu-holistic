@@ -6,6 +6,28 @@ return [
             'name' => 'Shopify',
             'description' => 'Admin API sync and webhook verification.',
             'icon' => 'ti ti-brand-shopify',
+            'toggles' => [
+                'product_inventory_sync_enabled' => [
+                    'label' => 'Products & Inventory Sync',
+                    'description' => 'Allow Shopify product, inventory level and location webhooks/sync.',
+                    'default' => true,
+                ],
+                'order_sync_enabled' => [
+                    'label' => 'Order Sync',
+                    'description' => 'Allow Shopify order webhooks and admin order import.',
+                    'default' => false,
+                ],
+                'customer_sync_enabled' => [
+                    'label' => 'Customer Sync',
+                    'description' => 'Allow Shopify customer webhooks and admin customer import.',
+                    'default' => true,
+                ],
+                'checkout_sync_enabled' => [
+                    'label' => 'Abandoned Checkout Sync',
+                    'description' => 'Allow Shopify checkout/customer recovery imports.',
+                    'default' => true,
+                ],
+            ],
             'keys' => [
                 'store_domain' => [
                     'label' => 'Store Domain',
@@ -46,6 +68,33 @@ return [
             'name' => 'Shiprocket',
             'description' => 'Shipment creation, pickup location and tracking callbacks.',
             'icon' => 'ti ti-truck-delivery',
+            'toggles' => [
+                'create_orders_enabled' => [
+                    'label' => 'Create Shiprocket Orders',
+                    'description' => 'Allow CRM/IVR orders to be handed off to Shiprocket.',
+                    'default' => true,
+                ],
+                'sync_enabled' => [
+                    'label' => 'Order & Tracking Sync',
+                    'description' => 'Allow CRM to pull Shiprocket orders, AWB and tracking details.',
+                    'default' => false,
+                ],
+                'tracking_webhooks_enabled' => [
+                    'label' => 'Tracking Webhooks',
+                    'description' => 'Allow incoming Shiprocket tracking/NDR webhooks to update CRM orders.',
+                    'default' => true,
+                ],
+                'tracking_webhooks_ivr_orders_enabled' => [
+                    'label' => 'Tracking Webhooks For IVR Orders',
+                    'description' => 'Allow Shiprocket tracking/NDR webhooks to update orders created from IVR calls.',
+                    'default' => true,
+                ],
+                'tracking_webhooks_shopify_orders_enabled' => [
+                    'label' => 'Tracking Webhooks For Shopify Orders',
+                    'description' => 'Allow Shiprocket tracking/NDR webhooks to update Shopify-origin orders.',
+                    'default' => false,
+                ],
+            ],
             'keys' => [
                 'email' => [
                     'label' => 'Email',

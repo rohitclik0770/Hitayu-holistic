@@ -51,6 +51,36 @@ class ShopifyWebhookService
             return $log;
         }
 
+        if ($log->wasRecentlyCreated && str_starts_with($topic, 'customers/') && ! $this->customerSyncEnabled()) {
+            $log->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shopify customer sync is disabled.',
+            ]);
+
+            return $log;
+        }
+
+        if ($log->wasRecentlyCreated && str_starts_with($topic, 'checkouts/') && ! $this->checkoutSyncEnabled()) {
+            $log->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shopify abandoned checkout sync is disabled.',
+            ]);
+
+            return $log;
+        }
+
+        if ($log->wasRecentlyCreated && $this->isProductInventoryTopic($topic) && ! $this->productInventorySyncEnabled()) {
+            $log->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shopify product and inventory sync is disabled.',
+            ]);
+
+            return $log;
+        }
+
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'orders/')) {
             $this->handleOrderWebhook($log);
         }
@@ -160,7 +190,33 @@ class ShopifyWebhookService
 
     private function orderSyncEnabled(): bool
     {
-        return (bool) config('services.shopify.order_sync_enabled', false);
+        return app(IntegrationSettingsService::class)->enabled(
+            'shopify',
+            'order_sync_enabled',
+            (bool) config('services.shopify.order_sync_enabled', false),
+        );
+    }
+
+    private function customerSyncEnabled(): bool
+    {
+        return app(IntegrationSettingsService::class)->enabled('shopify', 'customer_sync_enabled', false);
+    }
+
+    private function checkoutSyncEnabled(): bool
+    {
+        return app(IntegrationSettingsService::class)->enabled('shopify', 'checkout_sync_enabled', false);
+    }
+
+    private function productInventorySyncEnabled(): bool
+    {
+        return app(IntegrationSettingsService::class)->enabled('shopify', 'product_inventory_sync_enabled', true);
+    }
+
+    private function isProductInventoryTopic(string $topic): bool
+    {
+        return str_starts_with($topic, 'products/')
+            || str_starts_with($topic, 'inventory_levels/')
+            || str_starts_with($topic, 'locations/');
     }
 
     private function isAuthentic(Request $request): bool

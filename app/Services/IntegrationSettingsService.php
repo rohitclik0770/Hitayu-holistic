@@ -40,6 +40,56 @@ class IntegrationSettingsService
         ]);
     }
 
+    public function updateToggle(string $providerKey, string $settingKey, bool $enabled): IntegrationSetting
+    {
+        $providerKey = Str::slug($providerKey, '_');
+        $settingKey = Str::slug($settingKey, '_');
+        $toggle = $this->toggleDefinition($providerKey, $settingKey);
+        $provider = config("integrations.providers.{$providerKey}", []);
+
+        abort_if($toggle === null, 404);
+
+        return IntegrationSetting::updateOrCreate(
+            ['provider_key' => $providerKey, 'setting_key' => $settingKey],
+            [
+                'provider_name' => $provider['name'] ?? str($providerKey)->headline()->toString(),
+                'provider_description' => $provider['description'] ?? null,
+                'provider_icon' => $provider['icon'] ?? 'ti ti-plug-connected',
+                'label' => $toggle['label'] ?? str($settingKey)->headline()->toString(),
+                'env_key' => null,
+                'value' => $enabled ? '1' : '0',
+                'is_required' => false,
+                'is_secret' => false,
+                'is_active' => true,
+            ],
+        );
+    }
+
+    public function enabled(string $providerKey, string $settingKey, bool $default = false): bool
+    {
+        $providerKey = Str::slug($providerKey, '_');
+        $settingKey = Str::slug($settingKey, '_');
+        $setting = IntegrationSetting::query()
+            ->where('provider_key', $providerKey)
+            ->where('setting_key', $settingKey)
+            ->where('is_active', true)
+            ->first();
+
+        if ($setting instanceof IntegrationSetting) {
+            return filter_var($setting->value, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        $legacyDefault = config("services.{$providerKey}.{$settingKey}");
+
+        if (is_bool($legacyDefault)) {
+            return $legacyDefault;
+        }
+
+        $configuredDefault = data_get(config('integrations.providers', []), "{$providerKey}.toggles.{$settingKey}.default");
+
+        return is_bool($configuredDefault) ? $configuredDefault : $default;
+    }
+
     /**
      * @param  array<string, mixed>  $provider
      * @return array<string, mixed>
@@ -59,6 +109,7 @@ class IntegrationSettingsService
             'name' => $provider['name'] ?? str($key)->headline()->toString(),
             'description' => $provider['description'] ?? null,
             'icon' => $provider['icon'] ?? 'ti ti-plug-connected',
+            'toggles' => $this->toggles($key, $provider),
             'keys' => $keys,
             'configured_count' => $keys->where('configured', true)->count(),
             'total_count' => $keys->count(),
@@ -84,6 +135,27 @@ class IntegrationSettingsService
             'secret' => (bool) ($setting['secret'] ?? false),
             'configured' => filled($value),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $provider
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function toggles(string $providerKey, array $provider): Collection
+    {
+        return collect($provider['toggles'] ?? [])
+            ->map(function (array $toggle, string $settingKey) use ($providerKey): array {
+                /** @var array<string, mixed> $mapped */
+                $mapped = [
+                    'key' => $settingKey,
+                    'label' => $toggle['label'] ?? str($settingKey)->headline()->toString(),
+                    'description' => $toggle['description'] ?? null,
+                    'enabled' => $this->enabled($providerKey, $settingKey, (bool) ($toggle['default'] ?? false)),
+                ];
+
+                return $mapped;
+            })
+            ->values();
     }
 
     /**
@@ -115,8 +187,13 @@ class IntegrationSettingsService
 
                 $provider = $providers->get($providerIndex);
                 $keys = collect($provider['keys']);
+                $toggleKeys = collect(config("integrations.providers.{$providerKey}.toggles", []))->keys();
 
                 foreach ($settings as $setting) {
+                    if ($toggleKeys->contains($setting->setting_key)) {
+                        continue;
+                    }
+
                     $keys->push($this->setting($setting->setting_key, [
                         'label' => $setting->label,
                         'env' => $setting->env_key ?: strtoupper($providerKey.'_'.$setting->setting_key),
@@ -138,5 +215,15 @@ class IntegrationSettingsService
             });
 
         return $providers->values();
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function toggleDefinition(string $providerKey, string $settingKey): ?array
+    {
+        $toggle = data_get(config('integrations.providers', []), "{$providerKey}.toggles.{$settingKey}");
+
+        return is_array($toggle) ? $toggle : null;
     }
 }

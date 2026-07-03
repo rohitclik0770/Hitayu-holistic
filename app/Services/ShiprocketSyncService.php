@@ -22,6 +22,10 @@ class ShiprocketSyncService
      */
     public function syncAll(?int $limit = null, bool $forceTracking = false): array
     {
+        if (! $this->syncEnabled()) {
+            return ['discovered' => 0, 'linked' => 0, 'tracked' => 0, 'failed' => 0];
+        }
+
         $limit ??= (int) config('services.shiprocket.sync_limit', 100);
         $limit = max(1, min($limit, 500));
         $result = ['discovered' => 0, 'linked' => 0, 'tracked' => 0, 'failed' => 0];
@@ -87,6 +91,10 @@ class ShiprocketSyncService
 
     public function syncShipment(Shipment $shipment): Shipment
     {
+        if (! $this->syncEnabled()) {
+            throw new \InvalidArgumentException('Shiprocket order and tracking sync is disabled from Integration Settings.');
+        }
+
         if (! is_string($shipment->awb_code) || trim($shipment->awb_code) === '') {
             throw new \InvalidArgumentException('This shipment does not have an AWB code.');
         }
@@ -280,5 +288,14 @@ class ShiprocketSyncService
         $value = $this->stringValue($value);
 
         return $value !== '' ? $value : null;
+    }
+
+    private function syncEnabled(): bool
+    {
+        return app(IntegrationSettingsService::class)->enabled(
+            'shiprocket',
+            'sync_enabled',
+            (bool) config('services.shiprocket.sync_enabled', false),
+        );
     }
 }
