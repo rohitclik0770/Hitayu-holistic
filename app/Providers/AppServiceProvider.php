@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Events\OrderStatusChanged;
+use App\Listeners\CancelShiprocketOrderOnOrderCancelled;
 use App\Listeners\RecordOrderStatusActivity;
 use App\Models\Order;
 use App\Observers\OrderObserver;
@@ -43,6 +44,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Order::observe(OrderObserver::class);
+        Event::listen(OrderStatusChanged::class, CancelShiprocketOrderOnOrderCancelled::class);
         Event::listen(OrderStatusChanged::class, RecordOrderStatusActivity::class);
 
         View::composer('layout.header', function (ViewInstance $view): void {

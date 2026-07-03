@@ -651,7 +651,7 @@
             $canFollowUpOutcome = user_can('leads.followups.manage');
             $canCancelOutcome = user_can('leads.cancel');
             $customer = $call->customer;
-            $order = $call->order ?: $customer?->orders?->first();
+            $order = $call->order;
             $address = $order?->shippingAddress ?: $customer?->addresses?->first();
             $firstItem = $order?->items?->first();
             $defaultAction = $canCreateOrderOutcome && $firstItem ? 'pay_now' : ($canFollowUpOutcome ? 'follow_up' : ($canCancelOutcome ? 'cancel' : ''));
@@ -728,9 +728,35 @@
                                 </div>
                             </div>
 
+                            @if ($order)
+                                <div class="ivr-form-section">
+                                    <div class="ivr-section-title">
+                                        <h6 class="ivr-step-title"><span>3</span>Order Choice</h6>
+                                    </div>
+                                    <div class="ivr-action-grid">
+                                        <label class="ivr-action-card">
+                                            <input type="radio" name="order_mode" class="form-check-input ivr-order-mode-radio" value="existing" checked>
+                                            <span>
+                                                <strong>Continue {{ $order->order_number }}</strong>
+                                                <small>Review and update the order already linked with this call.</small>
+                                            </span>
+                                        </label>
+                                        <label class="ivr-action-card">
+                                            <input type="radio" name="order_mode" class="form-check-input ivr-order-mode-radio" value="new">
+                                            <span>
+                                                <strong>Create New Order</strong>
+                                                <small>Keep the customer details, but start with fresh products.</small>
+                                            </span>
+                                        </label>
+                                    </div>
+                                </div>
+                            @else
+                                <input type="hidden" name="order_mode" value="new">
+                            @endif
+
                             <div class="ivr-form-section ivr-product-panel d-none">
                                 <div class="ivr-section-title">
-                                    <h6 class="ivr-step-title"><span>3</span>Products To Buy</h6>
+                                    <h6 class="ivr-step-title"><span>{{ $order ? 4 : 3 }}</span>Products To Buy</h6>
                                     <button type="button" class="btn btn-sm btn-outline-primary ivr-add-product">
                                         <i class="ti ti-plus me-1"></i>Add Product
                                     </button>
@@ -748,7 +774,7 @@
 
                             <div class="ivr-form-section">
                                 <div class="ivr-section-title">
-                                    <h6 class="ivr-step-title"><span>4</span>Delivery Address</h6>
+                                    <h6 class="ivr-step-title"><span>{{ $order ? 5 : 4 }}</span>Delivery Address</h6>
                                 </div>
                                 <div class="row g-3">
                                     <div class="col-md-4">
@@ -776,7 +802,7 @@
 
                             <div class="ivr-form-section">
                                 <div class="ivr-section-title">
-                                    <h6 class="ivr-step-title"><span>5</span>Call Outcome</h6>
+                                    <h6 class="ivr-step-title"><span>{{ $order ? 6 : 5 }}</span>Call Outcome</h6>
                                 </div>
                                 <div class="row g-3">
                                     <div class="col-12">
@@ -1144,6 +1170,7 @@
                 const actionRadios = form.querySelectorAll('.ivr-action-radio');
                 const customerSelect = form.querySelector('.ivr-customer-select');
                 const productRows = form.querySelector('.ivr-product-rows');
+                const orderModeRadios = form.querySelectorAll('.ivr-order-mode-radio');
 
                 function setAction(value) {
                     actionSelect.value = value;
@@ -1248,11 +1275,28 @@
                 const initialScript = productRows.querySelector('.ivr-initial-items');
                 const initialItems = initialScript ? JSON.parse(initialScript.textContent || '[]') : [];
 
-                if (initialItems.length > 0) {
-                    initialItems.forEach((item) => addProductRow(form, item));
-                } else {
-                    addProductRow(form);
+                function resetProductRows(items = []) {
+                    productRows.innerHTML = '';
+                    productRows.dataset.nextIndex = '0';
+
+                    if (items.length > 0) {
+                        items.forEach((item) => addProductRow(form, item));
+                    } else {
+                        addProductRow(form);
+                    }
                 }
+
+                resetProductRows(initialItems);
+
+                orderModeRadios.forEach((radio) => {
+                    radio.addEventListener('change', () => {
+                        if (!radio.checked) {
+                            return;
+                        }
+
+                        resetProductRows(radio.value === 'existing' ? initialItems : []);
+                    });
+                });
 
                 syncLeadType();
 

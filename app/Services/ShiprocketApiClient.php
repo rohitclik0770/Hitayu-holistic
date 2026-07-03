@@ -32,6 +32,18 @@ class ShiprocketApiClient
     }
 
     /**
+     * @param  list<string>  $orderIds
+     * @return array<string, mixed>
+     */
+    public function cancelOrders(array $orderIds): array
+    {
+        return $this->request()
+            ->post('orders/cancel', ['ids' => $orderIds])
+            ->throw()
+            ->json();
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function assignAwb(string $shipmentId, ?string $courierId = null): array

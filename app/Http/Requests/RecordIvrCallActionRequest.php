@@ -22,6 +22,7 @@ class RecordIvrCallActionRequest extends FormRequest
             'customer_name' => ['nullable', 'string', 'max:255'],
             'customer_email' => ['nullable', 'email', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:30'],
+            'order_mode' => ['nullable', Rule::in(['existing', 'new'])],
             'lead_type' => ['required', Rule::in(['inquiry', 'product_buying'])],
             'product_id' => ['nullable', 'integer', 'exists:products,id'],
             'product_variant_id' => ['nullable', 'integer', 'exists:product_variants,id'],

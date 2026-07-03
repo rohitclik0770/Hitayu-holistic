@@ -24,7 +24,7 @@ class IvrOrderMutationService
      */
     public function createOrUpdate(IvrCall $call, Customer $customer, array $data, bool $createWhenMissing): ?Order
     {
-        $order = $call->order;
+        $order = ($data['order_mode'] ?? 'existing') === 'new' ? null : $call->order;
 
         if (! $order instanceof Order && ! $createWhenMissing) {
             return null;

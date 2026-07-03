@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\OrderStatus;
+use App\Enums\ShipmentStatus;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\EcommerceChannel;
@@ -13,8 +15,10 @@ use App\Models\PaymentTransaction;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Role;
+use App\Models\Shipment;
 use App\Models\User;
 use App\Services\IvrCallService;
+use App\Services\OrderWorkflowService;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -407,6 +411,40 @@ class OrderPageArchitectureTest extends TestCase
             && $request['billing_pincode'] === '411001');
     }
 
+    public function test_order_cancellation_calls_shiprocket_cancel_and_marks_shipment_cancelled(): void
+    {
+        config()->set('services.shiprocket.base_url', 'https://shiprocket.test/v1/external');
+        config()->set('services.shiprocket.email', 'api@example.com');
+        config()->set('services.shiprocket.password', 'secret');
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/cancel' => Http::response([
+                'message' => 'Order cancelled successfully.',
+            ]),
+        ]);
+
+        $order = Order::factory()->create([
+            'order_number' => 'SR-CANCEL-1001',
+            'status' => OrderStatus::ShipmentCreated,
+        ]);
+        $shipment = Shipment::create([
+            'order_id' => $order->id,
+            'shiprocket_order_id' => '16161616',
+            'shipment_id' => '15151515',
+            'current_status' => ShipmentStatus::Created,
+            'current_status_at' => now(),
+        ]);
+
+        app(OrderWorkflowService::class)->transition($order->refresh(), OrderStatus::Cancelled, 'Customer cancelled.');
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/cancel'
+            && $request['ids'] === ['16161616']);
+        $this->assertSame(ShipmentStatus::Cancelled, $shipment->refresh()->current_status);
+        $this->assertSame('CANCELLED', $shipment->current_shipping_status);
+        $this->assertNull($shipment->sync_error);
+    }
+
     public function test_ivr_pay_later_creates_order_and_shiprocket_handoff(): void
     {
         $user = $this->crmAdminUser();
@@ -472,6 +510,75 @@ class OrderPageArchitectureTest extends TestCase
             'order_id' => $order->id,
             'to_status' => 'SHIPMENT_CREATED',
         ]);
+    }
+
+    public function test_linked_ivr_call_can_create_new_order_when_operator_selects_new_order_mode(): void
+    {
+        $user = $this->crmAdminUser();
+        $customer = Customer::create([
+            'name' => 'Linked IVR Buyer',
+            'phone' => '+919876543210',
+        ]);
+        $linkedOrder = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'order_number' => 'LINKED-IVR-1001',
+            'source' => 'shopify',
+            'grand_total' => 500,
+            'subtotal' => 500,
+        ]);
+        $product = Product::create([
+            'name' => 'Fresh Linked Product',
+            'sku' => 'FLP',
+            'status' => 'active',
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'sku' => 'FLP-1',
+            'name' => 'Default Title',
+            'price' => 900,
+            'meta' => ['quantity_available' => 10],
+        ]);
+        $call = IvrCall::create([
+            'customer_id' => $customer->id,
+            'order_id' => $linkedOrder->id,
+            'assigned_to' => $user->id,
+            'provider' => 'ivr',
+            'call_reference' => 'linked-call-new-order',
+            'direction' => 'outbound',
+            'customer_number' => '+919876543210',
+            'status' => 'queued',
+            'started_at' => now(),
+        ]);
+
+        app(IvrCallService::class)->recordAction($call, $user, [
+            'action' => 'pay_later',
+            'order_mode' => 'new',
+            'customer_id' => $customer->id,
+            'customer_name' => 'Linked IVR Buyer',
+            'customer_phone' => '+919876543210',
+            'address1' => 'MG Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411001',
+            'lead_type' => 'product_buying',
+            'product_items' => [
+                [
+                    'product_id' => $product->id,
+                    'product_variant_id' => $variant->id,
+                    'quantity' => 1,
+                    'unit_price' => 900,
+                ],
+            ],
+            'remarks' => 'Customer wants a separate new order.',
+        ]);
+
+        $newOrder = Order::query()->where('source_reference', 'linked-call-new-order')->firstOrFail();
+
+        $this->assertNotSame($linkedOrder->id, $newOrder->id);
+        $this->assertSame(500.0, (float) $linkedOrder->refresh()->grand_total);
+        $this->assertSame(900.0, (float) $newOrder->grand_total);
+        $this->assertSame($newOrder->id, $call->refresh()->order_id);
     }
 
     public function test_ivr_pay_later_creates_shiprocket_order_and_tracking_updates_status(): void

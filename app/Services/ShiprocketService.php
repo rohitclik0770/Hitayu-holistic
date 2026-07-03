@@ -49,6 +49,46 @@ class ShiprocketService
         return $this->applyCreateOrderResponse($shipment, $response);
     }
 
+    public function cancelOrderShipment(Order $order, ?string $reason = null): ?Shipment
+    {
+        $shipment = $order->shipment ?: Shipment::query()->where('order_id', $order->id)->first();
+
+        if (! $shipment instanceof Shipment) {
+            return null;
+        }
+
+        $shiprocketOrderId = $this->stringValue($shipment->shiprocket_order_id);
+
+        if ($shiprocketOrderId === '') {
+            return $this->markShipmentCancelled($shipment, [
+                'message' => 'CRM order cancelled before Shiprocket order creation.',
+                'reason' => $reason,
+            ]);
+        }
+
+        if (! $this->client->configured()) {
+            $shipment->forceFill([
+                'last_synced_at' => now(),
+                'sync_error' => 'Shiprocket cancellation skipped: API credentials are not configured.',
+            ])->save();
+
+            return $shipment->refresh();
+        }
+
+        try {
+            $response = $this->client->cancelOrders([$shiprocketOrderId]);
+        } catch (Throwable $exception) {
+            $shipment->forceFill([
+                'last_synced_at' => now(),
+                'sync_error' => str('Shiprocket cancellation failed: '.$exception->getMessage())->limit(1000),
+            ])->save();
+
+            return $shipment->refresh();
+        }
+
+        return $this->markShipmentCancelled($shipment, $response + ['reason' => $reason]);
+    }
+
     public function createShipmentPlaceholder(Order $order): Shipment
     {
         $shipment = Shipment::firstOrNew(['order_id' => $order->id]);
@@ -182,6 +222,26 @@ class ShiprocketService
             'shiprocket_status_id' => $statusId,
             'current_status_at' => now(),
             'raw_response' => $response,
+            'last_synced_at' => now(),
+            'sync_error' => null,
+        ])->save();
+
+        return $shipment->refresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $response
+     */
+    private function markShipmentCancelled(Shipment $shipment, array $response): Shipment
+    {
+        $rawResponse = is_array($shipment->raw_response) ? $shipment->raw_response : [];
+        $rawResponse['crm_cancellation'] = $response;
+
+        $shipment->forceFill([
+            'current_status' => ShipmentStatus::Cancelled,
+            'current_shipping_status' => 'CANCELLED',
+            'current_status_at' => now(),
+            'raw_response' => $rawResponse,
             'last_synced_at' => now(),
             'sync_error' => null,
         ])->save();
