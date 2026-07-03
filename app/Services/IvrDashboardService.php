@@ -6,7 +6,6 @@ use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\IvrCallAction;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Schema;
 
 class IvrDashboardService
 {
@@ -74,13 +73,7 @@ class IvrDashboardService
         return IvrAgentProfile::query()
             ->whereIn('user_id', $this->staffDataScope->visibleUserIds())
             ->whereHas('user', function (Builder $query): void {
-                $query->where(function (Builder $query): void {
-                    if (Schema::hasColumn('users', 'user_type')) {
-                        $query->where('user_type', 'ivr_staff');
-                    }
-
-                    $query->orWhereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'ivr_staff'));
-                });
+                $query->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'ivr_staff'));
             });
     }
 

@@ -14,6 +14,12 @@ class HeaderViewDataService
 
     public function data(?User $user, bool $canUseAttendance): HeaderViewData
     {
+        $user?->loadMissing('roles');
+        $profileRole = $user
+            ? ($user->roles->pluck('label')->filter()->join(', ')
+                ?: $user->roles->pluck('name')->filter()->join(', ')
+                ?: 'User')
+            : 'User';
         $attendanceButtonLabel = 'Start Day';
         $attendanceButtonType = 'day_start';
         $attendanceButtonDisabled = false;
@@ -35,7 +41,7 @@ class HeaderViewDataService
         return new HeaderViewData(
             profileImage: $user && $user->img ? asset('uploads/users/'.$user->img) : asset('admin/images/avator1.jpg'),
             profileName: $user ? $user->name : 'User',
-            profileRole: $user?->user_type ?: 'User',
+            profileRole: $profileRole,
             attendanceButtonLabel: $attendanceButtonLabel,
             attendanceButtonType: $attendanceButtonType,
             attendanceButtonDisabled: $attendanceButtonDisabled,

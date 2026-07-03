@@ -16,7 +16,6 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property string|null $img
- * @property string|null $user_type
  * @property string $name
  * @property string $email
  * @property string|null $password
@@ -38,6 +37,8 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'phone',
+        'img',
         'password',
         'reporting_manager_id',
     ];

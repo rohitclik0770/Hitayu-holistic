@@ -69,13 +69,19 @@ class RecordUserActivity
     {
         $safeInput = [];
 
-        foreach ($request->except([
+        $excluded = [
             'password',
             'password_confirmation',
             'current_password',
             '_token',
             '_method',
-        ]) as $key => $value) {
+        ];
+
+        foreach ($request->request->all() as $key => $value) {
+            if (in_array((string) $key, $excluded, true)) {
+                continue;
+            }
+
             $safeInput[(string) $key] = is_string($value) && strlen($value) > 500
                 ? substr($value, 0, 500)
                 : $value;

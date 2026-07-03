@@ -20,7 +20,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class IvrCallingController extends Controller
@@ -215,13 +214,7 @@ class IvrCallingController extends Controller
 
         return User::query()
             ->whereIn('id', $visibleUserIds)
-            ->where(function (Builder $query): void {
-                if (Schema::hasColumn('users', 'user_type')) {
-                    $query->where('user_type', 'ivr_staff');
-                }
-
-                $query->orWhereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'ivr_staff'));
-            })
+            ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'ivr_staff'))
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
     }

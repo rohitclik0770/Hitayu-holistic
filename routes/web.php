@@ -20,6 +20,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CashfreeCheckoutController;
 use App\Http\Controllers\IvrWebhookController;
 use App\Http\Controllers\PayUCheckoutController;
+use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -102,13 +103,15 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/settings/integrations', [SettingsController::class, 'integrations'])->name('settings.integrations');
     Route::post('/settings/integrations', [SettingsController::class, 'storeIntegrationSetting'])->name('settings.integrations.store');
     Route::get('/sales/team/{user}', [SalesTeamController::class, 'show'])->name('sales.team.show');
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::get('/logout', [LoginController::class, 'logout'])->name('logout');
 
     Route::redirect('/inventory-dashboard', '/admin/inventory/dashboard')->name('inventory-dashboard');
     Route::view('/service-dashboard', 'crm.placeholder', ['title' => 'Service Dashboard'])->name('service-dashboard');
 
     $placeholderRoutes = [
-        'attendance.punch', 'coordinator', 'vp', 'saleManager', 'staff', 'designations', 'settings', 'profile',
+        'attendance.punch', 'coordinator', 'vp', 'saleManager', 'staff', 'designations', 'settings',
         'officeTeams', 'clients', 'dealer-category', 'dealers', 'partner-types', 'business-category', 'department',
         'property-stage', 'source', 'property-category', 'property-sub-category', 'leadStatus', 'vendor',
         'amc-package', 'type-of-service', 'service-checklist', 'vehicle-master', 'product-category',
