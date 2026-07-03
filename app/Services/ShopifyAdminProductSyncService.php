@@ -25,11 +25,15 @@ class ShopifyAdminProductSyncService
 
         $response = $this->client->get('products.json', $query);
         $imported = 0;
+        $inventoryItemIds = [];
 
         foreach ($this->arrayList(Arr::get($response['body'], 'products', [])) as $productPayload) {
             $this->importService->importPayload($productPayload);
+            $inventoryItemIds = array_merge($inventoryItemIds, $this->inventoryItemIds($productPayload));
             $imported++;
         }
+
+        $this->syncInventoryLevels($inventoryItemIds);
 
         return [
             'imported' => $imported,
@@ -53,6 +57,43 @@ class ShopifyAdminProductSyncService
         } while ($pageInfo !== null);
 
         return ['imported' => $imported, 'pages' => $pages];
+    }
+
+    /**
+     * @param  list<string>  $inventoryItemIds
+     */
+    private function syncInventoryLevels(array $inventoryItemIds): void
+    {
+        $inventoryItemIds = array_values(array_unique(array_filter($inventoryItemIds)));
+
+        foreach (array_chunk($inventoryItemIds, 50) as $chunk) {
+            $response = $this->client->get('inventory_levels.json', [
+                'inventory_item_ids' => implode(',', $chunk),
+            ]);
+
+            foreach ($this->arrayList(Arr::get($response['body'], 'inventory_levels', [])) as $inventoryLevelPayload) {
+                $this->importService->importInventoryPayload($inventoryLevelPayload);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $productPayload
+     * @return list<string>
+     */
+    private function inventoryItemIds(array $productPayload): array
+    {
+        $ids = [];
+
+        foreach ($this->arrayList(Arr::get($productPayload, 'variants', [])) as $variantPayload) {
+            $inventoryItemId = Arr::get($variantPayload, 'inventory_item_id');
+
+            if (is_scalar($inventoryItemId) && trim((string) $inventoryItemId) !== '') {
+                $ids[] = trim((string) $inventoryItemId);
+            }
+        }
+
+        return $ids;
     }
 
     /**

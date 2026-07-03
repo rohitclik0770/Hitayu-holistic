@@ -10,6 +10,7 @@ use App\Models\WebhookLog;
 use App\Services\ShopifyAbandonedCheckoutSyncService;
 use App\Services\ShopifyAdminCustomerSyncService;
 use App\Services\ShopifyAdminOrderSyncService;
+use App\Services\ShopifyAdminProductSyncService;
 use App\Services\ShopifyAdminTokenService;
 use App\Services\ShopifyOrderImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -260,6 +261,64 @@ class ShopifyAdminSyncTest extends TestCase
         $this->assertDatabaseHas('customer_addresses', [
             'address1' => 'Lake Road',
             'pincode' => '411001',
+        ]);
+    }
+
+    public function test_admin_product_sync_imports_inventory_levels_as_warehouse_stock(): void
+    {
+        config([
+            'services.shopify.store_domain' => 'example.myshopify.com',
+            'services.shopify.admin_access_token' => 'admin-token',
+            'services.shopify.api_version' => '2026-04',
+            'services.shopify.sync_page_size' => 50,
+        ]);
+
+        Http::fake([
+            'https://example.myshopify.com/admin/api/2026-04/products.json*' => Http::response([
+                'products' => [
+                    [
+                        'id' => 457,
+                        'title' => 'Cardiac Ras',
+                        'status' => 'active',
+                        'variants' => [
+                            [
+                                'id' => 790,
+                                'title' => 'Default Title',
+                                'sku' => 'Cardiac Ras-1',
+                                'price' => '399.00',
+                                'inventory_item_id' => 123456,
+                                'inventory_quantity' => 14,
+                            ],
+                        ],
+                    ],
+                ],
+            ]),
+            'https://example.myshopify.com/admin/api/2026-04/inventory_levels.json*' => Http::response([
+                'inventory_levels' => [
+                    [
+                        'inventory_item_id' => 123456,
+                        'location_id' => 93862068524,
+                        'available' => 8,
+                    ],
+                ],
+            ]),
+        ]);
+
+        $result = app(ShopifyAdminProductSyncService::class)->syncAll();
+
+        $this->assertSame(['imported' => 1, 'pages' => 1], $result);
+        $this->assertDatabaseHas('warehouses', [
+            'shopify_location_id' => '93862068524',
+            'name' => 'Shopify Location 93862068524',
+            'source' => 'shopify',
+        ]);
+        $this->assertDatabaseHas('warehouse_stocks', [
+            'quantity' => 8,
+        ]);
+        $this->assertDatabaseHas('stock_ledgers', [
+            'sku' => 'Cardiac Ras-1',
+            'updated_stock' => 8,
+            'source_channel' => 'Inventory Webhook',
         ]);
     }
 
