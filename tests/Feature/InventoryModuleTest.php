@@ -55,6 +55,7 @@ class InventoryModuleTest extends TestCase
             ->get(route('erp.inventory.index', 'current-stock'))
             ->assertOk()
             ->assertSee('Hitayu Current Stock')
+            ->assertSee('Sync Stock')
             ->assertSee('Brainiac Care')
             ->assertSee('BRAIN-CARE-1')
             ->assertSee('Current Stock')

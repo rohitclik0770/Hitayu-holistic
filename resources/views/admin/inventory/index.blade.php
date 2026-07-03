@@ -15,6 +15,14 @@
             'source_channel' => $filters['source_channel'] ?? '',
         ],
     ])
+    @if ($segment === 'current-stock')
+        <form method="POST" action="{{ route('erp.inventory.sync-stock') }}">
+            @csrf
+            <button type="submit" class="btn btn-outline-primary">
+                <i class="ti ti-refresh me-1"></i>Sync Stock
+            </button>
+        </form>
+    @endif
     @if ($segment === 'warehouses')
         <form method="POST" action="{{ route('erp.inventory.sync-warehouses') }}">
             @csrf
