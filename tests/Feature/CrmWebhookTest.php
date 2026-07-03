@@ -31,6 +31,38 @@ class CrmWebhookTest extends TestCase
         config([
             'services.shopify.webhook_queue_enabled' => true,
             'services.shopify.webhook_secret' => '',
+            'services.shopify.order_sync_enabled' => true,
+        ]);
+    }
+
+    public function test_shopify_order_webhook_is_skipped_when_order_sync_is_disabled(): void
+    {
+        Queue::fake();
+        config(['services.shopify.order_sync_enabled' => false]);
+
+        $payload = [
+            'id' => 123,
+            'name' => '#1001',
+            'email' => 'customer@example.com',
+            'total_price' => '1200.00',
+            'line_items' => [],
+        ];
+
+        $this->postJson('/api/webhooks/shopify/orders/create', $payload, [
+            'X-Shopify-Webhook-Id' => 'hook-disabled-123',
+        ])->assertOk()
+            ->assertJson(['status' => 'skipped']);
+
+        Queue::assertNotPushed(ImportShopifyOrderJob::class);
+        $this->assertDatabaseHas('webhook_logs', [
+            'provider' => 'shopify',
+            'topic' => 'orders/create',
+            'event_id' => 'hook-disabled-123',
+            'status' => 'skipped',
+            'error_message' => 'Shopify order sync is disabled.',
+        ]);
+        $this->assertDatabaseMissing('orders', [
+            'shopify_order_id' => '123',
         ]);
     }
 

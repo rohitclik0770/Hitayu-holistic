@@ -12,6 +12,7 @@ use App\Models\OrderItem;
 use App\Models\PaymentTransaction;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\IvrCallService;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -402,6 +403,73 @@ class OrderPageArchitectureTest extends TestCase
             && $request['pickup_location'] === 'Home'
             && $request['payment_method'] === 'COD'
             && $request['billing_pincode'] === '411001');
+    }
+
+    public function test_ivr_pay_later_creates_order_and_shiprocket_handoff(): void
+    {
+        $user = $this->crmAdminUser();
+        $customer = Customer::create([
+            'name' => 'IVR Buyer',
+            'phone' => '+919876543210',
+        ]);
+        $product = \App\Models\Product::create([
+            'name' => 'Ayurvedic Oil',
+            'sku' => 'OIL',
+            'status' => 'active',
+        ]);
+        $variant = \App\Models\ProductVariant::create([
+            'product_id' => $product->id,
+            'sku' => 'OIL-1',
+            'name' => 'Default Title',
+            'price' => 999,
+            'meta' => ['quantity_available' => 10],
+        ]);
+        $call = IvrCall::create([
+            'customer_id' => $customer->id,
+            'assigned_to' => $user->id,
+            'provider' => 'ivr',
+            'call_reference' => 'ivr-live-123',
+            'direction' => 'inbound',
+            'customer_number' => '+919876543210',
+            'status' => 'received',
+            'started_at' => now(),
+        ]);
+
+        app(IvrCallService::class)->recordAction($call, $user, [
+            'action' => 'pay_later',
+            'customer_id' => $customer->id,
+            'customer_name' => 'IVR Buyer',
+            'customer_phone' => '+919876543210',
+            'address1' => 'MG Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411001',
+            'lead_type' => 'product_buying',
+            'product_items' => [
+                [
+                    'product_id' => $product->id,
+                    'product_variant_id' => $variant->id,
+                    'quantity' => 1,
+                    'unit_price' => 999,
+                ],
+            ],
+            'remarks' => 'Customer confirmed COD from IVR.',
+        ]);
+
+        $order = Order::query()->where('source_reference', 'ivr-live-123')->firstOrFail();
+
+        $this->assertSame('ivr', $order->source);
+        $this->assertSame('SHIPMENT_CREATED', $order->status->value);
+        $this->assertSame('pending', $order->payment_status->value);
+        $this->assertDatabaseHas('shipments', [
+            'order_id' => $order->id,
+            'current_status' => 'created',
+        ]);
+        $this->assertDatabaseHas('order_status_histories', [
+            'order_id' => $order->id,
+            'to_status' => 'SHIPMENT_CREATED',
+        ]);
     }
 
     public function test_cod_partial_payment_records_collection_and_creates_shipment_handoff(): void

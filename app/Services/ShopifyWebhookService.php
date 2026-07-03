@@ -41,6 +41,16 @@ class ShopifyWebhookService
             return $log;
         }
 
+        if ($log->wasRecentlyCreated && str_starts_with($topic, 'orders/') && ! $this->orderSyncEnabled()) {
+            $log->update([
+                'status' => 'skipped',
+                'processed_at' => now(),
+                'error_message' => 'Shopify order sync is disabled.',
+            ]);
+
+            return $log;
+        }
+
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'orders/')) {
             $this->handleOrderWebhook($log);
         }
@@ -146,6 +156,11 @@ class ShopifyWebhookService
     private function queueEnabled(): bool
     {
         return (bool) config('services.shopify.webhook_queue_enabled', true);
+    }
+
+    private function orderSyncEnabled(): bool
+    {
+        return (bool) config('services.shopify.order_sync_enabled', false);
     }
 
     private function isAuthentic(Request $request): bool

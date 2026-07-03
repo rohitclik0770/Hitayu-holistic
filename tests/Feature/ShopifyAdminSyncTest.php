@@ -64,6 +64,7 @@ class ShopifyAdminSyncTest extends TestCase
             'services.shopify.admin_session_token' => 'session-token',
             'services.shopify.admin_token_cache_path' => $cachePath,
             'services.shopify.api_version' => '2026-04',
+            'services.shopify.order_sync_enabled' => true,
         ]);
 
         Http::fake([
@@ -137,6 +138,22 @@ class ShopifyAdminSyncTest extends TestCase
             'order_id' => Order::query()->where('shopify_order_id', '987')->value('id'),
             'current_status' => 'created',
         ]);
+    }
+
+    public function test_admin_order_sync_is_paused_when_shopify_order_sync_is_disabled(): void
+    {
+        config([
+            'services.shopify.store_domain' => 'example.myshopify.com',
+            'services.shopify.admin_access_token' => 'admin-token',
+            'services.shopify.order_sync_enabled' => false,
+        ]);
+
+        Http::fake();
+
+        $result = app(ShopifyAdminOrderSyncService::class)->sync(limit: 1);
+
+        $this->assertSame(['imported' => 0, 'pages' => 0], $result);
+        Http::assertNothingSent();
     }
 
     public function test_shopify_order_import_keeps_same_shopify_order_id_separate_by_channel(): void

@@ -14,7 +14,10 @@ use App\Models\ProductVariant;
 
 class IvrOrderMutationService
 {
-    public function __construct(private readonly OrderWorkflowService $orderWorkflowService) {}
+    public function __construct(
+        private readonly OrderWorkflowService $orderWorkflowService,
+        private readonly ShiprocketService $shiprocketService,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -49,7 +52,15 @@ class IvrOrderMutationService
             'raw_payload' => array_merge((array) $order->raw_payload, ['payment_option' => 'cod']),
         ])->save();
 
-        return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::PaymentPending, $remarks, ['action' => 'ivr_cod']);
+        $confirmed = $this->orderWorkflowService->transition($order->refresh(), OrderStatus::PaymentPending, $remarks, ['action' => 'ivr_cod']);
+        $shipment = $this->shiprocketService->createShipmentHandoff($confirmed);
+
+        return $this->orderWorkflowService->transition($confirmed->refresh(), OrderStatus::ShipmentCreated, 'IVR COD confirmed. Shiprocket handoff created.', [
+            'action' => 'ivr_shiprocket_handoff',
+            'shipment_id' => $shipment->id,
+            'shiprocket_order_id' => $shipment->shiprocket_order_id,
+            'shiprocket_shipment_id' => $shipment->shipment_id,
+        ]);
     }
 
     public function cancel(Order $order, string $remarks): Order

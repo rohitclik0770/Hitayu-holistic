@@ -60,6 +60,12 @@ Artisan::command('shopify:sync-orders
     $statusOption = $this->option('status');
     $createdAtMinOption = $this->option('created-at-min');
 
+    if (! (bool) config('services.shopify.order_sync_enabled', false)) {
+        $this->warn('Shopify order sync is disabled. Set SHOPIFY_ORDER_SYNC_ENABLED=true to re-enable it.');
+
+        return 0;
+    }
+
     $result = $service->sync(
         limit: max(1, $limit),
         status: is_scalar($statusOption) && (string) $statusOption !== '' ? (string) $statusOption : 'any',

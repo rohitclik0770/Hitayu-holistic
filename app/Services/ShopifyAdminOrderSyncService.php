@@ -17,6 +17,10 @@ class ShopifyAdminOrderSyncService
      */
     public function sync(int $limit = 50, string $status = 'any', ?string $createdAtMin = null, bool $forceTokenRefresh = false): array
     {
+        if (! (bool) config('services.shopify.order_sync_enabled', false)) {
+            return ['imported' => 0, 'pages' => 0];
+        }
+
         $remaining = max(1, $limit);
         $pageInfo = null;
         $imported = 0;
