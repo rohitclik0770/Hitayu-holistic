@@ -96,6 +96,9 @@ class ShopifyAbandonedCheckoutSyncService
             $order = $this->upsertRecoveryOrder($checkout, $customer, $address, $channel);
 
             $this->syncItems($order, $checkout);
+            app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), 'Abandoned Order', null, [
+                'source' => 'shopify_abandoned_checkout',
+            ]);
             app(OrderAssignmentService::class)->assignUnpaidToOrderStaff($order, null, 'Assigned from Shopify abandoned checkout recovery.');
 
             return $order;

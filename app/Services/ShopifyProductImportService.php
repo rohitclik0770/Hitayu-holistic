@@ -78,12 +78,13 @@ class ShopifyProductImportService
         $meta = is_array($variant->meta) ? $variant->meta : [];
         $meta['inventory_item_id'] = $inventoryItemId;
 
-        if (is_numeric(Arr::get($payload, 'available'))) {
-            $meta['quantity_available'] = (int) Arr::get($payload, 'available');
-        }
-
         $meta['inventory_level'] = $payload;
         $variant->update(['meta' => $meta]);
+
+        if (is_numeric(Arr::get($payload, 'available'))) {
+            app(InventoryStockService::class)->setVariantStockFromWebhook($variant->refresh(), (int) Arr::get($payload, 'available'), $webhookLog, $payload);
+        }
+
         $webhookLog?->update(['status' => 'processed', 'processed_at' => now()]);
 
         return $variant;

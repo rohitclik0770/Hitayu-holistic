@@ -34,6 +34,10 @@ class IvrOrderMutationService
             $this->replaceItems($order, $this->productItems($data));
         }
 
+        app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), 'IVR Order', null, [
+            'ivr_call_id' => $call->id,
+        ]);
+
         return $order->fresh(['items', 'customer', 'shippingAddress']);
     }
 

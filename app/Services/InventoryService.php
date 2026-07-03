@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ProductVariant;
+use App\Models\StockLedger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -18,6 +19,7 @@ class InventoryService
         $filters = [
             'search' => trim($request->string('search')->toString()),
             'status' => $request->string('status')->toString(),
+            'source_channel' => $request->string('source_channel')->toString(),
         ];
 
         $variants = ProductVariant::query()
@@ -46,9 +48,9 @@ class InventoryService
         $stockRows = $variants
             ->map(function (ProductVariant $variant) use ($reservedQuantities): array {
                 $channelStock = (int) data_get($variant->meta, 'quantity_available', 0);
-                $onHand = $channelStock;
                 $reserved = (int) ($reservedQuantities[$variant->id] ?? 0);
-                $available = $onHand - $reserved;
+                $onHand = $channelStock + $reserved;
+                $available = $channelStock;
 
                 return [
                     'variant' => $variant,
@@ -71,6 +73,8 @@ class InventoryService
             'selectedChannelId' => $channelId,
             'stats' => $this->stats($stockRows),
             'stockRows' => $stockRows,
+            'stockLedgerRows' => $this->stockLedgerRows($filters, $channelId),
+            'stockLedgerSources' => $this->stockLedgerSources(),
         ];
     }
 
@@ -121,5 +125,44 @@ class InventoryService
             'low_stock' => $stockRows->where('stock_status', 'low')->count(),
             'out_of_stock' => $stockRows->where('stock_status', 'out')->count(),
         ];
+    }
+
+    /**
+     * @param  array{search: string, status: string, source_channel: string}  $filters
+     * @return Collection<int, StockLedger>
+     */
+    private function stockLedgerRows(array $filters, ?int $channelId): Collection
+    {
+        return StockLedger::query()
+            ->with(['order', 'user', 'channel'])
+            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
+            ->when($filters['source_channel'] !== '', fn (Builder $query): Builder => $query->where('source_channel', $filters['source_channel']))
+            ->when($filters['search'] !== '', function (Builder $query) use ($filters): void {
+                $search = $filters['search'];
+
+                $query->where(function (Builder $query) use ($search): void {
+                    $query
+                        ->where('product_name', 'like', "%{$search}%")
+                        ->orWhere('sku', 'like', "%{$search}%")
+                        ->orWhere('reference_id', 'like', "%{$search}%");
+                });
+            })
+            ->latest()
+            ->limit(50)
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, string>
+     */
+    private function stockLedgerSources(): Collection
+    {
+        return StockLedger::query()
+            ->select('source_channel')
+            ->distinct()
+            ->orderBy('source_channel')
+            ->pluck('source_channel')
+            ->filter()
+            ->values();
     }
 }

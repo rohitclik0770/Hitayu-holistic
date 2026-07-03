@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * @property int $id
+ * @property int|null $channel_id
  * @property string|null $name
  * @property string|null $sku
  */

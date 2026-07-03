@@ -28,6 +28,10 @@ class ShopifyOrderImportService
             $order = $this->upsertOrder($payload, $customer, $address, $channel);
 
             $this->syncLineItems($order, $payload);
+            app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), null, null, [
+                'webhook_log_id' => $webhookLog->id,
+                'topic' => $webhookLog->topic,
+            ]);
             app(OrderAssignmentService::class)->assignUnpaidToOrderStaff($order, null, 'Assigned from Shopify unpaid order import.');
 
             $webhookLog->update(['status' => 'processed', 'processed_at' => now()]);
@@ -96,6 +100,7 @@ class ShopifyOrderImportService
     {
         $financialStatus = $this->stringValue(Arr::get($payload, 'financial_status'), 'pending');
         $paymentStatus = in_array($financialStatus, ['paid', 'partially_paid'], true) ? PaymentStatus::Paid : PaymentStatus::Pending;
+        $cancelledAt = $this->nullableString(Arr::get($payload, 'cancelled_at'));
         $createdAt = $this->nullableString(Arr::get($payload, 'created_at'));
 
         return Order::updateOrCreate(
@@ -104,7 +109,7 @@ class ShopifyOrderImportService
                 'customer_id' => (int) $customer->id,
                 'shipping_address_id' => $address?->id,
                 'order_number' => $this->stringValue(Arr::get($payload, 'name')) ?: '#'.$this->stringValue(Arr::get($payload, 'order_number', Arr::get($payload, 'id'))),
-                'status' => $paymentStatus === PaymentStatus::Paid ? OrderStatus::VerificationPending : OrderStatus::PaymentPending,
+                'status' => $cancelledAt !== null ? OrderStatus::Cancelled : ($paymentStatus === PaymentStatus::Paid ? OrderStatus::VerificationPending : OrderStatus::PaymentPending),
                 'payment_status' => $paymentStatus,
                 'fulfillment_status' => $this->nullableString(Arr::get($payload, 'fulfillment_status')),
                 'subtotal' => $this->floatValue(Arr::get($payload, 'subtotal_price')),

@@ -35,6 +35,7 @@ class OrderWorkflowService
         ]);
 
         OrderStatusChanged::dispatch($order, $fromStatus, $toStatus->value, $note, $meta, $this->currentUserId());
+        app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), null, $note, $meta);
 
         return $order->refresh();
     }

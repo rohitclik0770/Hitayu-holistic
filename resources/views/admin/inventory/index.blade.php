@@ -12,6 +12,7 @@
         'hiddenFields' => [
             'search' => $filters['search'] ?? '',
             'status' => $filters['status'] ?? '',
+            'source_channel' => $filters['source_channel'] ?? '',
         ],
     ])
     <form method="POST" action="{{ route('erp.inventory.sync-stock') }}">
@@ -45,6 +46,13 @@
             border-radius: 14px;
             padding: 16px;
             background: #fff;
+        }
+
+        .inventory-activity-note {
+            max-width: 360px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
     </style>
 
@@ -140,7 +148,7 @@
         </div>
 
         <div class="row g-4">
-            <div class="col-xl-12">
+            <div class="col-xl-7">
                 <div class="card channel-panel h-100">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
@@ -174,6 +182,50 @@
                                     @empty
                                         <tr>
                                             <td colspan="4" class="text-center text-muted py-4">No stock alerts right now.</td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-5">
+                <div class="card channel-panel h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+                            <h5 class="mb-0">Stock Activity</h5>
+                            <a href="{{ route('erp.inventory.index', ['segment' => 'stock-activity', 'channel_id' => $selectedChannelId]) }}">View all</a>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table channel-table align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Activity</th>
+                                        <th class="text-end">Qty</th>
+                                        <th>Time</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse ($stockLedgerRows->take(8) as $ledger)
+                                        @php
+                                            $movementClass = $ledger->movement_type === 'credit' ? 'success' : 'danger';
+                                        @endphp
+                                        <tr>
+                                            <td>
+                                                <div class="fw-semibold">{{ $ledger->product_name }}</div>
+                                                <div class="text-muted small inventory-activity-note">{{ $ledger->note ?: $ledger->source_channel }}</div>
+                                            </td>
+                                            <td class="text-end">
+                                                <span class="badge bg-{{ $movementClass }}-transparent text-{{ $movementClass }}">
+                                                    {{ $ledger->movement_type === 'credit' ? '+' : '-' }}{{ number_format($ledger->quantity_changed) }}
+                                                </span>
+                                            </td>
+                                            <td class="small text-muted">{{ $ledger->created_at?->format('d M, h:i A') }}</td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="3" class="text-center text-muted py-4">No stock activity yet.</td>
                                         </tr>
                                     @endforelse
                                 </tbody>
@@ -267,6 +319,103 @@
                             @empty
                                 <tr>
                                     <td colspan="8" class="text-center text-muted py-4">No Hitayu products are available for inventory yet.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($segment === 'stock-activity')
+        <div class="card channel-panel mb-4">
+            <div class="card-body">
+                <form method="GET" action="{{ route('erp.inventory.index', 'stock-activity') }}" class="row g-2 align-items-end">
+                    <div class="col-lg-4 col-md-6">
+                        <label class="form-label">Search</label>
+                        <input type="search" name="search" value="{{ $filters['search'] }}" class="form-control" placeholder="Product, SKU or order reference">
+                        @if ($selectedChannelId)
+                            <input type="hidden" name="channel_id" value="{{ $selectedChannelId }}">
+                        @endif
+                    </div>
+                    <div class="col-lg-4 col-md-6">
+                        <label class="form-label">Source Channel</label>
+                        <select name="source_channel" class="form-select">
+                            <option value="">All Sources</option>
+                            @foreach ($stockLedgerSources as $source)
+                                <option value="{{ $source }}" @selected($filters['source_channel'] === $source)>{{ $source }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-lg-4 col-md-12 d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="ti ti-search me-1"></i>Search
+                        </button>
+                        <a href="{{ route('erp.inventory.index', ['segment' => 'stock-activity', 'channel_id' => $selectedChannelId]) }}" class="btn btn-light">
+                            <i class="ti ti-refresh me-1"></i>Reset
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card channel-panel">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+                    <h5 class="mb-0">Hitayu Stock Activity</h5>
+                    <span class="badge bg-primary-transparent text-primary">{{ number_format($stockLedgerRows->count()) }} recent entries</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table channel-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Date & Time</th>
+                                <th>Product</th>
+                                <th>SKU</th>
+                                <th>Source</th>
+                                <th>Reference</th>
+                                <th class="text-end">Previous</th>
+                                <th class="text-end">Changed</th>
+                                <th class="text-end">Updated</th>
+                                <th>Updated By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($stockLedgerRows as $ledger)
+                                @php
+                                    $movementClass = $ledger->movement_type === 'credit' ? 'success' : 'danger';
+                                @endphp
+                                <tr>
+                                    <td>
+                                        <div>{{ $ledger->created_at?->format('d M Y') }}</div>
+                                        <div class="text-muted small">{{ $ledger->created_at?->format('h:i A') }}</div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">{{ $ledger->product_name }}</div>
+                                        <div class="text-muted small inventory-activity-note">{{ $ledger->note ?: '-' }}</div>
+                                    </td>
+                                    <td>{{ $ledger->sku ?: '-' }}</td>
+                                    <td>{{ $ledger->source_channel }}</td>
+                                    <td>
+                                        @if ($ledger->order)
+                                            <a href="{{ route('orders.show', $ledger->order) }}">{{ $ledger->reference_id ?: $ledger->order->order_number }}</a>
+                                        @else
+                                            {{ $ledger->reference_id ?: '-' }}
+                                        @endif
+                                    </td>
+                                    <td class="text-end">{{ number_format($ledger->previous_stock) }}</td>
+                                    <td class="text-end">
+                                        <span class="badge bg-{{ $movementClass }}-transparent text-{{ $movementClass }}">
+                                            {{ $ledger->movement_type === 'credit' ? '+' : '-' }}{{ number_format($ledger->quantity_changed) }}
+                                        </span>
+                                    </td>
+                                    <td class="text-end fw-semibold">{{ number_format($ledger->updated_stock) }}</td>
+                                    <td>{{ $ledger->user?->name ?? str($ledger->actor_type)->title() }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="9" class="text-center text-muted py-4">No stock activity has been recorded yet.</td>
                                 </tr>
                             @endforelse
                         </tbody>
