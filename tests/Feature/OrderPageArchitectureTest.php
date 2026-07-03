@@ -10,6 +10,8 @@ use App\Models\IvrCall;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PaymentTransaction;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\IvrCallService;
@@ -412,12 +414,12 @@ class OrderPageArchitectureTest extends TestCase
             'name' => 'IVR Buyer',
             'phone' => '+919876543210',
         ]);
-        $product = \App\Models\Product::create([
+        $product = Product::create([
             'name' => 'Ayurvedic Oil',
             'sku' => 'OIL',
             'status' => 'active',
         ]);
-        $variant = \App\Models\ProductVariant::create([
+        $variant = ProductVariant::create([
             'product_id' => $product->id,
             'sku' => 'OIL-1',
             'name' => 'Default Title',
