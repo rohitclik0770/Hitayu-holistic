@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentLink;
+use App\Services\PaymentSettlementService;
 use App\Services\PayUService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,7 +30,7 @@ class PayUCheckoutController extends Controller
         ]);
     }
 
-    public function response(Request $request, PayUService $payUService): View
+    public function response(Request $request, PayUService $payUService, PaymentSettlementService $paymentSettlementService): View
     {
         $payload = $request->all();
         $paymentLink = PaymentLink::query()->where('link_id', $payload['txnid'] ?? null)->first();
@@ -41,7 +41,7 @@ class PayUCheckoutController extends Controller
             && $payUService->responseIsAuthentic($payload, $paymentLink);
 
         if ($order) {
-            Payment::updateOrCreate(
+            $payment = Payment::updateOrCreate(
                 ['provider' => 'payu', 'provider_payment_id' => (string) ($payload['mihpayid'] ?? $payload['txnid'])],
                 [
                     'order_id' => $order->id,
@@ -61,10 +61,7 @@ class PayUCheckoutController extends Controller
             ]);
 
             if ($isPaid) {
-                $order->update([
-                    'payment_status' => PaymentStatus::Paid,
-                    'status' => OrderStatus::VerificationPending,
-                ]);
+                $paymentSettlementService->settleSuccessfulPayment($order, $payment);
             }
         }
 

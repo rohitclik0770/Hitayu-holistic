@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
+use App\Models\Order;
+use App\Models\Payment;
+
+class PaymentSettlementService
+{
+    public function __construct(
+        private readonly OrderWorkflowService $orderWorkflowService,
+        private readonly ShiprocketService $shiprocketService,
+    ) {}
+
+    public function settleSuccessfulPayment(Order $order, Payment $payment): Order
+    {
+        $order = $order->fresh(['payments']) ?: $order;
+        $collected = $this->collectedAmount($order);
+        $total = (float) $order->grand_total;
+
+        if ($total <= 0 || $collected + 0.01 >= $total) {
+            $order->forceFill(['payment_status' => PaymentStatus::Paid])->save();
+
+            return $this->orderWorkflowService->transition(
+                $order->refresh(),
+                OrderStatus::VerificationPending,
+                'Payment captured.',
+                [
+                    'action' => 'payment_captured',
+                    'payment_id' => $payment->id,
+                    'collected_amount' => $collected,
+                ],
+            );
+        }
+
+        $order->forceFill([
+            'payment_status' => PaymentStatus::Authorized,
+            'raw_payload' => array_merge((array) $order->raw_payload, [
+                'payment_option' => 'partial_payment',
+                'partial_paid_amount' => $collected,
+                'balance_amount' => max(0, $total - $collected),
+            ]),
+        ])->save();
+
+        $shipment = $this->shiprocketService->createShipmentHandoff($order->refresh());
+
+        return $this->orderWorkflowService->transition(
+            $order->refresh(),
+            OrderStatus::ShipmentCreated,
+            'Partial payment captured. COD Shiprocket handoff created for balance.',
+            [
+                'action' => 'partial_payment_shiprocket_handoff',
+                'payment_id' => $payment->id,
+                'collected_amount' => $collected,
+                'balance_amount' => max(0, $total - $collected),
+                'shipment_id' => $shipment->id,
+                'shiprocket_order_id' => $shipment->shiprocket_order_id,
+                'shiprocket_shipment_id' => $shipment->shipment_id,
+            ],
+        );
+    }
+
+    private function collectedAmount(Order $order): float
+    {
+        return (float) $order->payments()
+            ->whereIn('status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])
+            ->sum('amount');
+    }
+}

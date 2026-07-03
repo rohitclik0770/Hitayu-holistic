@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Jobs\ProcessPaymentWebhookJob;
 use App\Jobs\SendNotificationJob;
@@ -339,6 +340,44 @@ class PaymentGatewayTest extends TestCase
         $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
     }
 
+    public function test_partial_gateway_payment_creates_cod_shiprocket_handoff_without_marking_order_paid(): void
+    {
+        $order = Order::factory()->create([
+            'grand_total' => 999.00,
+            'payment_status' => PaymentStatus::Pending,
+        ]);
+        PaymentLink::create([
+            'order_id' => $order->id,
+            'provider' => 'cashfree',
+            'link_id' => 'cf_order_1',
+            'url' => 'https://example.test/cashfree',
+            'amount' => 299.00,
+            'status' => 'sent',
+        ]);
+        $event = PaymentWebhookEvent::create([
+            'provider' => 'cashfree',
+            'provider_event_id' => 'partial-987654321',
+            'event_type' => 'PAYMENT_SUCCESS_WEBHOOK',
+            'payload' => $this->cashfreeWebhookPayload(299.00),
+        ]);
+
+        app(PaymentGatewayService::class)->process($event);
+
+        $this->assertDatabaseHas('payments', [
+            'order_id' => $order->id,
+            'provider' => 'cashfree',
+            'provider_payment_id' => '987654321',
+            'provider_order_id' => 'cf_order_1',
+            'status' => 'paid',
+            'amount' => 299.00,
+        ]);
+        $this->assertDatabaseHas('shipments', [
+            'order_id' => $order->id,
+        ]);
+        $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
+        $this->assertSame(OrderStatus::ShipmentCreated, $order->status);
+    }
+
     public function test_payu_response_does_not_mark_paid_when_amount_is_tampered(): void
     {
         config([
@@ -389,20 +428,20 @@ class PaymentGatewayTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function cashfreeWebhookPayload(): array
+    private function cashfreeWebhookPayload(float $amount = 499.00): array
     {
         return [
             'type' => 'PAYMENT_SUCCESS_WEBHOOK',
             'data' => [
                 'order' => [
                     'order_id' => 'cf_order_1',
-                    'order_amount' => 499.00,
+                    'order_amount' => $amount,
                     'order_currency' => 'INR',
                 ],
                 'payment' => [
                     'cf_payment_id' => '987654321',
                     'payment_status' => 'SUCCESS',
-                    'payment_amount' => 499.00,
+                    'payment_amount' => $amount,
                     'payment_currency' => 'INR',
                 ],
             ],

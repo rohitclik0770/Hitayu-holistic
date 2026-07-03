@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Jobs\ProcessPaymentWebhookJob;
 use App\Models\Payment;
@@ -86,8 +85,7 @@ class PaymentGatewayService
         }
 
         if ($payment->order && $status === PaymentStatus::Paid) {
-            $payment->order->update(['payment_status' => PaymentStatus::Paid]);
-            app(OrderWorkflowService::class)->transition($payment->order, OrderStatus::VerificationPending, 'Payment captured.');
+            app(PaymentSettlementService::class)->settleSuccessfulPayment($payment->order, $payment);
         }
 
         $event->update(['processed_at' => now()]);
