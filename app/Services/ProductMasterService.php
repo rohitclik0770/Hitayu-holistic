@@ -3,11 +3,15 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Models\Warehouse;
+use App\Services\EcommerceChannelService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class ProductMasterService
 {
+    public function __construct(private readonly EcommerceChannelService $channelService) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -42,6 +46,8 @@ class ProductMasterService
                 'search' => (string) $request->string('search'),
                 'status' => (string) $request->string('status'),
             ],
+            'channelOptions' => $this->channelService->activeOptions(),
+            'warehouseRows' => Warehouse::query()->with('channel')->orderBy('name')->get(),
         ];
     }
 

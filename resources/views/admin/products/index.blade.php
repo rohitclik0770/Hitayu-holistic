@@ -4,6 +4,9 @@
 @section('page-subtitle', '')
 
 @section('page-actions')
+    <a href="#manualProductForm" class="btn btn-outline-primary">
+        <i class="ti ti-plus me-1"></i>Add Product
+    </a>
     @if (user_can('settings.integrations'))
     <form method="POST" action="{{ route('products.sync-shopify') }}">
         @csrf
@@ -23,6 +26,77 @@
         <x-admin.stat-card label="Active" :value="$stats['active_products']" icon="ti ti-circle-check" color="success" />
         <x-admin.stat-card label="Unavailable" :value="$stats['unavailable_products']" icon="ti ti-alert-circle" color="warning" />
         <x-admin.stat-card label="Variants" :value="$stats['total_variants']" icon="ti ti-versions" color="info" />
+    </div>
+
+    <div id="manualProductForm" class="card mb-3">
+        <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+                <h5 class="mb-0">Create Product</h5>
+                <span class="badge bg-success-transparent text-success">Manual CRM</span>
+            </div>
+            <form method="POST" action="{{ route('products.store') }}" class="row g-3">
+                @csrf
+                <div class="col-lg-4 col-md-6">
+                    <label class="form-label">Product Name</label>
+                    <input type="text" name="name" value="{{ old('name') }}" class="form-control" required>
+                </div>
+                <div class="col-lg-2 col-md-6">
+                    <label class="form-label">Channel</label>
+                    <select name="channel_id" class="form-select">
+                        <option value="">Unassigned</option>
+                        @foreach ($channelOptions as $channel)
+                            <option value="{{ $channel->id }}" @selected((string) old('channel_id') === (string) $channel->id)>
+                                {{ $channel->displayName() }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label">Variant</label>
+                    <input type="text" name="variant_name" value="{{ old('variant_name') }}" class="form-control" placeholder="Default">
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label">SKU</label>
+                    <input type="text" name="sku" value="{{ old('sku') }}" class="form-control">
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <label class="form-label">Product Type</label>
+                    <input type="text" name="product_type" value="{{ old('product_type') }}" class="form-control">
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label">Price</label>
+                    <input type="number" step="0.01" min="0" name="price" value="{{ old('price') }}" class="form-control">
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label">Weight</label>
+                    <input type="number" step="0.01" min="0" name="weight" value="{{ old('weight') }}" class="form-control">
+                </div>
+                <div class="col-lg-2 col-md-4">
+                    <label class="form-label">Opening Stock</label>
+                    <input type="number" min="0" name="initial_stock" value="{{ old('initial_stock', 0) }}" class="form-control">
+                </div>
+                <div class="col-lg-4 col-md-6">
+                    <label class="form-label">Opening Warehouse</label>
+                    <select name="warehouse_id" class="form-select">
+                        <option value="">No warehouse split</option>
+                        @foreach ($warehouseRows as $warehouse)
+                            <option value="{{ $warehouse->id }}" @selected((string) old('warehouse_id') === (string) $warehouse->id)>
+                                {{ $warehouse->name }}{{ $warehouse->channel ? ' - '.$warehouse->channel->displayName() : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-lg-8 col-md-6">
+                    <label class="form-label">Description</label>
+                    <input type="text" name="description" value="{{ old('description') }}" class="form-control">
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="ti ti-device-floppy me-1"></i>Create Product
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <div class="card mb-3">
@@ -113,7 +187,7 @@
                                 <td class="product-name-cell">
                                     <div class="fw-semibold">{{ $product->name }}</div>
                                     <div class="text-muted small">
-                                        {{ collect([$product->vendor, $product->product_type])->filter()->join(' / ') ?: ($product->variants->pluck('name')->filter()->unique()->take(2)->join(' / ') ?: 'Default variant') }}
+                                        {{ $product->product_type ?: ($product->variants->pluck('name')->filter()->unique()->take(2)->join(' / ') ?: 'Default variant') }}
                                     </div>
                                 </td>
                                 <td><span class="text-muted">{{ $product->shopify_product_id ?: '-' }}</span></td>

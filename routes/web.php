@@ -51,6 +51,16 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         Route::get('/inventory/{segment?}', [InventoryController::class, 'index'])->name('inventory.index');
         Route::post('/inventory/sync-stock', [InventoryController::class, 'syncStock'])->name('inventory.sync-stock');
         Route::post('/inventory/sync-warehouses', [InventoryController::class, 'syncWarehouses'])->name('inventory.sync-warehouses');
+        Route::post('/inventory/warehouses', [InventoryController::class, 'storeWarehouse'])->name('inventory.warehouses.store');
+        Route::post('/inventory/stock-adjustments', [InventoryController::class, 'storeStockAdjustment'])->name('inventory.stock-adjustments.store');
+        Route::post('/inventory/defective-stock', [InventoryController::class, 'storeDefectiveStock'])->name('inventory.defective-stock.store');
+        Route::post('/inventory/transfers', [InventoryController::class, 'storeTransfer'])->name('inventory.transfers.store');
+        Route::post('/inventory/vendors', [InventoryController::class, 'storeVendor'])->name('inventory.vendors.store');
+        Route::put('/inventory/vendors/{vendor}/products', [InventoryController::class, 'assignVendorProducts'])->name('inventory.vendors.products');
+        Route::get('/inventory/vendors/{vendor}/products', [InventoryController::class, 'vendorProducts'])->name('inventory.vendors.products.index');
+        Route::post('/inventory/purchase-orders', [InventoryController::class, 'storePurchaseOrder'])->name('inventory.purchase-orders.store');
+        Route::post('/inventory/purchase-orders/{purchaseOrder}/generate', [InventoryController::class, 'generatePurchaseOrder'])->name('inventory.purchase-orders.generate');
+        Route::post('/inventory/purchase-orders/{purchaseOrder}/receive', [InventoryController::class, 'receivePurchaseOrder'])->name('inventory.purchase-orders.receive');
         Route::get('/payments', [ErpModuleController::class, 'payments'])->name('payments');
         Route::get('/customers', CustomerController::class)->name('customers');
         Route::get('/products', ProductMasterController::class)->name('products');
@@ -99,6 +109,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/shipments/{shipment}', [ShipmentController::class, 'show'])->name('shipments.show');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/products', ProductMasterController::class)->name('products');
+    Route::post('/products', [ProductMasterController::class, 'store'])->name('products.store');
     Route::post('/products/sync-shopify', [ProductMasterController::class, 'syncShopify'])->name('products.sync-shopify');
     Route::get('/settings/integrations', [SettingsController::class, 'integrations'])->name('settings.integrations');
     Route::post('/settings/integrations', [SettingsController::class, 'storeIntegrationSetting'])->name('settings.integrations.store');

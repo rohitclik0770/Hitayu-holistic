@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\ProductVariant;
+use App\Models\PurchaseOrder;
 use App\Models\StockLedger;
+use App\Models\Vendor;
 use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -78,6 +80,13 @@ class InventoryService
             'stockLedgerRows' => $this->stockLedgerRows($filters, $channelId),
             'stockLedgerSources' => $this->stockLedgerSources(),
             'warehouseRows' => $this->warehouseRows($channelId),
+            'defectiveRows' => $this->specialLedgerRows('Defective / Scrap Stock', $channelId),
+            'transferRows' => $this->specialLedgerRows('Warehouse Transfer', $channelId),
+            'challanRows' => $this->challanRows($channelId),
+            'vendorRows' => $this->vendorRows(),
+            'productVariantRows' => $this->productVariantRows($channelId),
+            'purchaseOrderRows' => $this->purchaseOrderRows($segment),
+            'purchaseOrderStats' => $this->purchaseOrderStats(),
         ];
     }
 
@@ -171,6 +180,54 @@ class InventoryService
     }
 
     /**
+     * @return Collection<int, StockLedger>
+     */
+    private function specialLedgerRows(string $sourceChannel, ?int $channelId): Collection
+    {
+        return StockLedger::query()
+            ->with(['variant.product', 'warehouse', 'user'])
+            ->where('source_channel', $sourceChannel)
+            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
+            ->latest()
+            ->limit(50)
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function challanRows(?int $channelId): Collection
+    {
+        return StockLedger::query()
+            ->with(['variant.product', 'warehouse', 'user'])
+            ->where('source_channel', 'Warehouse Transfer')
+            ->whereNotNull('reference_id')
+            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
+            ->latest()
+            ->limit(100)
+            ->get()
+            ->groupBy('reference_id')
+            ->map(function (Collection $entries, string $referenceId): array {
+                $debit = $entries->firstWhere('movement_type', 'debit');
+                $credit = $entries->firstWhere('movement_type', 'credit');
+                $first = $entries->first();
+
+                return [
+                    'reference_id' => $referenceId,
+                    'product_name' => $first?->product_name,
+                    'sku' => $first?->sku,
+                    'quantity' => (int) $entries->max('quantity_changed'),
+                    'from_warehouse' => $debit?->warehouse?->name ?: data_get($first?->meta, 'from_warehouse_name'),
+                    'to_warehouse' => $credit?->warehouse?->name ?: data_get($first?->meta, 'to_warehouse_name'),
+                    'created_by' => $first?->user?->name ?? str($first?->actor_type ?: 'system')->title()->toString(),
+                    'created_at' => $first?->created_at,
+                    'note' => $first?->note,
+                ];
+            })
+            ->values();
+    }
+
+    /**
      * @return Collection<int, Warehouse>
      */
     private function warehouseRows(?int $channelId): Collection
@@ -180,5 +237,66 @@ class InventoryService
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->orderBy('name')
             ->get();
+    }
+
+    /**
+     * @return Collection<int, Vendor>
+     */
+    private function vendorRows(): Collection
+    {
+        return Vendor::query()
+            ->with(['productAssignments.product', 'productAssignments.variant'])
+            ->where('is_active', true)
+            ->orderBy('company')
+            ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, ProductVariant>
+     */
+    private function productVariantRows(?int $channelId): Collection
+    {
+        return ProductVariant::query()
+            ->with(['product', 'channel'])
+            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
+            ->orderBy('sku')
+            ->orderBy('name')
+            ->limit(500)
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, PurchaseOrder>
+     */
+    private function purchaseOrderRows(string $segment): Collection
+    {
+        $statuses = match ($segment) {
+            'pending-approval' => ['pending'],
+            'generating-po', 'purchases', 'mrn' => ['generated', 'partial'],
+            'partial-approved' => ['partial'],
+            'full-approved', 'mrn-product-wise' => ['complete'],
+            default => ['pending', 'generated', 'partial', 'complete'],
+        };
+
+        return PurchaseOrder::query()
+            ->with(['vendor', 'creator', 'items.variant'])
+            ->whereIn('status', $statuses)
+            ->latest('updated_at')
+            ->limit(100)
+            ->get();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function purchaseOrderStats(): array
+    {
+        return [
+            'pending' => PurchaseOrder::query()->where('status', 'pending')->count(),
+            'generated' => PurchaseOrder::query()->where('status', 'generated')->count(),
+            'partial' => PurchaseOrder::query()->where('status', 'partial')->count(),
+            'complete' => PurchaseOrder::query()->where('status', 'complete')->count(),
+        ];
     }
 }

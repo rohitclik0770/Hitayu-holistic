@@ -659,6 +659,7 @@
                 'inventory.current_stock',
                 'inventory.warehouses',
                 'inventory.stock_ledger',
+                'inventory.defective_stock',
                 'inventory.transfer',
                 'inventory.challans',
                 'inventory.generate_po',
@@ -1251,9 +1252,36 @@
                                             class="ti ti-building-warehouse fs-16 me-2"></i><span>Inventory</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        <li><a href="{{ route('erp.inventory.index', 'current-stock') }}">Current Stock</a></li>
-                                        <li><a href="{{ route('erp.inventory.index', 'warehouses') }}">Warehouses</a></li>
-                                        <li><a href="{{ route('erp.inventory.index', 'stock-activity') }}">Stock Activity</a></li>
+                                        <li class="submenu">
+                                            <a href="javascript:void(0);"><span>Purchase Order</span><span class="menu-arrow"></span></a>
+                                            <ul>
+                                                <li><a href="{{ route('erp.inventory.index', 'generate-po') }}">Generate PO</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'pending-approval') }}">Pending Approval</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'generating-po') }}">Generating PO</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'purchases') }}">Purchases</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'mrn') }}">MRN</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'partial-approved') }}">Partial Approved</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'full-approved') }}">Full Approved</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'mrn-product-wise') }}">MRN Product Wise</a></li>
+                                            </ul>
+                                        </li>
+                                        <li><a href="{{ route('erp.inventory.index', 'vendors') }}">Vendors</a></li>
+                                        <li><a href="{{ route('erp.inventory.index', 'warehouses') }}">Warehouse</a></li>
+                                        <li class="submenu">
+                                            <a href="javascript:void(0);"><span>Stock Reports</span><span class="menu-arrow"></span></a>
+                                            <ul>
+                                                <li><a href="{{ route('erp.inventory.index', 'current-stock') }}">Current Stock</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'defective-stock') }}">Defected Stock/Scrap Stock</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'stock-activity') }}">Stock Activity</a></li>
+                                            </ul>
+                                        </li>
+                                        <li class="submenu">
+                                            <a href="javascript:void(0);"><span>Transfer</span><span class="menu-arrow"></span></a>
+                                            <ul>
+                                                <li><a href="{{ route('erp.inventory.index', 'transfer-stocks') }}">Transfer Stocks</a></li>
+                                                <li><a href="{{ route('erp.inventory.index', 'challans') }}">View Challans</a></li>
+                                            </ul>
+                                        </li>
                                     </ul>
                                 </li>
                                 @endif
