@@ -44,13 +44,27 @@ class StoreLeadRequest extends FormRequest
             }
 
             $variantBelongsToProduct = ProductVariant::query()
+                ->with('product')
                 ->whereKey($this->integer('product_variant_id'))
                 ->where('product_id', $this->integer('product_id'))
-                ->exists();
+                ->first();
 
             if (! $variantBelongsToProduct) {
                 $validator->errors()->add('product_variant_id', 'The selected variant does not belong to the selected product.');
+
+                return;
+            }
+
+            if (! $this->variantAvailableForSale($variantBelongsToProduct)) {
+                $validator->errors()->add('product_variant_id', 'The selected product variant is not available for sale.');
             }
         });
+    }
+
+    private function variantAvailableForSale(ProductVariant $variant): bool
+    {
+        return $variant->product?->status === 'active'
+            && (int) data_get($variant->meta, 'quantity_available', 0) > 0
+            && ! in_array(data_get($variant->meta, 'available_for_sale', true), [false, 0, '0', 'false'], true);
     }
 }

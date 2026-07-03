@@ -94,12 +94,19 @@ class RecordIvrCallActionRequest extends FormRequest
                 }
 
                 $variantBelongsToProduct = ProductVariant::query()
+                    ->with('product')
                     ->whereKey((int) $item['product_variant_id'])
                     ->where('product_id', (int) $item['product_id'])
-                    ->exists();
+                    ->first();
 
                 if (! $variantBelongsToProduct) {
                     $validator->errors()->add("product_items.{$index}.product_variant_id", 'The selected variant does not belong to the selected product.');
+
+                    continue;
+                }
+
+                if (! $this->variantAvailableForSale($variantBelongsToProduct)) {
+                    $validator->errors()->add("product_items.{$index}.product_variant_id", 'The selected product variant is not available for sale.');
                 }
             }
         });
@@ -144,5 +151,12 @@ class RecordIvrCallActionRequest extends FormRequest
     private function createsOrderForDelivery(): bool
     {
         return in_array($this->input('action'), ['pay_now', 'partial_payment', 'pay_later'], true);
+    }
+
+    private function variantAvailableForSale(ProductVariant $variant): bool
+    {
+        return $variant->product?->status === 'active'
+            && (int) data_get($variant->meta, 'quantity_available', 0) > 0
+            && ! in_array(data_get($variant->meta, 'available_for_sale', true), [false, 0, '0', 'false'], true);
     }
 }

@@ -7,6 +7,7 @@ use App\Http\Requests\LeadActionRequest;
 use App\Http\Requests\StoreLeadRequest;
 use App\Models\Lead;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\StatusMaster;
 use App\Models\User;
 use App\Services\LeadManagementService;
@@ -151,23 +152,39 @@ class LeadController extends Controller
     {
         return Product::query()
             ->with(['variants' => fn ($query) => $query->orderBy('name')->orderBy('id')])
+            ->where('status', 'active')
             ->orderBy('name')
             ->get()
-            ->map(fn (Product $product): array => [
-                'id' => $product->id,
-                'name' => $product->name,
-                'sku' => $product->sku,
-                'status' => $product->status,
-                'variants' => $product->variants->map(fn ($variant): array => [
-                    'id' => $variant->id,
-                    'name' => $variant->name ?: 'Default variant',
-                    'sku' => $variant->sku ?: $product->sku,
-                    'price' => (float) $variant->price,
-                    'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
-                    'available' => $product->status === 'active' && (int) data_get($variant->meta, 'quantity_available', 0) > 0,
-                ])->values()->all(),
-            ])
+            ->map(function (Product $product): array {
+                $variants = $product->variants
+                    ->filter(fn (ProductVariant $variant): bool => $this->variantAvailableForSale($variant))
+                    ->map(fn (ProductVariant $variant): array => [
+                        'id' => $variant->id,
+                        'name' => $variant->name ?: 'Default variant',
+                        'sku' => $variant->sku ?: $product->sku,
+                        'price' => (float) $variant->price,
+                        'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
+                        'available' => true,
+                    ])
+                    ->values()
+                    ->all();
+
+                return [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'sku' => $product->sku,
+                    'status' => $product->status,
+                    'variants' => $variants,
+                ];
+            })
+            ->filter(fn (array $product): bool => $product['variants'] !== [])
             ->values()
             ->all();
+    }
+
+    private function variantAvailableForSale(ProductVariant $variant): bool
+    {
+        return (int) data_get($variant->meta, 'quantity_available', 0) > 0
+            && ! in_array(data_get($variant->meta, 'available_for_sale', true), [false, 0, '0', 'false'], true);
     }
 }
