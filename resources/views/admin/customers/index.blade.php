@@ -53,7 +53,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse ($customers as $customer)
+                        @foreach ($customers as $customer)
                             @php
                                 $address = $customer->addresses->first();
                                 $lastOrder = $customer->orders->first();
@@ -84,11 +84,7 @@
                                 <td style="min-width: 220px;">{{ $addressLine ?: '-' }}</td>
                                 <td data-order="{{ $customer->updated_at?->timestamp ?? 0 }}">{{ $customer->updated_at?->format('d M Y, h:i A') ?? '-' }}</td>
                             </tr>
-                        @empty
-                            <tr>
-                                <td colspan="8" class="text-center text-muted py-4">No customers available.</td>
-                            </tr>
-                        @endforelse
+                        @endforeach
                     </tbody>
                 </table>
             </div>
