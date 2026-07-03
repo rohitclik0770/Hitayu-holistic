@@ -107,6 +107,34 @@ class WebhookController extends Controller
         return response()->json(['status' => $log->status]);
     }
 
+    public function shopifyLocationCreated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'locations/create');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyLocationUpdated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'locations/update');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyLocationDeactivated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'locations/deactivate');
+
+        return response()->json(['status' => $log->status]);
+    }
+
+    public function shopifyLocationActivated(WebhookRequest $request, ShopifyWebhookService $service): JsonResponse
+    {
+        $log = $service->receive($request, 'locations/activate');
+
+        return response()->json(['status' => $log->status]);
+    }
+
     public function shiprocketTracking(
         WebhookRequest $request,
         WebhookLogService $webhookLogService,

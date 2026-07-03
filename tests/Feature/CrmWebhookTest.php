@@ -8,6 +8,7 @@ use App\Jobs\ImportShopifyCustomerJob;
 use App\Jobs\ImportShopifyOrderJob;
 use App\Jobs\ImportShopifyProductJob;
 use App\Jobs\SyncShopifyInventoryLevelJob;
+use App\Jobs\SyncShopifyLocationJob;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -295,6 +296,98 @@ class CrmWebhookTest extends TestCase
             'source_channel' => 'Inventory Webhook',
             'actor_type' => 'webhook',
         ]);
+    }
+
+    public function test_shopify_location_webhook_is_queued_for_sync(): void
+    {
+        Queue::fake();
+
+        $payload = [
+            'id' => 93862068524,
+            'name' => 'Mumbai Fulfillment',
+            'address1' => 'Unit 12',
+            'city' => 'Mumbai',
+            'province' => 'Maharashtra',
+            'zip' => '400001',
+            'active' => true,
+        ];
+
+        $this->postJson('/api/webhooks/shopify/locations/create', $payload, [
+            'X-Shopify-Webhook-Id' => 'location-hook-93862068524',
+            'X-Shopify-Shop-Domain' => 'hitayu-test.myshopify.com',
+        ])->assertOk();
+
+        $this->assertDatabaseCount('webhook_logs', 1);
+        Queue::assertPushedOn('shopify-webhooks', SyncShopifyLocationJob::class);
+    }
+
+    public function test_shopify_location_webhooks_create_update_and_toggle_warehouse_immediately(): void
+    {
+        Queue::fake();
+        config(['services.shopify.webhook_queue_enabled' => false]);
+
+        $createPayload = [
+            'id' => 93862068524,
+            'name' => 'Mumbai Fulfillment',
+            'address1' => 'Unit 12',
+            'city' => 'Mumbai',
+            'province' => 'Maharashtra',
+            'zip' => '400001',
+            'active' => true,
+        ];
+
+        $this->postJson('/api/webhooks/shopify/locations/create', $createPayload, [
+            'X-Shopify-Webhook-Id' => 'location-create-93862068524',
+            'X-Shopify-Shop-Domain' => 'hitayu-test.myshopify.com',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        $warehouse = Warehouse::query()->where('shopify_location_id', '93862068524')->firstOrFail();
+        $this->assertSame('Mumbai Fulfillment', $warehouse->name);
+        $this->assertSame('Unit 12, Mumbai, Maharashtra', $warehouse->pickup_location);
+        $this->assertSame('400001', $warehouse->pincode);
+        $this->assertTrue($warehouse->is_active);
+
+        $this->postJson('/api/webhooks/shopify/locations/update', [
+            'id' => 93862068524,
+            'name' => 'Mumbai Main Warehouse',
+            'address1' => 'Unit 15',
+            'address2' => 'Industrial Estate',
+            'city' => 'Mumbai',
+            'province' => 'Maharashtra',
+            'zip' => '400002',
+            'active' => true,
+        ], [
+            'X-Shopify-Webhook-Id' => 'location-update-93862068524',
+            'X-Shopify-Shop-Domain' => 'hitayu-test.myshopify.com',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        $warehouse->refresh();
+        $this->assertSame('Mumbai Main Warehouse', $warehouse->name);
+        $this->assertSame('Unit 15, Industrial Estate, Mumbai, Maharashtra', $warehouse->pickup_location);
+        $this->assertSame('400002', $warehouse->pincode);
+
+        $this->postJson('/api/webhooks/shopify/locations/deactivate', [
+            'id' => 93862068524,
+        ], [
+            'X-Shopify-Webhook-Id' => 'location-deactivate-93862068524',
+            'X-Shopify-Shop-Domain' => 'hitayu-test.myshopify.com',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        $this->assertFalse($warehouse->refresh()->is_active);
+
+        $this->postJson('/api/webhooks/shopify/locations/activate', [
+            'id' => 93862068524,
+        ], [
+            'X-Shopify-Webhook-Id' => 'location-activate-93862068524',
+            'X-Shopify-Shop-Domain' => 'hitayu-test.myshopify.com',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        $this->assertTrue($warehouse->refresh()->is_active);
+        Queue::assertNotPushed(SyncShopifyLocationJob::class);
     }
 
     public function test_shopify_checkout_webhook_is_queued_for_abandoned_order_ingestion(): void

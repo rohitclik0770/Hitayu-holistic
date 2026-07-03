@@ -7,6 +7,7 @@ use App\Jobs\ImportShopifyCustomerJob;
 use App\Jobs\ImportShopifyOrderJob;
 use App\Jobs\ImportShopifyProductJob;
 use App\Jobs\SyncShopifyInventoryLevelJob;
+use App\Jobs\SyncShopifyLocationJob;
 use App\Models\WebhookLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -54,6 +55,10 @@ class ShopifyWebhookService
 
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'inventory_levels/')) {
             $this->handleInventoryWebhook($log, $payload);
+        }
+
+        if ($log->wasRecentlyCreated && str_starts_with($topic, 'locations/')) {
+            $this->handleLocationWebhook($log, $payload);
         }
 
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'checkouts/')) {
@@ -111,6 +116,20 @@ class ShopifyWebhookService
         }
 
         app(ShopifyProductImportService::class)->importInventoryPayload($payload, $log);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function handleLocationWebhook(WebhookLog $log, array $payload): void
+    {
+        if ($this->queueEnabled()) {
+            SyncShopifyLocationJob::dispatch($log->id)->onQueue('shopify-webhooks');
+
+            return;
+        }
+
+        app(ShopifyLocationWebhookService::class)->sync($payload, $log);
     }
 
     private function handleCheckoutWebhook(WebhookLog $log): void
