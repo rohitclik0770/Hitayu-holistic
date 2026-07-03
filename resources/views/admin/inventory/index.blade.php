@@ -390,7 +390,6 @@
                 <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
                     <div>
                         <h5 class="mb-1">Warehouse Locations</h5>
-                        <span class="text-muted">Shopify Admin locations mapped to CRM warehouses by channel.</span>
                     </div>
                     <span class="badge bg-primary-transparent text-primary">{{ number_format($warehouseRows->count()) }} warehouse{{ $warehouseRows->count() === 1 ? '' : 's' }}</span>
                 </div>
