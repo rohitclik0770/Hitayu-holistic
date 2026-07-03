@@ -18,6 +18,7 @@ class CrmPermissionSeeder extends Seeder
             'shipments.view' => ['Shipments', 'View shipments'],
             'shipments.manage' => ['Shipments', 'Manage Shiprocket shipments'],
             'inventory.current_stock' => ['Inventory', 'View current stock'],
+            'inventory.warehouses' => ['Inventory', 'View warehouses'],
             'inventory.stock_ledger' => ['Inventory', 'View stock activity'],
             'notifications.view' => ['Notifications', 'View notification logs'],
             'settings.integrations' => ['Settings', 'Manage integration settings'],

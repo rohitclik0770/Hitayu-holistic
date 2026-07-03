@@ -6,6 +6,8 @@ use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Models\StockLedger;
+use App\Models\Warehouse;
+use App\Models\WarehouseStock;
 use App\Models\WebhookLog;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -59,8 +61,26 @@ class InventoryStockService
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function setVariantStockFromWebhook(ProductVariant $variant, int $updatedStock, ?WebhookLog $webhookLog, array $payload): void
+    public function setVariantStockFromWebhook(ProductVariant $variant, int $updatedStock, ?WebhookLog $webhookLog, array $payload, ?Warehouse $warehouse = null): void
     {
+        if ($warehouse instanceof Warehouse) {
+            $this->setWarehouseStock(
+                $variant,
+                $warehouse,
+                $updatedStock,
+                'Inventory Webhook',
+                'Stock updated to '.$updatedStock.' from Inventory Webhook at '.$warehouse->name.'.',
+                [
+                    'webhook_log_id' => $webhookLog?->id,
+                    'payload' => $payload,
+                ],
+                'webhook',
+                $webhookLog?->event_id
+            );
+
+            return;
+        }
+
         $this->setVariantStock(
             $variant,
             $updatedStock,
@@ -74,6 +94,36 @@ class InventoryStockService
             'webhook',
             $webhookLog?->event_id
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    public function setWarehouseStock(ProductVariant $variant, Warehouse $warehouse, int $updatedStock, string $sourceChannel, ?string $note = null, array $meta = [], string $actorType = 'system', ?string $referenceId = null): ?StockLedger
+    {
+        return DB::transaction(function () use ($variant, $warehouse, $updatedStock, $sourceChannel, $note, $meta, $actorType, $referenceId): ?StockLedger {
+            $variant = ProductVariant::query()->with(['product', 'channel'])->lockForUpdate()->findOrFail($variant->id);
+            $warehouseStock = WarehouseStock::query()->firstOrNew([
+                'warehouse_id' => $warehouse->id,
+                'product_variant_id' => $variant->id,
+            ]);
+            $previousStock = (int) ($warehouseStock->exists ? $warehouseStock->quantity : 0);
+            $quantityDelta = $updatedStock - $previousStock;
+
+            $warehouseStock->forceFill([
+                'quantity' => $updatedStock,
+                'synced_at' => now(),
+                'raw_payload' => $meta['payload'] ?? null,
+            ])->save();
+
+            $this->writeStock($variant, $this->warehouseTotal($variant));
+
+            if ($quantityDelta === 0) {
+                return null;
+            }
+
+            return $this->ledger($variant, $previousStock, $updatedStock, $quantityDelta, $sourceChannel, null, $note, $meta, $actorType, $referenceId, $warehouse);
+        });
     }
 
     /**
@@ -178,15 +228,23 @@ class InventoryStockService
         $variant->forceFill(['meta' => $meta])->save();
     }
 
+    private function warehouseTotal(ProductVariant $variant): int
+    {
+        return (int) WarehouseStock::query()
+            ->where('product_variant_id', $variant->id)
+            ->sum('quantity');
+    }
+
     /**
      * @param  array<string, mixed>  $meta
      */
-    private function ledger(ProductVariant $variant, int $previousStock, int $updatedStock, int $quantityDelta, string $sourceChannel, ?Order $order, ?string $note, array $meta, string $actorType, ?string $referenceId): StockLedger
+    private function ledger(ProductVariant $variant, int $previousStock, int $updatedStock, int $quantityDelta, string $sourceChannel, ?Order $order, ?string $note, array $meta, string $actorType, ?string $referenceId, ?Warehouse $warehouse = null): StockLedger
     {
         return StockLedger::create([
             'product_id' => $variant->product_id,
             'product_variant_id' => $variant->id,
             'channel_id' => $variant->channel_id ?: $variant->product?->channel_id,
+            'warehouse_id' => $warehouse?->id,
             'order_id' => $order?->id,
             'product_name' => $variant->product?->name ?: $variant->name ?: 'Product',
             'sku' => $variant->sku ?: $variant->product?->sku,

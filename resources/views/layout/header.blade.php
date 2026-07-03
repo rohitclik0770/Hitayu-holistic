@@ -657,6 +657,7 @@
                 'inventory.pick_ticket.view',
                 'inventory.sale_return',
                 'inventory.current_stock',
+                'inventory.warehouses',
                 'inventory.stock_ledger',
                 'inventory.transfer',
                 'inventory.challans',
@@ -1251,6 +1252,7 @@
                                             class="menu-arrow"></span></a>
                                     <ul>
                                         <li><a href="{{ route('erp.inventory.index', 'current-stock') }}">Current Stock</a></li>
+                                        <li><a href="{{ route('erp.inventory.index', 'warehouses') }}">Warehouses</a></li>
                                         <li><a href="{{ route('erp.inventory.index', 'stock-activity') }}">Stock Activity</a></li>
                                     </ul>
                                 </li>

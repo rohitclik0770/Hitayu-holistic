@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -41,5 +42,13 @@ class ProductVariant extends Model
     public function channel(): BelongsTo
     {
         return $this->belongsTo(EcommerceChannel::class, 'channel_id');
+    }
+
+    /**
+     * @return HasMany<WarehouseStock, $this>
+     */
+    public function warehouseStocks(): HasMany
+    {
+        return $this->hasMany(WarehouseStock::class);
     }
 }

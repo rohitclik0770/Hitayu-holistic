@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ProductVariant;
 use App\Models\StockLedger;
+use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -23,7 +24,7 @@ class InventoryService
         ];
 
         $variants = ProductVariant::query()
-            ->with(['channel', 'product.channel'])
+            ->with(['channel', 'product.channel', 'warehouseStocks.warehouse'])
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->when($filters['search'] !== '', function (Builder $query) use ($filters): void {
                 $search = $filters['search'];
@@ -62,6 +63,7 @@ class InventoryService
                     'reserved' => $reserved,
                     'available_to_promise' => $available,
                     'stock_status' => $this->stockStatus($available),
+                    'warehouses' => $variant->warehouseStocks,
                 ];
             })
             ->filter(fn (array $row): bool => $filters['status'] === '' || $row['stock_status'] === $filters['status'])
@@ -75,6 +77,7 @@ class InventoryService
             'stockRows' => $stockRows,
             'stockLedgerRows' => $this->stockLedgerRows($filters, $channelId),
             'stockLedgerSources' => $this->stockLedgerSources(),
+            'warehouseRows' => $this->warehouseRows($channelId),
         ];
     }
 
@@ -122,6 +125,7 @@ class InventoryService
             'on_hand' => (int) $stockRows->sum('on_hand'),
             'reserved' => (int) $stockRows->sum('reserved'),
             'available' => (int) $stockRows->sum('available_to_promise'),
+            'warehouses' => Warehouse::query()->count(),
             'low_stock' => $stockRows->where('stock_status', 'low')->count(),
             'out_of_stock' => $stockRows->where('stock_status', 'out')->count(),
         ];
@@ -134,7 +138,7 @@ class InventoryService
     private function stockLedgerRows(array $filters, ?int $channelId): Collection
     {
         return StockLedger::query()
-            ->with(['order', 'user', 'channel'])
+            ->with(['order', 'user', 'channel', 'warehouse'])
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->when($filters['source_channel'] !== '', fn (Builder $query): Builder => $query->where('source_channel', $filters['source_channel']))
             ->when($filters['search'] !== '', function (Builder $query) use ($filters): void {
@@ -164,5 +168,17 @@ class InventoryService
             ->pluck('source_channel')
             ->filter()
             ->values();
+    }
+
+    /**
+     * @return Collection<int, Warehouse>
+     */
+    private function warehouseRows(?int $channelId): Collection
+    {
+        return Warehouse::query()
+            ->with(['channel', 'stocks.variant.product'])
+            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
+            ->orderBy('name')
+            ->get();
     }
 }

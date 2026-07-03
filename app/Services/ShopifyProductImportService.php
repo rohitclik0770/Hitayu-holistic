@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Warehouse;
 use App\Models\WebhookLog;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -82,12 +83,47 @@ class ShopifyProductImportService
         $variant->update(['meta' => $meta]);
 
         if (is_numeric(Arr::get($payload, 'available'))) {
-            app(InventoryStockService::class)->setVariantStockFromWebhook($variant->refresh(), (int) Arr::get($payload, 'available'), $webhookLog, $payload);
+            app(InventoryStockService::class)->setVariantStockFromWebhook(
+                $variant->refresh(),
+                (int) Arr::get($payload, 'available'),
+                $webhookLog,
+                $payload,
+                $this->warehouseForInventoryPayload($payload, $webhookLog)
+            );
         }
 
         $webhookLog?->update(['status' => 'processed', 'processed_at' => now()]);
 
         return $variant;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function warehouseForInventoryPayload(array $payload, ?WebhookLog $webhookLog): ?Warehouse
+    {
+        $locationId = $this->nullableString(Arr::get($payload, 'location_id'));
+
+        if ($locationId === null) {
+            return null;
+        }
+
+        $channel = $webhookLog?->channel;
+        $code = 'SHOPIFY-'.$locationId;
+
+        return Warehouse::query()->updateOrCreate(
+            [
+                'shopify_location_id' => $locationId,
+                'channel_id' => $channel?->id,
+            ],
+            [
+                'name' => 'Shopify Location '.$locationId,
+                'code' => $channel?->id ? $code.'-'.$channel->id : $code,
+                'source' => 'shopify',
+                'is_active' => true,
+                'raw_payload' => $payload,
+            ]
+        );
     }
 
     /**

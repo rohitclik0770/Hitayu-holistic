@@ -49,6 +49,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         Route::post('/shiprocket/sync/{shipment}', [ShiprocketOrderController::class, 'syncShipment'])->name('shiprocket.sync-shipment');
         Route::get('/inventory/{segment?}', [InventoryController::class, 'index'])->name('inventory.index');
         Route::post('/inventory/sync-stock', [InventoryController::class, 'syncStock'])->name('inventory.sync-stock');
+        Route::post('/inventory/sync-warehouses', [InventoryController::class, 'syncWarehouses'])->name('inventory.sync-warehouses');
         Route::get('/payments', [ErpModuleController::class, 'payments'])->name('payments');
         Route::get('/customers', CustomerController::class)->name('customers');
         Route::get('/products', ProductMasterController::class)->name('products');

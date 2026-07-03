@@ -17,7 +17,16 @@ class ShopifyAdminRestClient
      */
     public function get(string $path, array $query = [], bool $forceTokenRefresh = false): array
     {
-        $storeDomain = $this->storeDomain();
+        return $this->getForDomain($this->storeDomain(), $path, $query, $forceTokenRefresh);
+    }
+
+    /**
+     * @param  array<string, mixed>  $query
+     * @return array{body: array<string, mixed>, next_page_info: string|null}
+     */
+    public function getForDomain(string $storeDomain, string $path, array $query = [], bool $forceTokenRefresh = false): array
+    {
+        $storeDomain = $this->normalizedStoreDomain($storeDomain);
         $apiVersion = $this->apiVersion();
         $token = $this->tokenService->accessToken($forceTokenRefresh);
         $path = ltrim($path, '/');
@@ -51,11 +60,18 @@ class ShopifyAdminRestClient
             throw new RuntimeException('SHOPIFY_STORE_DOMAIN is required.');
         }
 
-        if (! str_contains($storeDomain, '.')) {
-            return $storeDomain.'.myshopify.com';
+        return $this->normalizedStoreDomain($storeDomain);
+    }
+
+    private function normalizedStoreDomain(string $storeDomain): string
+    {
+        $storeDomain = trim($storeDomain);
+
+        if ($storeDomain === '') {
+            throw new RuntimeException('SHOPIFY_STORE_DOMAIN is required.');
         }
 
-        return $storeDomain;
+        return str_contains($storeDomain, '.') ? $storeDomain : $storeDomain.'.myshopify.com';
     }
 
     private function apiVersion(): string

@@ -15,12 +15,17 @@
             'source_channel' => $filters['source_channel'] ?? '',
         ],
     ])
-    <form method="POST" action="{{ route('erp.inventory.sync-stock') }}">
-        @csrf
-        <button type="submit" class="btn btn-primary">
-            <i class="ti ti-refresh me-1"></i>Sync Stock
-        </button>
-    </form>
+    @if ($segment === 'warehouses')
+        <form method="POST" action="{{ route('erp.inventory.sync-warehouses') }}">
+            @csrf
+            @if ($selectedChannelId)
+                <input type="hidden" name="channel_id" value="{{ $selectedChannelId }}">
+            @endif
+            <button type="submit" class="btn btn-outline-primary">
+                <i class="ti ti-building-warehouse me-1"></i>Sync Warehouses
+            </button>
+        </form>
+    @endif
 @endsection
 
 @section('content')
@@ -54,71 +59,101 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
+
+        .inventory-overview {
+            border: 1px solid rgba(15, 23, 42, .08);
+            border-radius: 8px;
+            background: #fff;
+        }
+
+        .inventory-overview-main {
+            border-radius: 8px;
+            padding: 22px;
+            color: #fff;
+            background: linear-gradient(135deg, #0f766e, #16a34a);
+        }
+
+        .inventory-overview-main .avatar {
+            background: rgba(255, 255, 255, .18);
+            color: #fff;
+        }
+
+        .inventory-kpi-row {
+            display: grid;
+            gap: 12px;
+            grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+        }
+
+        .inventory-kpi {
+            border: 1px solid rgba(15, 23, 42, .08);
+            border-radius: 8px;
+            padding: 14px;
+            background: #fff;
+        }
+
+        .inventory-kpi span {
+            color: #64748b;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .inventory-kpi h4 {
+            margin: 6px 0 0;
+            color: #0f172a;
+            font-size: 24px;
+        }
+
+        .inventory-action-list a {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(15, 23, 42, .08);
+            color: #0f172a;
+            font-weight: 600;
+        }
+
+        .inventory-action-list a:last-child {
+            border-bottom: 0;
+        }
     </style>
 
-    <div class="row g-4 mb-4">
-        <div class="col-xl-5">
-            <div class="card channel-hero h-100" style="--channel-start:#0f766e;--channel-end:#16a34a">
-                <div class="card-body d-flex align-items-center gap-4">
-                    <div class="channel-hero-icon"><i class="ti ti-building-warehouse"></i></div>
-                    <div>
-                        <p class="mb-1 opacity-75">Hitayu Inventory</p>
-                        <h2 class="text-white mb-2">{{ number_format($stats['available']) }} ready to sell</h2>
-                        <span>{{ number_format($stats['on_hand']) }} CRM stock &middot; {{ number_format($stats['reserved']) }} order hold</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-xl-7">
-            <div class="row g-3">
-                @foreach ([
-                    ['Products', 'products', 'ti ti-package'],
-                    ['Variants', 'variants', 'ti ti-versions'],
-                    ['Low Stock', 'low_stock', 'ti ti-alert-triangle'],
-                    ['Out of Stock', 'out_of_stock', 'ti ti-alert-circle'],
-                ] as [$label, $key, $icon])
-                    <div class="col-6 col-lg-3">
-                        <div class="card channel-stat h-100">
-                            <div class="card-body">
-                                <div class="channel-stat-icon"><i class="{{ $icon }}"></i></div>
-                                <h3>{{ number_format($stats[$key]) }}</h3>
-                                <span class="text-muted">{{ $label }}</span>
-                            </div>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    </div>
-
     @if ($segment === 'dashboard')
+        @php
+            $warehouseStock = (int) $warehouseRows->sum(fn ($warehouse) => $warehouse->stocks->sum('quantity'));
+            $alertCount = $stats['low_stock'] + $stats['out_of_stock'];
+        @endphp
+
         <div class="row g-4 mb-4">
             <div class="col-xl-8">
-                <div class="card channel-panel h-100">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+                <div class="inventory-overview p-3 h-100">
+                    <div class="inventory-overview-main mb-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="avatar avatar-xl rounded-3"><i class="ti ti-building-warehouse fs-2"></i></span>
                             <div>
-                                <h5 class="mb-1">Inventory Health</h5>
+                                <p class="mb-1 opacity-75">Hitayu Inventory Control</p>
+                                <h2 class="text-white mb-1">{{ number_format($stats['available']) }} ready to sell</h2>
+                                <span>{{ number_format($warehouseStock) }} warehouse stock &middot; {{ number_format($stats['reserved']) }} order hold</span>
                             </div>
-                            <a href="{{ route('erp.inventory.index', ['segment' => 'current-stock', 'channel_id' => $selectedChannelId]) }}" class="btn btn-sm btn-outline-primary">
-                                <i class="ti ti-packages me-1"></i>Open Stock
-                            </a>
                         </div>
-                        <div class="inventory-mini-grid">
-                            @foreach ([
-                                ['Channel Stock', $stockRows->sum('channel_stock'), 'ti ti-building-store', 'primary'],
-                                ['CRM Stock', $stats['on_hand'], 'ti ti-stack-2', 'success'],
-                                ['Order Hold', $stats['reserved'], 'ti ti-lock', 'warning'],
-                                ['Ready to Sell', $stats['available'], 'ti ti-circle-check', 'info'],
-                            ] as [$label, $value, $icon, $color])
-                                <div class="inventory-mini-card">
-                                    <span class="avatar avatar-lg rounded-3 bg-{{ $color }} bg-opacity-10 text-{{ $color }} mb-3">
-                                        <i class="{{ $icon }} fs-3"></i>
-                                    </span>
-                                    <h3 class="mb-1">{{ number_format($value) }}</h3>
-                                    <span class="text-muted">{{ $label }}</span>
-                                </div>
-                            @endforeach
+                    </div>
+                    <div class="inventory-kpi-row">
+                        <div class="inventory-kpi">
+                            <span>Products / Variants</span>
+                            <h4>{{ number_format($stats['products']) }} / {{ number_format($stats['variants']) }}</h4>
+                        </div>
+                        <div class="inventory-kpi">
+                            <span>Warehouses</span>
+                            <h4>{{ number_format($warehouseRows->count()) }}</h4>
+                        </div>
+                        <div class="inventory-kpi">
+                            <span>CRM Stock</span>
+                            <h4>{{ number_format($stats['on_hand']) }}</h4>
+                        </div>
+                        <div class="inventory-kpi">
+                            <span>Alerts</span>
+                            <h4>{{ number_format($alertCount) }}</h4>
                         </div>
                     </div>
                 </div>
@@ -126,21 +161,20 @@
             <div class="col-xl-4">
                 <div class="card channel-panel h-100">
                     <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="mb-0">Stock Alerts</h5>
-                            <span class="badge bg-warning-transparent text-warning">{{ number_format($stats['low_stock'] + $stats['out_of_stock']) }} alerts</span>
-                        </div>
-                        <div class="d-flex justify-content-between border-bottom py-3">
-                            <span class="text-muted">Low Stock</span>
-                            <strong>{{ number_format($stats['low_stock']) }}</strong>
-                        </div>
-                        <div class="d-flex justify-content-between border-bottom py-3">
-                            <span class="text-muted">Out of Stock</span>
-                            <strong>{{ number_format($stats['out_of_stock']) }}</strong>
-                        </div>
-                        <div class="d-flex justify-content-between py-3">
-                            <span class="text-muted">Stock Lines</span>
-                            <strong>{{ number_format($stats['variants']) }}</strong>
+                        <h5 class="mb-3">Inventory Actions</h5>
+                        <div class="inventory-action-list">
+                            <a href="{{ route('erp.inventory.index', ['segment' => 'current-stock', 'channel_id' => $selectedChannelId]) }}">
+                                <span><i class="ti ti-packages me-2 text-primary"></i>Current Stock</span>
+                                <i class="ti ti-chevron-right"></i>
+                            </a>
+                            <a href="{{ route('erp.inventory.index', ['segment' => 'warehouses', 'channel_id' => $selectedChannelId]) }}">
+                                <span><i class="ti ti-building-warehouse me-2 text-success"></i>Warehouses</span>
+                                <i class="ti ti-chevron-right"></i>
+                            </a>
+                            <a href="{{ route('erp.inventory.index', ['segment' => 'stock-activity', 'channel_id' => $selectedChannelId]) }}">
+                                <span><i class="ti ti-history me-2 text-info"></i>Stock Activity</span>
+                                <i class="ti ti-chevron-right"></i>
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -282,6 +316,7 @@
                                 <th class="inventory-product">Product</th>
                                 <th>Channel</th>
                                 <th>SKU</th>
+                                <th>Warehouses</th>
                                 <th class="text-end">Channel Stock</th>
                                 <th class="text-end">CRM Stock</th>
                                 <th class="text-end">Order Hold</th>
@@ -306,6 +341,19 @@
                                     </td>
                                     <td>{{ $row['channel']?->displayName() ?? 'Unassigned' }}</td>
                                     <td>{{ $row['sku'] ?: '-' }}</td>
+                                    <td>
+                                        @forelse ($row['warehouses']->take(2) as $warehouseStock)
+                                            <div class="small">
+                                                {{ $warehouseStock->warehouse?->name ?? 'Warehouse' }}:
+                                                <strong>{{ number_format($warehouseStock->quantity) }}</strong>
+                                            </div>
+                                        @empty
+                                            <span class="text-muted small">No warehouse stock</span>
+                                        @endforelse
+                                        @if ($row['warehouses']->count() > 2)
+                                            <div class="text-muted small">+ {{ $row['warehouses']->count() - 2 }} more</div>
+                                        @endif
+                                    </td>
                                     <td class="text-end">{{ number_format($row['channel_stock']) }}</td>
                                     <td class="text-end fw-semibold">{{ number_format($row['on_hand']) }}</td>
                                     <td class="text-end">{{ number_format($row['reserved']) }}</td>
@@ -318,7 +366,69 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" class="text-center text-muted py-4">No Hitayu products are available for inventory yet.</td>
+                                    <td colspan="9" class="text-center text-muted py-4">No Hitayu products are available for inventory yet.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($segment === 'warehouses')
+        <div class="card channel-panel">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+                    <div>
+                        <h5 class="mb-1">Warehouse Locations</h5>
+                        <span class="text-muted">Shopify Admin locations mapped to CRM warehouses by channel.</span>
+                    </div>
+                    <span class="badge bg-primary-transparent text-primary">{{ number_format($warehouseRows->count()) }} warehouse{{ $warehouseRows->count() === 1 ? '' : 's' }}</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table channel-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Warehouse</th>
+                                <th>Channel</th>
+                                <th>Shopify Location ID</th>
+                                <th>Address</th>
+                                <th class="text-end">Stock</th>
+                                <th class="text-end">Stock Lines</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($warehouseRows as $warehouse)
+                                @php
+                                    $totalStock = (int) $warehouse->stocks->sum('quantity');
+                                    $activeStockLines = $warehouse->stocks->where('quantity', '!=', 0)->count();
+                                @endphp
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold">{{ $warehouse->name }}</div>
+                                        <div class="text-muted small">{{ $warehouse->code }}</div>
+                                    </td>
+                                    <td>{{ $warehouse->channel?->displayName() ?? 'Unassigned' }}</td>
+                                    <td>{{ $warehouse->shopify_location_id ?: '-' }}</td>
+                                    <td>
+                                        <div>{{ $warehouse->pickup_location ?: '-' }}</div>
+                                        @if ($warehouse->pincode)
+                                            <div class="text-muted small">{{ $warehouse->pincode }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="text-end fw-semibold">{{ number_format($totalStock) }}</td>
+                                    <td class="text-end">{{ number_format($activeStockLines) }}</td>
+                                    <td>
+                                        <span class="badge bg-{{ $warehouse->is_active ? 'success' : 'secondary' }}">
+                                            {{ $warehouse->is_active ? 'Active' : 'Inactive' }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted py-4">No warehouses are available yet. Use Sync Warehouses to pull Shopify Admin locations.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -374,6 +484,7 @@
                                 <th>Product</th>
                                 <th>SKU</th>
                                 <th>Source</th>
+                                <th>Warehouse</th>
                                 <th>Reference</th>
                                 <th class="text-end">Previous</th>
                                 <th class="text-end">Changed</th>
@@ -397,6 +508,7 @@
                                     </td>
                                     <td>{{ $ledger->sku ?: '-' }}</td>
                                     <td>{{ $ledger->source_channel }}</td>
+                                    <td>{{ $ledger->warehouse?->name ?? '-' }}</td>
                                     <td>
                                         @if ($ledger->order)
                                             <a href="{{ route('orders.show', $ledger->order) }}">{{ $ledger->reference_id ?: $ledger->order->order_number }}</a>
@@ -415,7 +527,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" class="text-center text-muted py-4">No stock activity has been recorded yet.</td>
+                                    <td colspan="10" class="text-center text-muted py-4">No stock activity has been recorded yet.</td>
                                 </tr>
                             @endforelse
                         </tbody>

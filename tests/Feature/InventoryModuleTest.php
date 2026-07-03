@@ -11,10 +11,12 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\InventoryStockService;
 use App\Services\OrderWorkflowService;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class InventoryModuleTest extends TestCase
@@ -40,10 +42,10 @@ class InventoryModuleTest extends TestCase
         $this->actingAs($user)
             ->get(route('erp.inventory.index', 'dashboard'))
             ->assertOk()
-            ->assertSee('Hitayu Inventory')
-            ->assertSee('Inventory Health')
+            ->assertSee('Hitayu Inventory Control')
+            ->assertSee('Inventory Actions')
             ->assertSee('Stock Attention')
-            ->assertSee('Ready to Sell')
+            ->assertSee('ready to sell')
             ->assertSee('Brainiac Care')
             ->assertSee('Stock Activity');
 
@@ -54,8 +56,8 @@ class InventoryModuleTest extends TestCase
             ->assertSee('Brainiac Care')
             ->assertSee('BRAIN-CARE-1')
             ->assertSee('Current Stock')
-            ->assertDontSee('Calling Orders')
-            ->assertDontSee('Warehouses');
+            ->assertSee('Warehouses')
+            ->assertDontSee('Calling Orders');
     }
 
     public function test_crm_order_stock_changes_create_auditable_ledger_entries(): void
@@ -212,6 +214,89 @@ class InventoryModuleTest extends TestCase
             ->assertSee('BRAIN-CARE-1')
             ->assertDontSee('Calm Gummies')
             ->assertDontSee('CALM-GUM-1');
+    }
+
+    public function test_warehouses_can_be_synced_from_shopify_admin_locations(): void
+    {
+        $user = $this->crmAdminUser();
+        config([
+            'services.shopify.admin_access_token' => 'admin-token',
+            'services.shopify.api_version' => '2026-04',
+        ]);
+        EcommerceChannel::query()->delete();
+        $primaryChannel = EcommerceChannel::create([
+            'provider' => 'shopify',
+            'code' => 'store-one',
+            'name' => 'Store One',
+            'store_domain' => 'store-one.myshopify.com',
+        ]);
+        $secondaryChannel = EcommerceChannel::create([
+            'provider' => 'shopify',
+            'code' => 'store-two',
+            'name' => 'Store Two',
+            'store_domain' => 'store-two.myshopify.com',
+        ]);
+
+        Http::fake([
+            'https://store-one.myshopify.com/admin/api/2026-04/locations.json*' => Http::response([
+                'locations' => [
+                    [
+                        'id' => 93862068524,
+                        'name' => 'Mumbai Fulfillment',
+                        'address1' => 'Unit 12',
+                        'city' => 'Mumbai',
+                        'province' => 'Maharashtra',
+                        'zip' => '400001',
+                        'active' => true,
+                    ],
+                ],
+            ]),
+            'https://store-two.myshopify.com/admin/api/2026-04/locations.json*' => Http::response([
+                'locations' => [
+                    [
+                        'id' => 998877,
+                        'name' => 'Delhi Stock Point',
+                        'address1' => 'Warehouse Road',
+                        'city' => 'Delhi',
+                        'zip' => '110001',
+                        'active' => true,
+                    ],
+                ],
+            ]),
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('erp.inventory.sync-warehouses'))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('warehouses', [
+            'channel_id' => $primaryChannel->id,
+            'shopify_location_id' => '93862068524',
+            'name' => 'Mumbai Fulfillment',
+            'pincode' => '400001',
+            'source' => 'shopify',
+        ]);
+        $this->assertDatabaseHas('warehouses', [
+            'channel_id' => $secondaryChannel->id,
+            'shopify_location_id' => '998877',
+            'name' => 'Delhi Stock Point',
+            'source' => 'shopify',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('erp.inventory.index', 'warehouses'))
+            ->assertOk()
+            ->assertSee('Warehouse Locations')
+            ->assertSee('Mumbai Fulfillment')
+            ->assertSee('Store One')
+            ->assertSee('93862068524');
+
+        $this->actingAs($user)
+            ->post(route('erp.inventory.sync-warehouses', ['channel_id' => $primaryChannel->id]))
+            ->assertRedirect();
+
+        $this->assertSame(2, Warehouse::query()->count());
     }
 
     private function crmAdminUser(): User

@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Shipment;
+use App\Models\Warehouse;
 use App\Services\ShiprocketTrackingService;
 use App\Services\ShopifyProductImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -277,6 +278,23 @@ class CrmWebhookTest extends TestCase
         $variant->refresh();
         $this->assertSame(8, data_get($variant->meta, 'quantity_available'));
         $this->assertSame(999, data_get($variant->meta, 'inventory_level.location_id'));
+        $warehouse = Warehouse::query()->where('shopify_location_id', '999')->firstOrFail();
+        $this->assertSame('Shopify Location 999', $warehouse->name);
+        $this->assertDatabaseHas('warehouse_stocks', [
+            'warehouse_id' => $warehouse->id,
+            'product_variant_id' => $variant->id,
+            'quantity' => 8,
+        ]);
+        $this->assertDatabaseHas('stock_ledgers', [
+            'warehouse_id' => $warehouse->id,
+            'product_variant_id' => $variant->id,
+            'previous_stock' => 0,
+            'updated_stock' => 8,
+            'quantity_changed' => 8,
+            'movement_type' => 'credit',
+            'source_channel' => 'Inventory Webhook',
+            'actor_type' => 'webhook',
+        ]);
     }
 
     public function test_shopify_checkout_webhook_is_queued_for_abandoned_order_ingestion(): void
