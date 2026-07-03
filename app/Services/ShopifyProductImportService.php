@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Warehouse;
+use App\Models\WarehouseStock;
 use App\Models\WebhookLog;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -63,11 +64,13 @@ class ShopifyProductImportService
         }
 
         $variant = ProductVariant::query()
+            ->with(['channel', 'product.channel'])
             ->where(function ($query) use ($inventoryItemId): void {
                 $query->where('meta->inventory_item_id', $inventoryItemId)
                     ->orWhere('meta->inventory_item_id', (int) $inventoryItemId);
             })
             ->when($webhookLog?->channel_id, fn ($query, int $channelId) => $query->where('channel_id', $channelId))
+            ->orderByRaw('channel_id IS NULL')
             ->first();
 
         if (! $variant instanceof ProductVariant) {
@@ -88,7 +91,7 @@ class ShopifyProductImportService
                 (int) Arr::get($payload, 'available'),
                 $webhookLog,
                 $payload,
-                $this->warehouseForInventoryPayload($payload, $webhookLog)
+                $this->warehouseForInventoryPayload($payload, $webhookLog, $variant->refresh())
             );
         }
 
@@ -100,7 +103,7 @@ class ShopifyProductImportService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function warehouseForInventoryPayload(array $payload, ?WebhookLog $webhookLog): ?Warehouse
+    private function warehouseForInventoryPayload(array $payload, ?WebhookLog $webhookLog, ProductVariant $variant): ?Warehouse
     {
         $locationId = $this->nullableString(Arr::get($payload, 'location_id'));
 
@@ -108,22 +111,77 @@ class ShopifyProductImportService
             return null;
         }
 
-        $channel = $webhookLog?->channel;
-        $code = 'SHOPIFY-'.$locationId;
+        $channel = $webhookLog?->channel ?: $variant->channel ?: $variant->product?->channel;
+        $code = $channel?->id ? $this->warehouseCode((string) $channel->code, $locationId) : 'SHOPIFY-'.$locationId;
 
-        return Warehouse::query()->updateOrCreate(
-            [
-                'shopify_location_id' => $locationId,
-                'channel_id' => $channel?->id,
-            ],
-            [
-                'name' => 'Shopify Location '.$locationId,
-                'code' => $channel?->id ? $code.'-'.$channel->id : $code,
+        $warehouse = Warehouse::query()
+            ->where('shopify_location_id', $locationId)
+            ->where('channel_id', $channel?->id)
+            ->first();
+
+        if ($warehouse instanceof Warehouse) {
+            $warehouse->forceFill([
                 'source' => 'shopify',
                 'is_active' => true,
                 'raw_payload' => $payload,
-            ]
-        );
+            ])->save();
+        } else {
+            $warehouse = Warehouse::query()->create([
+                'shopify_location_id' => $locationId,
+                'channel_id' => $channel?->id,
+                'name' => 'Shopify Location '.$locationId,
+                'code' => $code,
+                'source' => 'shopify',
+                'is_active' => true,
+                'raw_payload' => $payload,
+            ]);
+        }
+
+        $this->mergeUnassignedLocationDuplicate($variant, $warehouse, $locationId);
+
+        return $warehouse;
+    }
+
+    private function mergeUnassignedLocationDuplicate(ProductVariant $variant, Warehouse $warehouse, string $locationId): void
+    {
+        if (! $warehouse->channel_id) {
+            return;
+        }
+
+        $duplicates = Warehouse::query()
+            ->where('shopify_location_id', $locationId)
+            ->whereNull('channel_id')
+            ->whereKeyNot($warehouse->id)
+            ->get();
+
+        foreach ($duplicates as $duplicate) {
+            $duplicateStock = WarehouseStock::query()
+                ->where('warehouse_id', $duplicate->id)
+                ->where('product_variant_id', $variant->id)
+                ->first();
+
+            if ($duplicateStock instanceof WarehouseStock) {
+                $targetExists = WarehouseStock::query()
+                    ->where('warehouse_id', $warehouse->id)
+                    ->where('product_variant_id', $variant->id)
+                    ->exists();
+
+                if ($targetExists) {
+                    $duplicateStock->delete();
+                } else {
+                    $duplicateStock->forceFill(['warehouse_id' => $warehouse->id])->save();
+                }
+            }
+
+            if (! $duplicate->stocks()->exists()) {
+                $duplicate->delete();
+            }
+        }
+    }
+
+    private function warehouseCode(string $channelCode, string $locationId): string
+    {
+        return strtoupper(substr(preg_replace('/[^A-Za-z0-9]+/', '-', $channelCode) ?: 'SHOPIFY', 0, 32).'-LOC-'.$locationId);
     }
 
     /**

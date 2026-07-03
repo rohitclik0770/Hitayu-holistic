@@ -6,6 +6,8 @@ use App\Models\EcommerceChannel;
 use App\Models\Order;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\Warehouse;
+use App\Models\WarehouseStock;
 use App\Models\WebhookLog;
 use App\Services\ShopifyAbandonedCheckoutSyncService;
 use App\Services\ShopifyAdminCustomerSyncService;
@@ -13,7 +15,9 @@ use App\Services\ShopifyAdminOrderSyncService;
 use App\Services\ShopifyAdminProductSyncService;
 use App\Services\ShopifyAdminTokenService;
 use App\Services\ShopifyOrderImportService;
+use App\Services\ShopifyProductImportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -266,6 +270,25 @@ class ShopifyAdminSyncTest extends TestCase
 
     public function test_admin_product_sync_imports_inventory_levels_as_warehouse_stock(): void
     {
+        $channel = EcommerceChannel::updateOrCreate(
+            ['code' => 'hitayu-shopify'],
+            [
+                'provider' => 'shopify',
+                'name' => 'Hitayu (Shopify)',
+                'store_domain' => 'example.myshopify.com',
+                'is_active' => true,
+            ]
+        );
+        $channelWarehouse = Warehouse::create([
+            'channel_id' => $channel->id,
+            'shopify_location_id' => '93862068524',
+            'name' => 'Main Warehouse',
+            'code' => 'HITAYU-SHOPIFY-LOC-93862068524',
+            'pickup_location' => 'Plot No. 34',
+            'pincode' => '140507',
+            'source' => 'shopify',
+            'is_active' => true,
+        ]);
         config([
             'services.shopify.store_domain' => 'example.myshopify.com',
             'services.shopify.admin_access_token' => 'admin-token',
@@ -305,15 +328,42 @@ class ShopifyAdminSyncTest extends TestCase
         ]);
 
         $result = app(ShopifyAdminProductSyncService::class)->syncAll();
+        $variantId = (int) DB::table('product_variants')->where('shopify_variant_id', '790')->value('id');
+        $unassignedWarehouse = Warehouse::create([
+            'shopify_location_id' => '93862068524',
+            'name' => 'Shopify Location 93862068524',
+            'code' => 'SHOPIFY-93862068524',
+            'source' => 'shopify',
+            'is_active' => true,
+        ]);
+        WarehouseStock::create([
+            'warehouse_id' => $unassignedWarehouse->id,
+            'product_variant_id' => $variantId,
+            'quantity' => 2,
+        ]);
+        app(ShopifyProductImportService::class)->importInventoryPayload([
+            'inventory_item_id' => 123456,
+            'location_id' => 93862068524,
+            'available' => 8,
+        ]);
 
         $this->assertSame(['imported' => 1, 'pages' => 1], $result);
         $this->assertDatabaseHas('warehouses', [
             'shopify_location_id' => '93862068524',
-            'name' => 'Shopify Location 93862068524',
+            'channel_id' => $channel->id,
+            'name' => 'Main Warehouse',
             'source' => 'shopify',
         ]);
         $this->assertDatabaseHas('warehouse_stocks', [
+            'warehouse_id' => $channelWarehouse->id,
             'quantity' => 8,
+        ]);
+        $this->assertDatabaseMissing('warehouse_stocks', [
+            'warehouse_id' => $unassignedWarehouse->id,
+            'product_variant_id' => $variantId,
+        ]);
+        $this->assertDatabaseMissing('warehouses', [
+            'id' => $unassignedWarehouse->id,
         ]);
         $this->assertDatabaseHas('stock_ledgers', [
             'sku' => 'Cardiac Ras-1',

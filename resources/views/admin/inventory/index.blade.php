@@ -142,7 +142,7 @@
                             <div>
                                 <p class="mb-1 opacity-75">Hitayu Inventory Control</p>
                                 <h2 class="text-white mb-1">{{ number_format($stats['available']) }} ready to sell</h2>
-                                <span>{{ number_format($warehouseStock) }} warehouse stock &middot; {{ number_format($stats['reserved']) }} order hold</span>
+                                {{-- <span>{{ number_format($warehouseStock) }} warehouse stock &middot; {{ number_format($stats['reserved']) }} order hold</span> --}}
                             </div>
                         </div>
                     </div>
