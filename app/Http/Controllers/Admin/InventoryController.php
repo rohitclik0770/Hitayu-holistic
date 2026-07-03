@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\SyncShopifyProductsPageJob;
+use App\Models\ProductVariant;
 use App\Services\EcommerceChannelService;
 use App\Services\InventoryService;
-use App\Services\ShopifyAdminProductSyncService;
+use App\Services\InventoryStockService;
 use App\Services\ShopifyAdminTokenService;
 use App\Services\ShopifyWarehouseSyncService;
 use Illuminate\Http\RedirectResponse;
@@ -21,7 +21,11 @@ class InventoryController extends Controller
         InventoryService $inventoryService,
         EcommerceChannelService $channelService,
         string $segment = 'dashboard'
-    ): View {
+    ): View|RedirectResponse {
+        if ($segment === 'bootstrap-crm-stock') {
+            return redirect(route('erp.inventory.index', ['segment' => 'current-stock']).'#crmStockLaunch');
+        }
+
         abort_unless(user_can(['inventory.current_stock', 'inventory.stock_ledger', 'orders.view']), 403);
 
         $segment = in_array($segment, ['dashboard', 'current-stock', 'warehouses', 'stock-activity'], true) ? $segment : 'dashboard';
@@ -33,29 +37,51 @@ class InventoryController extends Controller
         ]);
     }
 
-    public function syncStock(ShopifyAdminTokenService $tokenService, ShopifyAdminProductSyncService $syncService): RedirectResponse
+    public function bootstrapCrmStock(Request $request, InventoryStockService $stockService): RedirectResponse
     {
-        abort_unless(user_can(['inventory.current_stock', 'orders.view', 'settings.integrations']), 403);
+        abort_unless(user_can(['inventory.current_stock', 'inventory.stock_ledger']), 403);
 
-        try {
-            $tokenService->accessToken();
-        } catch (Throwable $exception) {
-            return back()->with('error', 'Stock sync was not queued: '.$exception->getMessage());
-        }
+        $data = $request->validate([
+            'quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
+        ]);
 
-        try {
-            SyncShopifyProductsPageJob::dispatch()->onQueue('shopify-sync');
+        $quantity = (int) $data['quantity'];
+        $referenceId = 'CRM-STOCK-'.$quantity.'-'.now()->format('YmdHis');
+        $updated = 0;
+        $skipped = 0;
 
-            return back()->with('success', 'Stock sync queued successfully. Shopify product quantities will refresh shortly.');
-        } catch (Throwable $exception) {
-            try {
-                $result = $syncService->syncAll();
-            } catch (Throwable $syncException) {
-                return back()->with('error', 'Stock sync failed: '.$syncException->getMessage());
-            }
+        ProductVariant::query()
+            ->with(['product', 'channel'])
+            ->whereHas('product', fn ($query) => $query->where('status', 'active'))
+            ->orderBy('id')
+            ->chunkById(100, function ($variants) use ($stockService, $quantity, $referenceId, &$updated, &$skipped): void {
+                foreach ($variants as $variant) {
+                    $current = (int) data_get($variant->meta, 'quantity_available', 0);
 
-            return back()->with('success', "Queue unavailable, so stock was synced directly. Imported {$result['imported']} product(s) across {$result['pages']} page(s).");
-        }
+                    if ($current === $quantity) {
+                        $skipped++;
+
+                        continue;
+                    }
+
+                    $stockService->setVariantStock(
+                        $variant,
+                        $quantity,
+                        'CRM Launch Stock',
+                        null,
+                        "CRM launch availability set to {$quantity} for IVR order launch.",
+                        ['source' => 'crm_bulk_stock_bootstrap', 'previous_quantity' => $current],
+                        'user',
+                        $referenceId
+                    );
+
+                    $updated++;
+                }
+            });
+
+        return redirect()
+            ->route('erp.inventory.index', ['segment' => 'stock-activity'])
+            ->with('success', "CRM stock availability set to {$quantity}. Updated {$updated} variant(s), skipped {$skipped} already matching variant(s).");
     }
 
     public function syncWarehouses(Request $request, EcommerceChannelService $channelService, ShopifyAdminTokenService $tokenService, ShopifyWarehouseSyncService $syncService): RedirectResponse

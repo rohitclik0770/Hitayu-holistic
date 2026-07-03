@@ -11,6 +11,10 @@ class PermissionService
 {
     public function userCan(User $user, string $permission): bool
     {
+        if ($user->email === config('admin_users.superadmin.email')) {
+            return true;
+        }
+
         $override = $user->permissionOverrides()
             ->whereHas('permission', fn ($query) => $query->where('name', $permission))
             ->first();

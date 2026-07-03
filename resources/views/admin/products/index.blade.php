@@ -8,7 +8,7 @@
     <form method="POST" action="{{ route('products.sync-shopify') }}">
         @csrf
         <button type="submit" class="btn btn-primary">
-            <i class="ti ti-brand-shopify me-1"></i>Sync Shopify Products
+            <i class="ti ti-brand-shopify me-1"></i>Sync Shopify Catalog
         </button>
     </form>
     @endif
@@ -66,7 +66,6 @@
                             <th>SKU</th>
                             <th>Variants</th>
                             <th>Price Range</th>
-                            <th>Available Qty</th>
                             <th>Status</th>
                             <th>Updated</th>
                         </tr>
@@ -78,7 +77,6 @@
                         @forelse ($products as $product)
                             @php
                                 $prices = $product->variants->pluck('price')->filter(fn ($price) => (float) $price > 0);
-                                $quantity = $product->variants->sum(fn ($variant) => (int) data_get($variant->meta, 'quantity_available', 0));
                                 $currency = $product->variants
                                     ->map(fn ($variant) => data_get($variant->meta, 'price.currencyCode'))
                                     ->filter()
@@ -96,7 +94,6 @@
                                         'shopify_variant_id' => $variant->shopify_variant_id,
                                         'price' => number_format((float) $variant->price, 2),
                                         'currency' => data_get($variant->meta, 'price.currencyCode') ?: $currency,
-                                        'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
                                         'weight' => $variant->weight,
                                     ])
                                     ->values();
@@ -135,7 +132,6 @@
                                         {{ $currency }} {{ number_format((float) $prices->min(), 2) }} - {{ number_format((float) $prices->max(), 2) }}
                                     @endif
                                 </td>
-                                <td>{{ number_format($quantity) }}</td>
                                 <td>
                                     <span class="badge bg-{{ $statusClass }}">{{ str($product->status)->title() }}</span>
                                 </td>
@@ -143,7 +139,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="10" class="text-center text-muted py-4">No products synced yet.</td>
+                                <td colspan="9" class="text-center text-muted py-4">No products synced yet.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -174,7 +170,6 @@
                                     <th>SKU</th>
                                     <th>Shopify Variant ID</th>
                                     <th>Price</th>
-                                    <th>Available Qty</th>
                                     <th>Weight</th>
                                 </tr>
                             </thead>
@@ -214,7 +209,7 @@
                     if (!variants.length) {
                         const row = document.createElement('tr');
                         const cell = document.createElement('td');
-                        cell.colSpan = 7;
+                        cell.colSpan = 6;
                         cell.className = 'text-center text-muted';
                         cell.textContent = 'No variants available.';
                         row.appendChild(cell);
@@ -227,7 +222,6 @@
                             row.appendChild(textCell(variant.sku));
                             row.appendChild(textCell(variant.shopify_variant_id));
                             row.appendChild(textCell(`${variant.currency || 'INR'} ${variant.price || '0.00'}`));
-                            row.appendChild(textCell(variant.quantity));
                             row.appendChild(textCell(variant.weight));
                             variantsListElement.appendChild(row);
                         });

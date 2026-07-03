@@ -102,18 +102,8 @@ class ShopifyProductImportService
         $meta = is_array($variant->meta) ? $variant->meta : [];
         $meta['inventory_item_id'] = $inventoryItemId;
 
-        $meta['inventory_level'] = $payload;
+        $meta['shopify_inventory_level'] = $payload;
         $variant->update(['meta' => $meta]);
-
-        if (is_numeric(Arr::get($payload, 'available'))) {
-            app(InventoryStockService::class)->setVariantStockFromWebhook(
-                $variant->refresh(),
-                (int) Arr::get($payload, 'available'),
-                $webhookLog,
-                $payload,
-                $this->warehouseForInventoryPayload($payload, $webhookLog, $variant->refresh())
-            );
-        }
 
         $webhookLog?->update(['status' => 'processed', 'processed_at' => now()]);
 
@@ -257,31 +247,37 @@ class ShopifyProductImportService
      */
     private function upsertVariant(Product $product, array $payload, ?int $channelId = null): ProductVariant
     {
-        return ProductVariant::withTrashed()->updateOrCreate(
-            ['shopify_variant_id' => $this->shopifyId(Arr::get($payload, 'id')), 'channel_id' => $channelId],
-            [
-                'product_id' => $product->id,
-                'name' => $this->nullableString(Arr::get($payload, 'title')),
-                'sku' => $this->nullableString(Arr::get($payload, 'sku')),
-                'price' => $this->floatValue(Arr::get($payload, 'price.amount', Arr::get($payload, 'price'))),
-                'weight' => $this->nullableFloat(Arr::get($payload, 'weight')),
-                'meta' => $this->variantMeta($payload),
-                'deleted_at' => null,
-            ]
-        );
+        $variant = ProductVariant::withTrashed()->firstOrNew([
+            'shopify_variant_id' => $this->shopifyId(Arr::get($payload, 'id')),
+            'channel_id' => $channelId,
+        ]);
+
+        $variant->forceFill([
+            'product_id' => $product->id,
+            'name' => $this->nullableString(Arr::get($payload, 'title')),
+            'sku' => $this->nullableString(Arr::get($payload, 'sku')),
+            'price' => $this->floatValue(Arr::get($payload, 'price.amount', Arr::get($payload, 'price'))),
+            'weight' => $this->nullableFloat(Arr::get($payload, 'weight')),
+            'meta' => $this->variantMeta($payload, is_array($variant->meta) ? $variant->meta : []),
+            'deleted_at' => null,
+        ])->save();
+
+        return $variant;
     }
 
     /**
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    private function variantMeta(array $payload): array
+    private function variantMeta(array $payload, array $existingMeta = []): array
     {
-        $meta = $payload;
+        $meta = array_replace($payload, [
+            'quantity_available' => (int) data_get($existingMeta, 'quantity_available', 0),
+        ]);
         $quantity = Arr::get($payload, 'quantity_available', Arr::get($payload, 'quantityAvailable', Arr::get($payload, 'inventory_quantity')));
 
         if (is_numeric($quantity)) {
-            $meta['quantity_available'] = (int) $quantity;
+            $meta['shopify_quantity_available'] = (int) $quantity;
         }
 
         if (($inventoryItemId = $this->nullableString(Arr::get($payload, 'inventory_item_id'))) !== null) {

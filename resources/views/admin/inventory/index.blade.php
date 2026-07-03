@@ -16,12 +16,9 @@
         ],
     ])
     @if ($segment === 'current-stock')
-        <form method="POST" action="{{ route('erp.inventory.sync-stock') }}">
-            @csrf
-            <button type="submit" class="btn btn-outline-primary">
-                <i class="ti ti-refresh me-1"></i>Sync Stock
-            </button>
-        </form>
+        <a href="#crmStockLaunch" class="btn btn-primary">
+            <i class="ti ti-database-plus me-1"></i>Set CRM Launch Stock
+        </a>
     @endif
     @if ($segment === 'warehouses')
         <form method="POST" action="{{ route('erp.inventory.sync-warehouses') }}">
@@ -280,6 +277,34 @@
     @endif
 
     @if ($segment === 'current-stock')
+        <div id="crmStockLaunch" class="card channel-panel mb-4">
+            <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+                    <div>
+                        <h5 class="mb-1">CRM Managed Stock</h5>
+                        <p class="text-muted mb-0">Set available inventory for every active product variant from CRM and write each change into the stock ledger.</p>
+                    </div>
+                    <span class="badge bg-success-transparent text-success">IVR Ready</span>
+                </div>
+                <form method="POST" action="{{ route('erp.inventory.bootstrap-crm-stock') }}" class="row g-3 align-items-end mt-1">
+                    @csrf
+                    <div class="col-lg-3 col-md-4">
+                        <label class="form-label">Availability Per Variant</label>
+                        <input type="number" min="0" max="1000000" name="quantity" value="1000" class="form-control" required>
+                    </div>
+                    <div class="col-lg-6 col-md-8">
+                        <label class="form-label">Ledger Source</label>
+                        <input type="text" value="CRM Launch Stock - IVR order launch availability" class="form-control" disabled>
+                    </div>
+                    <div class="col-lg-3 col-md-12">
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="ti ti-check me-1"></i>Apply to Active Products
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <div class="card channel-panel mb-4">
             <div class="card-body">
                 <form method="GET" action="{{ route('erp.inventory.index', 'current-stock') }}" class="row g-2 align-items-end">
