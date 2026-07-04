@@ -246,9 +246,11 @@ class NotificationService
             ->where('is_active', true)
             ->first();
 
-        $value = $setting instanceof IntegrationSetting
-            ? $setting->value
-            : config('services.smswala.'.$configKey, data_get(config('integrations.providers.sms.keys'), "{$settingKey}.value"));
+        $value = $setting instanceof IntegrationSetting ? $setting->value : config('services.smswala.'.$configKey);
+
+        if (! filled($value)) {
+            $value = data_get(config('integrations.providers.sms.keys'), "{$settingKey}.value");
+        }
 
         return is_scalar($value) ? trim((string) $value) : '';
     }
