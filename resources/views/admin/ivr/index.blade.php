@@ -546,6 +546,7 @@
                 $orderQuantity = $orderItems->sum('quantity');
                 $firstOrderItem = $orderItems->first();
                 $productsCollapseId = 'callProducts'.$call->id;
+                $displayedCallTime = ($call->started_at ?: $call->created_at)?->timezone(config('app.timezone'));
             @endphp
             <div class="col-12">
                 <div class="card mb-0">
@@ -554,7 +555,7 @@
                             <div class="col-xl-3 col-md-6">
                                 <div class="d-flex align-items-center gap-2 mb-2">
                                     <span class="badge bg-{{ $statusColor }}">{{ $isHandled ? 'Handled' : ($call->assigned_to ? 'Assigned' : 'Unassigned') }}</span>
-                                    <span class="text-muted small">{{ $call->started_at?->format('d M Y, h:i A') ?? $call->created_at->format('d M Y, h:i A') }}</span>
+                                    <span class="text-muted small">{{ $displayedCallTime?->format('d M Y, h:i A') }}</span>
                                 </div>
                                 <h5 class="mb-1">{{ $call->customer_number ?: 'Unknown Number' }}</h5>
                                 <div class="text-muted small">Ref: {{ $call->call_reference ?: '-' }}</div>

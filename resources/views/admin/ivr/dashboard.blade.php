@@ -161,7 +161,7 @@
                                         <td>{{ $call->assignee?->name ?? 'Unassigned' }}</td>
                                         <td><span class="badge bg-primary-transparent text-primary">{{ str($call->status ?: 'received')->replace('_', ' ')->title() }}</span></td>
                                         <td>{{ number_format((int) $call->duration_seconds) }}s</td>
-                                        <td>{{ $call->started_at?->format('d M, h:i A') ?? '-' }}</td>
+                                        <td>{{ $call->started_at?->timezone(config('app.timezone'))->format('d M, h:i A') ?? '-' }}</td>
                                     </tr>
                                 @empty
                                     <tr><td colspan="5" class="text-center text-muted py-4">No IVR calls received yet.</td></tr>
