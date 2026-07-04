@@ -9,8 +9,10 @@ use App\Models\CustomerAddress;
 use App\Models\IvrCall;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PaymentLink;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use InvalidArgumentException;
 
 class IvrOrderMutationService
 {
@@ -63,17 +65,26 @@ class IvrOrderMutationService
         ]);
     }
 
-    public function createShiprocketHandoff(Order $order, string $action, string $remarks, ?float $requestedAmount = null): Order
+    public function createShiprocketHandoff(Order $order, string $action, string $remarks, PaymentLink $paymentLink): Order
     {
         $total = (float) $order->grand_total;
         $paymentOption = $action === 'partial_payment' ? 'partial_payment' : 'pay_now';
+        $linkAmount = (float) $paymentLink->amount;
+
+        if ((int) $paymentLink->order_id !== (int) $order->id || $paymentLink->status === 'failed') {
+            throw new InvalidArgumentException('Shiprocket handoff requires a generated payment link for this order.');
+        }
+
         $rawPayload = array_merge((array) $order->raw_payload, [
             'payment_option' => $paymentOption,
+            'payment_link_id' => $paymentLink->id,
+            'payment_link_amount' => $linkAmount,
+            'payment_link_status' => $paymentLink->status,
         ]);
 
-        if ($action === 'partial_payment' && $requestedAmount && $requestedAmount > 0) {
-            $rawPayload['partial_payment_requested_amount'] = $requestedAmount;
-            $rawPayload['balance_amount'] = max(0, $total - $requestedAmount);
+        if ($action === 'partial_payment') {
+            $rawPayload['partial_payment_requested_amount'] = $linkAmount;
+            $rawPayload['balance_amount'] = max(0, $total - $linkAmount);
         }
 
         $order->forceFill([
@@ -87,7 +98,9 @@ class IvrOrderMutationService
         return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::ShipmentCreated, 'IVR order created. Shiprocket handoff created.', [
             'action' => 'ivr_create_order_shiprocket_handoff',
             'payment_option' => $paymentOption,
-            'requested_amount' => $requestedAmount,
+            'payment_link_id' => $paymentLink->id,
+            'requested_amount' => $linkAmount,
+            'balance_amount' => $action === 'partial_payment' ? max(0, $total - $linkAmount) : 0,
             'shipment_id' => $shipment->id,
             'shiprocket_order_id' => $shipment->shiprocket_order_id,
             'shiprocket_shipment_id' => $shipment->shipment_id,

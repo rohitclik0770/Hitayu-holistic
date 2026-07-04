@@ -336,7 +336,7 @@
             ['Missed', $summary['missed_today'] ?? 0, 'Today', 'ti ti-phone-off', 'bg-danger'],
             ['Handled', $summary['handled_today'] ?? 0, 'Today', 'ti ti-circle-check', 'bg-info'],
             ['Orders Placed', $summary['orders_placed'] ?? 0, 'From IVR today', 'ti ti-shopping-cart-check', 'bg-success'],
-            ['Payment Done', $summary['payment_done'] ?? 0, 'Pay now / partial', 'ti ti-credit-card', 'bg-primary'],
+            ['Payment Links', $summary['payment_done'] ?? 0, 'Pay now / partial', 'ti ti-credit-card', 'bg-primary'],
             ['Pay Later', $summary['pay_later'] ?? 0, 'COD today', 'ti ti-clock-dollar', 'bg-warning'],
             ['Follow-up', $summary['follow_up'] ?? 0, 'Scheduled today', 'ti ti-calendar-time', 'bg-secondary'],
             ['Cancelled', $summary['cancelled'] ?? 0, 'Today', 'ti ti-circle-x', 'bg-danger'],
@@ -411,7 +411,24 @@
             @php
                 $customer = $call->customer;
                 $order = $call->order ?: $customer?->orders?->first();
-                $paymentLink = $call->actions->pluck('paymentLink')->filter()->last();
+                $paymentAction = $call->actions->whereIn('action', ['pay_now', 'partial_payment'])->last();
+                $paymentLink = $paymentAction?->paymentLink ?: $call->actions->pluck('paymentLink')->filter()->last();
+                $paymentStatusValue = $order?->payment_status instanceof \BackedEnum
+                    ? $order->payment_status->value
+                    : (string) ($order?->payment_status ?? 'pending');
+                $paymentOption = (string) data_get($order?->raw_payload, 'payment_option', $paymentAction?->action);
+                $isPartialPayment = in_array($paymentOption, ['partial_payment', 'pay_partial'], true) || $paymentAction?->action === 'partial_payment';
+                $paymentLinkAmount = (float) ($paymentLink?->amount ?? data_get($order?->raw_payload, 'payment_link_amount', 0));
+                $partialAmount = (float) data_get($order?->raw_payload, 'partial_paid_amount', data_get($order?->raw_payload, 'partial_payment_requested_amount', $isPartialPayment ? $paymentLinkAmount : 0));
+                $balanceAmount = (float) data_get($order?->raw_payload, 'balance_amount', $isPartialPayment && $order ? max(0, (float) $order->grand_total - $partialAmount) : 0);
+                $paymentBadge = match (true) {
+                    $paymentStatusValue === 'paid' => ['Paid', 'success'],
+                    $paymentStatusValue === 'authorized' => ['Partially Paid', 'info'],
+                    $isPartialPayment && $paymentLink => ['Partial Link Generated', 'warning text-dark'],
+                    $paymentLink => ['Full Link Generated', 'primary'],
+                    $paymentOption === 'cod' => ['COD Pending', 'warning text-dark'],
+                    default => [str($paymentStatusValue ?: 'pending')->replace('_', ' ')->title()->toString(), 'secondary'],
+                };
                 $isHandled = (bool) $call->handled_at;
                 $statusColor = $isHandled ? 'success' : ($call->assigned_to ? 'primary' : 'warning');
                 $orderItems = $order?->items ?? collect();
@@ -466,6 +483,23 @@
                                         <a href="{{ $paymentLink->url }}" target="_blank" class="btn btn-sm btn-outline-success">
                                             <i class="ti ti-link me-1"></i>Payment Link
                                         </a>
+                                    </div>
+                                @endif
+                                @if ($order)
+                                    <div class="small text-xl-end">
+                                        <span class="badge bg-{{ $paymentBadge[1] }}">{{ $paymentBadge[0] }}</span>
+                                        @if ($paymentLink)
+                                            <div class="text-muted mt-1">
+                                                Link: Rs. {{ number_format($paymentLinkAmount, 2) }}
+                                                <span class="text-capitalize">({{ str($paymentLink->status)->replace('_', ' ') }})</span>
+                                            </div>
+                                        @endif
+                                        @if ($isPartialPayment)
+                                            <div class="text-muted">
+                                                Partial: Rs. {{ number_format($partialAmount, 2) }}
+                                                / Balance: Rs. {{ number_format($balanceAmount, 2) }}
+                                            </div>
+                                        @endif
                                     </div>
                                 @endif
                                 @if ($call->recording_file)

@@ -83,7 +83,7 @@ class IvrCallService
                     $order,
                     $action,
                     (string) ($data['remarks'] ?? 'IVR order created. Shiprocket handoff created.'),
-                    (float) ($data['amount'] ?? 0),
+                    $paymentLink,
                 );
             }
 
