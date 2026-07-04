@@ -65,6 +65,32 @@ class IntegrationSettingsService
         );
     }
 
+    public function updateChoice(string $providerKey, string $settingKey, string $value): IntegrationSetting
+    {
+        $providerKey = Str::slug($providerKey, '_');
+        $settingKey = Str::slug($settingKey, '_');
+        $choice = $this->choiceDefinition($providerKey, $settingKey);
+        $provider = config("integrations.providers.{$providerKey}", []);
+        $options = collect($choice['options'] ?? [])->keys()->map(fn ($key): string => (string) $key);
+
+        abort_if($choice === null || ! $options->contains($value), 404);
+
+        return IntegrationSetting::updateOrCreate(
+            ['provider_key' => $providerKey, 'setting_key' => $settingKey],
+            [
+                'provider_name' => $provider['name'] ?? str($providerKey)->headline()->toString(),
+                'provider_description' => $provider['description'] ?? null,
+                'provider_icon' => $provider['icon'] ?? 'ti ti-plug-connected',
+                'label' => $choice['label'] ?? str($settingKey)->headline()->toString(),
+                'env_key' => null,
+                'value' => $value,
+                'is_required' => false,
+                'is_secret' => false,
+                'is_active' => true,
+            ],
+        );
+    }
+
     public function enabled(string $providerKey, string $settingKey, bool $default = false): bool
     {
         $providerKey = Str::slug($providerKey, '_');
@@ -90,6 +116,31 @@ class IntegrationSettingsService
         return is_bool($configuredDefault) ? $configuredDefault : $default;
     }
 
+    public function value(string $providerKey, string $settingKey, ?string $default = null): ?string
+    {
+        $providerKey = Str::slug($providerKey, '_');
+        $settingKey = Str::slug($settingKey, '_');
+        $setting = IntegrationSetting::query()
+            ->where('provider_key', $providerKey)
+            ->where('setting_key', $settingKey)
+            ->where('is_active', true)
+            ->first();
+
+        if ($setting instanceof IntegrationSetting && is_scalar($setting->value)) {
+            return (string) $setting->value;
+        }
+
+        $legacyDefault = config("services.{$providerKey}.{$settingKey}");
+
+        if (is_scalar($legacyDefault)) {
+            return (string) $legacyDefault;
+        }
+
+        $configuredDefault = data_get(config('integrations.providers', []), "{$providerKey}.choices.{$settingKey}.default");
+
+        return is_scalar($configuredDefault) ? (string) $configuredDefault : $default;
+    }
+
     /**
      * @param  array<string, mixed>  $provider
      * @return array<string, mixed>
@@ -110,6 +161,7 @@ class IntegrationSettingsService
             'description' => $provider['description'] ?? null,
             'icon' => $provider['icon'] ?? 'ti ti-plug-connected',
             'toggles' => $this->toggles($key, $provider),
+            'choices' => $this->choices($key, $provider),
             'keys' => $keys,
             'configured_count' => $keys->where('configured', true)->count(),
             'total_count' => $keys->count(),
@@ -159,6 +211,35 @@ class IntegrationSettingsService
     }
 
     /**
+     * @param  array<string, mixed>  $provider
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function choices(string $providerKey, array $provider): Collection
+    {
+        return collect($provider['choices'] ?? [])
+            ->map(function (array $choice, string $settingKey) use ($providerKey): array {
+                $options = collect($choice['options'] ?? [])
+                    ->map(fn (string $label, string $value): array => [
+                        'value' => $value,
+                        'label' => $label,
+                    ])
+                    ->values();
+
+                /** @var array<string, mixed> $mapped */
+                $mapped = [
+                    'key' => $settingKey,
+                    'label' => $choice['label'] ?? str($settingKey)->headline()->toString(),
+                    'description' => $choice['description'] ?? null,
+                    'value' => $this->value($providerKey, $settingKey, (string) ($choice['default'] ?? '')),
+                    'options' => $options,
+                ];
+
+                return $mapped;
+            })
+            ->values();
+    }
+
+    /**
      * @param  Collection<int, array<string, mixed>>  $providers
      * @return Collection<int, array<string, mixed>>
      */
@@ -187,10 +268,12 @@ class IntegrationSettingsService
 
                 $provider = $providers->get($providerIndex);
                 $keys = collect($provider['keys']);
-                $toggleKeys = collect(config("integrations.providers.{$providerKey}.toggles", []))->keys();
+                $reservedKeys = collect(config("integrations.providers.{$providerKey}.toggles", []))
+                    ->keys()
+                    ->merge(collect(config("integrations.providers.{$providerKey}.choices", []))->keys());
 
                 foreach ($settings as $setting) {
-                    if ($toggleKeys->contains($setting->setting_key)) {
+                    if ($reservedKeys->contains($setting->setting_key)) {
                         continue;
                     }
 
@@ -225,5 +308,15 @@ class IntegrationSettingsService
         $toggle = data_get(config('integrations.providers', []), "{$providerKey}.toggles.{$settingKey}");
 
         return is_array($toggle) ? $toggle : null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function choiceDefinition(string $providerKey, string $settingKey): ?array
+    {
+        $choice = data_get(config('integrations.providers', []), "{$providerKey}.choices.{$settingKey}");
+
+        return is_array($choice) ? $choice : null;
     }
 }

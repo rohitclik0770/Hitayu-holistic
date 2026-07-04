@@ -17,7 +17,7 @@
     ])
     @if ($segment === 'current-stock')
         <a href="#crmStockLaunch" class="btn btn-primary">
-            <i class="ti ti-database-plus me-1"></i>Set CRM Launch Stock
+            <i class="ti ti-database-plus me-1"></i>Sync Stock
         </a>
     @endif
     @if ($segment === 'warehouses')

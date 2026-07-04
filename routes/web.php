@@ -105,6 +105,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/settings/integrations', [SettingsController::class, 'integrations'])->name('settings.integrations');
     Route::post('/settings/integrations', [SettingsController::class, 'storeIntegrationSetting'])->name('settings.integrations.store');
     Route::post('/settings/integrations/toggle', [SettingsController::class, 'updateIntegrationToggle'])->name('settings.integrations.toggle');
+    Route::post('/settings/integrations/choice', [SettingsController::class, 'updateIntegrationChoice'])->name('settings.integrations.choice');
     Route::get('/sales/team/{user}', [SalesTeamController::class, 'show'])->name('sales.team.show');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');

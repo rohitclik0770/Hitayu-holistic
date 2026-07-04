@@ -47,23 +47,23 @@ class PaymentLinkDeliveryService
             'payment_type' => $paymentType,
         ];
 
-        $queued = false;
+        $delivered = false;
 
         if ($customer->phone && $this->notificationEnabled('payment_links_whatsapp_enabled', (bool) config('services.notifications.payment_links_whatsapp_enabled', true))) {
-            $queued = $this->queueOnce('whatsapp', $order, $customer, $customer->phone, $payload);
+            $delivered = $this->deliverOnce('whatsapp', $order, $customer, $customer->phone, $payload);
         }
 
         if ($customer->phone && $this->notificationEnabled('payment_links_sms_enabled', (bool) config('services.notifications.payment_links_sms_enabled', true))) {
-            $smsQueued = $this->queueOnce('sms', $order, $customer, $customer->phone, $payload);
-            $queued = $queued || $smsQueued;
+            $smsDelivered = $this->deliverOnce('sms', $order, $customer, $customer->phone, $payload);
+            $delivered = $delivered || $smsDelivered;
         }
 
         if ($customer->email && $this->notificationEnabled('payment_links_email_enabled', (bool) config('services.notifications.payment_links_email_enabled', true))) {
-            $emailQueued = $this->queueOnce('email', $order, $customer, $customer->email, $payload);
-            $queued = $queued || $emailQueued;
+            $emailDelivered = $this->deliverOnce('email', $order, $customer, $customer->email, $payload);
+            $delivered = $delivered || $emailDelivered;
         }
 
-        if ($queued && $paymentLink->status === 'created') {
+        if ($delivered && $paymentLink->status === 'created') {
             $paymentLink->update(['status' => 'sent']);
         }
     }
@@ -71,9 +71,9 @@ class PaymentLinkDeliveryService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function queueOnce(string $channel, Order $order, Customer $customer, string $recipient, array $payload): bool
+    private function deliverOnce(string $channel, Order $order, Customer $customer, string $recipient, array $payload): bool
     {
-        $alreadyQueued = NotificationLog::query()
+        $alreadyLogged = NotificationLog::query()
             ->where('order_id', $order->id)
             ->where('customer_id', $customer->id)
             ->where('channel', $channel)
@@ -82,19 +82,36 @@ class PaymentLinkDeliveryService
             ->where('payload->payment_link_id', $payload['payment_link_id'])
             ->exists();
 
-        if ($alreadyQueued) {
+        if ($alreadyLogged) {
             return false;
         }
 
-        $log = $this->notificationService->queue($channel, 'payment_link', $order->id, $customer->id, $recipient, $payload);
+        if ($this->deliveryMode() === 'queue') {
+            $log = $this->notificationService->queue($channel, 'payment_link', $order->id, $customer->id, $recipient, $payload);
 
-        if ($channel === 'email') {
-            $this->notificationService->sendQueued($log);
-        } else {
             SendNotificationJob::dispatch($log->id);
+
+            return true;
         }
 
-        return true;
+        $log = NotificationLog::create([
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => $channel,
+            'event' => 'payment_link',
+            'recipient' => $recipient,
+            'status' => 'sending',
+            'payload' => $payload,
+        ]);
+
+        return $this->notificationService->sendQueued($log)->status === 'sent';
+    }
+
+    private function deliveryMode(): string
+    {
+        $mode = $this->integrationSettingsService->value('notifications', 'payment_links_delivery_mode', 'direct');
+
+        return $mode === 'queue' ? 'queue' : 'direct';
     }
 
     private function notificationEnabled(string $settingKey, bool $default): bool

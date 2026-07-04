@@ -231,18 +231,29 @@ return [
                 ],
                 'payment_links_sms_enabled' => [
                     'label' => 'Payment Links By SMS',
-                    'description' => 'Queue payment links through SMS Wale when customer phone is available.',
+                    'description' => 'Send payment links through SMS Wale when customer phone is available.',
                     'default' => (bool) env('PAYMENT_LINK_SMS_ENABLED', true),
                 ],
                 'payment_links_whatsapp_enabled' => [
                     'label' => 'Payment Links By WhatsApp',
-                    'description' => 'Queue payment links through WhatsApp when customer phone is available.',
+                    'description' => 'Send payment links through WhatsApp when customer phone is available.',
                     'default' => (bool) env('PAYMENT_LINK_WHATSAPP_ENABLED', true),
                 ],
                 'payment_links_email_enabled' => [
                     'label' => 'Payment Links By Email',
                     'description' => 'Send payment links through email when customer email is available.',
                     'default' => (bool) env('PAYMENT_LINK_EMAIL_ENABLED', true),
+                ],
+            ],
+            'choices' => [
+                'payment_links_delivery_mode' => [
+                    'label' => 'Payment Link Delivery Mode',
+                    'description' => 'Choose whether enabled payment-link channels send immediately or run through the queue worker.',
+                    'default' => env('PAYMENT_LINK_DELIVERY_MODE', 'direct'),
+                    'options' => [
+                        'direct' => 'Direct',
+                        'queue' => 'Queue',
+                    ],
                 ],
             ],
             'keys' => [],

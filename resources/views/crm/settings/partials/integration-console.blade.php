@@ -130,6 +130,7 @@
                         $provider['description'],
                         $provider['key'],
                         ...$provider['toggles']->flatMap(fn ($toggle) => [$toggle['label'], $toggle['description'], $toggle['key']])->all(),
+                        ...$provider['choices']->flatMap(fn ($choice) => [$choice['label'], $choice['description'], $choice['key'], $choice['value']])->all(),
                         ...$provider['keys']->flatMap(fn ($setting) => [$setting['label'], $setting['env'], $setting['key']])->all(),
                     ])->filter()->implode(' ');
                 @endphp
@@ -196,6 +197,37 @@
                                     <div class="provider-empty bg-light border border-dashed rounded-3 text-muted text-center p-3">No feature gates are defined for this provider.</div>
                                 @endif
                             </div>
+
+                            @if ($provider['choices']->isNotEmpty())
+                                <div>
+                                    <div class="section-title d-flex align-items-center justify-content-between">
+                                        <span>Delivery Choices</span>
+                                        <span>{{ $provider['choices']->count() }} Set</span>
+                                    </div>
+                                    @foreach ($provider['choices'] as $choice)
+                                        <form action="{{ route('settings.integrations.choice') }}" method="POST"
+                                            class="toggle-tile d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-3 border rounded-3 shadow-sm p-3 mb-2 bg-white"
+                                            data-choice-form>
+                                            @csrf
+                                            <input type="hidden" name="provider_key" value="{{ $provider['key'] }}">
+                                            <input type="hidden" name="setting_key" value="{{ $choice['key'] }}">
+                                            <div>
+                                                <div class="fw-semibold text-dark mb-1">{{ $choice['label'] }}</div>
+                                                @if ($choice['description'])
+                                                    <div class="text-muted">{{ $choice['description'] }}</div>
+                                                @endif
+                                            </div>
+                                            <select name="value" class="form-select w-auto fw-semibold">
+                                                @foreach ($choice['options'] as $option)
+                                                    <option value="{{ $option['value'] }}" @selected($choice['value'] === $option['value'])>
+                                                        {{ $option['label'] }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </form>
+                                    @endforeach
+                                </div>
+                            @endif
 
                             <div>
                                 <div class="section-title d-flex align-items-center justify-content-between">
@@ -283,6 +315,10 @@
             const $form = $(this).closest('form');
             $form.find('.form-check-label').text('Saving');
             $form.submit();
+        });
+
+        $('[data-choice-form] select').on('change', function () {
+            $(this).closest('form').submit();
         });
     });
 </script>

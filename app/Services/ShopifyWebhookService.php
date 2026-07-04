@@ -6,6 +6,8 @@ use App\Jobs\ImportShopifyAbandonedCheckoutJob;
 use App\Jobs\ImportShopifyCustomerJob;
 use App\Jobs\ImportShopifyOrderJob;
 use App\Jobs\ImportShopifyProductJob;
+use App\Jobs\SyncShopifyInventoryLevelJob;
+use App\Jobs\SyncShopifyLocationJob;
 use App\Models\WebhookLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -79,16 +81,6 @@ class ShopifyWebhookService
             return $log;
         }
 
-        if ($log->wasRecentlyCreated && $this->isInventoryTopic($topic)) {
-            $log->update([
-                'status' => 'skipped',
-                'processed_at' => now(),
-                'error_message' => 'Shopify inventory webhooks are not imported. Inventory is managed inside CRM.',
-            ]);
-
-            return $log;
-        }
-
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'orders/')) {
             $this->handleOrderWebhook($log);
         }
@@ -103,6 +95,14 @@ class ShopifyWebhookService
 
         if ($log->wasRecentlyCreated && str_starts_with($topic, 'checkouts/')) {
             $this->handleCheckoutWebhook($log);
+        }
+
+        if ($log->wasRecentlyCreated && str_starts_with($topic, 'inventory_levels/')) {
+            $this->handleInventoryWebhook($log);
+        }
+
+        if ($log->wasRecentlyCreated && str_starts_with($topic, 'locations/')) {
+            $this->handleLocationWebhook($log);
         }
 
         return $log;
@@ -155,6 +155,32 @@ class ShopifyWebhookService
         app(ShopifyAbandonedCheckoutSyncService::class)->importWebhook($log);
     }
 
+    private function handleInventoryWebhook(WebhookLog $log): void
+    {
+        if ($this->queueEnabled()) {
+            SyncShopifyInventoryLevelJob::dispatch($log->id)->onQueue('shopify-webhooks');
+
+            return;
+        }
+
+        $payload = is_array($log->payload) ? $log->payload : [];
+
+        app(ShopifyInventoryLevelWebhookService::class)->sync($payload, $log);
+    }
+
+    private function handleLocationWebhook(WebhookLog $log): void
+    {
+        if ($this->queueEnabled()) {
+            SyncShopifyLocationJob::dispatch($log->id)->onQueue('shopify-webhooks');
+
+            return;
+        }
+
+        $payload = is_array($log->payload) ? $log->payload : [];
+
+        app(ShopifyLocationWebhookService::class)->sync($payload, $log);
+    }
+
     private function queueEnabled(): bool
     {
         return (bool) config('services.shopify.webhook_queue_enabled', true);
@@ -187,12 +213,6 @@ class ShopifyWebhookService
     private function isProductTopic(string $topic): bool
     {
         return str_starts_with($topic, 'products/');
-    }
-
-    private function isInventoryTopic(string $topic): bool
-    {
-        return str_starts_with($topic, 'inventory_levels/')
-            || str_starts_with($topic, 'locations/');
     }
 
     private function isAuthentic(Request $request): bool

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreIntegrationSettingRequest;
+use App\Http\Requests\UpdateIntegrationChoiceRequest;
 use App\Http\Requests\UpdateIntegrationToggleRequest;
 use App\Services\IntegrationSettingsService;
 use Illuminate\Http\RedirectResponse;
@@ -44,5 +45,20 @@ class SettingsController extends Controller
         );
 
         return back()->with('success', 'Integration toggle updated successfully.');
+    }
+
+    public function updateIntegrationChoice(UpdateIntegrationChoiceRequest $request, IntegrationSettingsService $integrationSettingsService): RedirectResponse
+    {
+        abort_unless(user_can('settings.integrations'), 403);
+
+        $data = $request->validated();
+
+        $integrationSettingsService->updateChoice(
+            $data['provider_key'],
+            $data['setting_key'],
+            $data['value'],
+        );
+
+        return back()->with('success', 'Integration choice updated successfully.');
     }
 }

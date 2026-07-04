@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\BootstrapCrmStockRequest;
 use App\Models\ProductVariant;
 use App\Services\EcommerceChannelService;
 use App\Services\InventoryService;
@@ -37,15 +38,11 @@ class InventoryController extends Controller
         ]);
     }
 
-    public function bootstrapCrmStock(Request $request, InventoryStockService $stockService): RedirectResponse
+    public function bootstrapCrmStock(BootstrapCrmStockRequest $request, InventoryStockService $stockService): RedirectResponse
     {
         abort_unless(user_can(['inventory.current_stock', 'inventory.stock_ledger']), 403);
 
-        $data = $request->validate([
-            'quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
-        ]);
-
-        $quantity = (int) $data['quantity'];
+        $quantity = (int) $request->validated('quantity');
         $referenceId = 'CRM-STOCK-'.$quantity.'-'.now()->format('YmdHis');
         $updated = 0;
         $skipped = 0;

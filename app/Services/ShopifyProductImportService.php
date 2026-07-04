@@ -135,10 +135,16 @@ class ShopifyProductImportService
      */
     private function variantMeta(array $payload, array $existingMeta = []): array
     {
-        $meta = array_replace($payload, [
-            'quantity_available' => (int) data_get($existingMeta, 'quantity_available', 0),
-        ]);
         $quantity = Arr::get($payload, 'quantity_available', Arr::get($payload, 'quantityAvailable', Arr::get($payload, 'inventory_quantity')));
+        $available = data_get($existingMeta, 'quantity_available');
+
+        if (! is_numeric($available) && is_numeric($quantity)) {
+            $available = $quantity;
+        }
+
+        $meta = array_replace($payload, [
+            'quantity_available' => (int) $available,
+        ]);
 
         if (is_numeric($quantity)) {
             $meta['shopify_quantity_available'] = (int) $quantity;

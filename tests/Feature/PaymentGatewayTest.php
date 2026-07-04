@@ -55,7 +55,7 @@ class PaymentGatewayTest extends TestCase
             && $request['order_currency'] === 'INR');
     }
 
-    public function test_pay_now_queues_payment_link_notifications_for_customer(): void
+    public function test_pay_now_sends_payment_link_notifications_directly_for_customer(): void
     {
         Queue::fake();
         config([
@@ -83,7 +83,15 @@ class PaymentGatewayTest extends TestCase
             'channel' => 'whatsapp',
             'event' => 'payment_link',
             'recipient' => '+919810244068',
-            'status' => 'queued',
+            'status' => 'sent',
+        ]);
+        $this->assertDatabaseHas('notification_logs', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'sms',
+            'event' => 'payment_link',
+            'recipient' => '+919810244068',
+            'status' => 'failed',
         ]);
         $this->assertDatabaseHas('notification_logs', [
             'order_id' => $order->id,
@@ -93,12 +101,12 @@ class PaymentGatewayTest extends TestCase
             'recipient' => 'riya@example.com',
             'status' => 'sent',
         ]);
-        Queue::assertPushed(SendNotificationJob::class, 1);
+        Queue::assertNotPushed(SendNotificationJob::class);
 
         app(OrderActionService::class)->payNow($order->refresh(), 'Customer requested payment link again.');
 
-        $this->assertDatabaseCount('notification_logs', 2);
-        Queue::assertPushed(SendNotificationJob::class, 1);
+        $this->assertDatabaseCount('notification_logs', 3);
+        Queue::assertNotPushed(SendNotificationJob::class);
     }
 
     public function test_payment_link_notifications_are_disabled_by_default(): void
@@ -125,6 +133,50 @@ class PaymentGatewayTest extends TestCase
         $this->assertSame('created', $paymentLink->refresh()->status);
         $this->assertDatabaseCount('notification_logs', 0);
         Queue::assertNotPushed(SendNotificationJob::class);
+    }
+
+    public function test_pay_now_can_queue_payment_link_notifications_when_configured(): void
+    {
+        Queue::fake();
+        config([
+            'services.payment_provider' => 'payu',
+            'services.notifications.payment_links_enabled' => true,
+            'services.notifications.payment_links_delivery_mode' => 'queue',
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'Queue Customer',
+            'email' => 'queue@example.com',
+            'phone' => '+919810244068',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'grand_total' => 499.00,
+            'currency' => 'INR',
+        ]);
+
+        $paymentLink = app(OrderActionService::class)->payNow($order, 'Customer requested queued payment link.');
+
+        $this->assertSame('sent', $paymentLink->refresh()->status);
+        $this->assertDatabaseHas('notification_logs', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'whatsapp',
+            'status' => 'queued',
+        ]);
+        $this->assertDatabaseHas('notification_logs', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'sms',
+            'status' => 'queued',
+        ]);
+        $this->assertDatabaseHas('notification_logs', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'email',
+            'status' => 'queued',
+        ]);
+        Queue::assertPushed(SendNotificationJob::class, 3);
     }
 
     public function test_ivr_partial_payment_uses_configured_provider_and_requested_amount_before_sending(): void
@@ -174,6 +226,14 @@ class PaymentGatewayTest extends TestCase
             'customer_id' => $customer->id,
             'channel' => 'whatsapp',
             'recipient' => '+919810244068',
+            'status' => 'sent',
+        ]);
+        $this->assertDatabaseHas('notification_logs', [
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'sms',
+            'recipient' => '+919810244068',
+            'status' => 'failed',
         ]);
         $this->assertDatabaseHas('notification_logs', [
             'order_id' => $order->id,
@@ -182,7 +242,7 @@ class PaymentGatewayTest extends TestCase
             'recipient' => 'ivr@example.com',
             'status' => 'sent',
         ]);
-        Queue::assertPushed(SendNotificationJob::class, 1);
+        Queue::assertNotPushed(SendNotificationJob::class);
     }
 
     public function test_notification_job_sends_payment_link_email_with_laravel_mailer(): void
