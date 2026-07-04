@@ -248,10 +248,6 @@ class NotificationService
 
         $value = $setting instanceof IntegrationSetting ? $setting->value : config('services.smswala.'.$configKey);
 
-        if (! filled($value)) {
-            $value = data_get(config('integrations.providers.sms.keys'), "{$settingKey}.value");
-        }
-
         return is_scalar($value) ? trim((string) $value) : '';
     }
 

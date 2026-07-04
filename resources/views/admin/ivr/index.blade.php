@@ -326,6 +326,110 @@
                 max-width: 100%;
             }
         }
+
+        .ivr-filter-card {
+            border-color: #e5ebf3;
+            border-radius: 8px;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        }
+
+        .ivr-filter-card .card-body {
+            padding: 24px 26px;
+        }
+
+        .ivr-filter-card .form-label {
+            color: #0f172a;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .ivr-filter-card .form-select,
+        .ivr-filter-btn {
+            min-height: 46px;
+        }
+
+        .ivr-filter-form {
+            display: grid;
+            grid-template-columns: minmax(220px, 0.85fr) minmax(320px, 1.15fr) max-content;
+            gap: 12px;
+            align-items: end;
+        }
+
+        .ivr-filter-field {
+            min-width: 0;
+        }
+
+        .ivr-filter-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: nowrap;
+            gap: 8px;
+            justify-content: flex-end;
+        }
+
+        .ivr-filter-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border-radius: 6px;
+            font-weight: 700;
+            line-height: 1.1;
+            padding: 0 14px;
+            white-space: nowrap;
+        }
+
+        .ivr-filter-btn--primary {
+            min-width: 108px;
+        }
+
+        .ivr-filter-btn--muted {
+            color: #334155;
+            background: #f8fafc;
+            border-color: #eef2f7;
+        }
+
+        .ivr-filter-btn--muted:hover {
+            color: #0f172a;
+            background: #eef2f7;
+            border-color: #e2e8f0;
+        }
+
+        .ivr-filter-btn--wide {
+            min-width: 108px;
+        }
+
+        @media (max-width: 991.98px) {
+            .ivr-filter-form {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .ivr-filter-actions {
+                grid-column: 1 / -1;
+                flex-wrap: wrap;
+                justify-content: flex-start;
+            }
+        }
+
+        @media (max-width: 767.98px) {
+            .ivr-filter-form {
+                grid-template-columns: 1fr;
+            }
+
+            .ivr-filter-actions {
+                grid-column: auto;
+            }
+        }
+
+        @media (max-width: 575.98px) {
+            .ivr-filter-btn {
+                flex: 1 1 calc(50% - 6px);
+            }
+
+            .ivr-filter-btn--wide {
+                min-width: 0;
+            }
+        }
     </style>
 
     @php
@@ -361,18 +465,19 @@
         @endforeach
     </div>
 
-    <div class="card mb-3">
+    <div class="card mb-3 ivr-filter-card">
         <div class="card-body">
-            <form method="GET" action="{{ route('ecommerce.calling-queue') }}" class="row g-2 align-items-end">
-                <div class="col-md-3">
+            <form method="GET" action="{{ route('ecommerce.calling-queue') }}" class="ivr-filter-form">
+                <div class="ivr-filter-field">
                     <label class="form-label">Status</label>
                     <select name="status" class="form-select">
                         <option value="">All Calls</option>
                         <option value="open" @selected($filters['status'] === 'open')>Open</option>
                         <option value="handled" @selected($filters['status'] === 'handled')>Handled</option>
+                        <option value="today_followups" @selected($filters['status'] === 'today_followups')>Today Followups</option>
                     </select>
                 </div>
-                <div class="col-md-4">
+                <div class="ivr-filter-field">
                     <label class="form-label">Executive</label>
                     <select name="assigned_to" class="form-select">
                         <option value="">All Executives</option>
@@ -381,15 +486,20 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-5 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary">
+                <div class="ivr-filter-actions">
+                    <button type="submit" class="btn btn-primary ivr-filter-btn ivr-filter-btn--primary">
                         <i class="ti ti-filter me-1"></i>Apply
                     </button>
-                    <a href="{{ route('ecommerce.calling-queue') }}" class="btn btn-light">
+                    <a href="{{ route('ecommerce.calling-queue') }}" class="btn btn-light ivr-filter-btn ivr-filter-btn--muted">
                         <i class="ti ti-refresh me-1"></i>Reset
                     </a>
+                    <a href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'today_followups', 'assigned_to' => $filters['assigned_to'] ?: null])) }}"
+                        class="btn btn-{{ $filters['status'] === 'today_followups' ? 'primary' : 'outline-primary' }} ivr-filter-btn ivr-filter-btn--wide"
+                        title="Today Followups">
+                        <i class="ti ti-calendar-time me-1"></i>Today
+                    </a>
                     @if (user_can('users.permissions'))
-                        <button type="button" class="btn btn-outline-primary ms-auto" data-bs-toggle="modal" data-bs-target="#ivrAgentModal">
+                        <button type="button" class="btn btn-outline-primary ivr-filter-btn" data-bs-toggle="modal" data-bs-target="#ivrAgentModal">
                             <i class="ti ti-users-plus me-1"></i>Executives
                         </button>
                     @endif

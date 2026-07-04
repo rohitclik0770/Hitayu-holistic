@@ -19,6 +19,7 @@ use App\Repositories\Eloquent\EloquentOrderRepository;
 use App\Repositories\Eloquent\EloquentShipmentRepository;
 use App\Services\HeaderViewDataService;
 use App\Services\SalesTeamService;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -43,6 +44,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Paginator::useBootstrapFive();
+
         Order::observe(OrderObserver::class);
         Event::listen(OrderStatusChanged::class, CancelShiprocketOrderOnOrderCancelled::class);
         Event::listen(OrderStatusChanged::class, RecordOrderStatusActivity::class);

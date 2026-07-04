@@ -36,6 +36,10 @@ class IvrCallingController extends Controller
             ->when(! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query) => $query->whereIn('assigned_to', $visibleUserIds))
             ->when($request->string('status')->toString() === 'open', fn ($query) => $query->whereNull('handled_at'))
             ->when($request->string('status')->toString() === 'handled', fn ($query) => $query->whereNotNull('handled_at'))
+            ->when($request->string('status')->toString() === 'today_followups', fn ($query) => $query->whereHas('actions', fn (Builder $action): Builder => $action
+                ->where('action', 'follow_up')
+                ->whereDate('followup_at', today())
+            ))
             ->when($request->filled('assigned_to') && $visibleUserIds->contains($request->integer('assigned_to')), fn ($query) => $query->where('assigned_to', $request->integer('assigned_to')))
             ->latest('started_at')
             ->latest('id')
@@ -88,7 +92,11 @@ class IvrCallingController extends Controller
             'orders_placed' => $actionCount(['pay_now', 'partial_payment', 'pay_later']),
             'payment_done' => $actionCount(['pay_now', 'partial_payment']),
             'pay_later' => $actionCount('pay_later'),
-            'follow_up' => $actionCount('follow_up'),
+            'follow_up' => IvrCallAction::query()
+                ->where('action', 'follow_up')
+                ->whereDate('followup_at', today())
+                ->whereHas('ivrCall', fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
+                ->count(),
             'cancelled' => $actionCount('cancel'),
             'available_executives' => IvrAgentProfile::query()
                 ->whereIn('user_id', $executiveUserIds)
