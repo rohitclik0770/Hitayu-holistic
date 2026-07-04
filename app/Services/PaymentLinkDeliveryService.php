@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\NotificationLog;
 use App\Models\Order;
 use App\Models\PaymentLink;
+use Illuminate\Support\Carbon;
 
 class PaymentLinkDeliveryService
 {
@@ -53,7 +54,7 @@ class PaymentLinkDeliveryService
             'variant' => $firstItem?->productVariant?->name ?: 'Default',
             'reference_number' => $order->order_number,
             'order_total' => $order->grand_total,
-            'link_expiry' => $paymentLink->expires_at?->format('d M Y') ?: 'today',
+            'link_expiry' => $this->linkExpiryText($paymentLink),
         ];
 
         $delivered = false;
@@ -126,5 +127,18 @@ class PaymentLinkDeliveryService
     private function notificationEnabled(string $settingKey, bool $default): bool
     {
         return $this->integrationSettingsService->enabled('notifications', $settingKey, $default);
+    }
+
+    private function linkExpiryText(PaymentLink $paymentLink): string
+    {
+        if (! $paymentLink->expires_at) {
+            return 'today';
+        }
+
+        try {
+            return Carbon::parse((string) $paymentLink->expires_at)->format('d M Y');
+        } catch (\Throwable) {
+            return 'today';
+        }
     }
 }
