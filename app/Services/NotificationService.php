@@ -187,12 +187,15 @@ class NotificationService
 
     private function messageText(NotificationLog $log): string
     {
-        $orderNumber = (string) data_get($log->payload, 'order_number', $log->order?->order_number ?: 'your order');
-        $currency = (string) data_get($log->payload, 'currency', 'INR');
-        $amount = number_format((float) data_get($log->payload, 'amount', 0), 2);
+        $customerName = (string) data_get($log->payload, 'customer_name', $log->customer?->name ?: 'Customer');
+        $productName = (string) data_get($log->payload, 'product_name', 'your order');
+        $variant = (string) data_get($log->payload, 'variant', 'Default');
+        $referenceNumber = (string) data_get($log->payload, 'reference_number', $log->order?->order_number ?: data_get($log->payload, 'order_number', 'your order'));
+        $orderTotal = number_format((float) data_get($log->payload, 'order_total', data_get($log->payload, 'amount', 0)), 2, '.', '');
         $link = (string) data_get($log->payload, 'payment_link');
+        $linkExpiry = (string) data_get($log->payload, 'link_expiry', 'today');
 
-        return "Payment link for {$orderNumber}\nAmount: {$currency} {$amount}\nPay here: {$link}\n\nThank you,\nHitayu";
+        return "This is a Payment Link From\nHITAYU HOLISTIC HEALTHCARE PVT LTD.\nHi {$customerName}, complete your Hitayu Holistic booking for {$productName} ({$variant}), Ref #{$referenceNumber}, Rs.{$orderTotal}. Pay now: {$link}. Valid till {$linkExpiry}.";
     }
 
     private function whatsappConfigured(): bool

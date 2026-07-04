@@ -31,11 +31,14 @@ class PaymentLinkDeliveryService
             return;
         }
 
+        $order->loadMissing(['items.productVariant']);
         $customer = $order->customer ?: $paymentLink->customer;
 
         if (! $customer instanceof Customer) {
             return;
         }
+
+        $firstItem = $order->items->first();
 
         $payload = [
             'order_number' => $order->order_number,
@@ -45,6 +48,12 @@ class PaymentLinkDeliveryService
             'payment_link_id' => $paymentLink->id,
             'payment_provider' => $paymentLink->provider,
             'payment_type' => $paymentType,
+            'customer_name' => $customer->name ?: 'Customer',
+            'product_name' => $firstItem?->name ?: 'your order',
+            'variant' => $firstItem?->productVariant?->name ?: 'Default',
+            'reference_number' => $order->order_number,
+            'order_total' => $order->grand_total,
+            'link_expiry' => $paymentLink->expires_at?->format('d M Y') ?: 'today',
         ];
 
         $delivered = false;
