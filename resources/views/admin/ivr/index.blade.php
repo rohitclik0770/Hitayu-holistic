@@ -1274,8 +1274,8 @@
                     }
 
                     const messages = {
-                        pay_now: 'Customer and delivery address are required. The linked order will be updated, then a full PayU payment link will be queued for WhatsApp and email.',
-                        partial_payment: 'Customer and delivery address are required. Enter the amount to collect now; the balance stays pending as COD.',
+                        pay_now: 'Customer and delivery address are required. The linked order will be updated, then a full PayU payment link will be queued for SMS, WhatsApp and email.',
+                        partial_payment: 'Customer and delivery address are required. Enter the amount to collect now; the partial payment link will be queued for SMS, WhatsApp and email.',
                         pay_later: 'Customer and delivery address are required. The linked order will be updated and kept as COD with payment pending.',
                         follow_up: 'No order will be placed. Save a follow-up date and remarks.',
                         cancel: 'The linked order will be cancelled with these remarks when an order is attached.'

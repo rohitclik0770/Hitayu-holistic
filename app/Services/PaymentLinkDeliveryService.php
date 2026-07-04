@@ -14,6 +14,7 @@ class PaymentLinkDeliveryService
         private readonly PayUService $payUService,
         private readonly CashfreeService $cashfreeService,
         private readonly NotificationService $notificationService,
+        private readonly IntegrationSettingsService $integrationSettingsService,
     ) {}
 
     public function create(Order $order, ?float $amount = null): PaymentLink
@@ -26,7 +27,7 @@ class PaymentLinkDeliveryService
 
     public function send(Order $order, PaymentLink $paymentLink, string $paymentType = 'full_payment'): void
     {
-        if (! (bool) config('services.notifications.payment_links_enabled', false)) {
+        if (! $this->notificationEnabled('payment_links_enabled', (bool) config('services.notifications.payment_links_enabled', false))) {
             return;
         }
 
@@ -48,11 +49,16 @@ class PaymentLinkDeliveryService
 
         $queued = false;
 
-        if ($customer->phone) {
+        if ($customer->phone && $this->notificationEnabled('payment_links_whatsapp_enabled', (bool) config('services.notifications.payment_links_whatsapp_enabled', true))) {
             $queued = $this->queueOnce('whatsapp', $order, $customer, $customer->phone, $payload);
         }
 
-        if ($customer->email) {
+        if ($customer->phone && $this->notificationEnabled('payment_links_sms_enabled', (bool) config('services.notifications.payment_links_sms_enabled', true))) {
+            $smsQueued = $this->queueOnce('sms', $order, $customer, $customer->phone, $payload);
+            $queued = $queued || $smsQueued;
+        }
+
+        if ($customer->email && $this->notificationEnabled('payment_links_email_enabled', (bool) config('services.notifications.payment_links_email_enabled', true))) {
             $emailQueued = $this->queueOnce('email', $order, $customer, $customer->email, $payload);
             $queued = $queued || $emailQueued;
         }
@@ -89,5 +95,10 @@ class PaymentLinkDeliveryService
         }
 
         return true;
+    }
+
+    private function notificationEnabled(string $settingKey, bool $default): bool
+    {
+        return $this->integrationSettingsService->enabled('notifications', $settingKey, $default);
     }
 }

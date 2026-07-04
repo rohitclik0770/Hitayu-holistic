@@ -171,30 +171,81 @@ return [
                 'provider' => [
                     'label' => 'Provider',
                     'env' => 'SMS_PROVIDER',
-                    'value' => env('SMS_PROVIDER'),
+                    'value' => env('SMS_PROVIDER', 'smswala'),
                     'required' => true,
                 ],
-                'api_key' => [
-                    'label' => 'API Key',
-                    'env' => 'SMS_API_KEY',
-                    'value' => env('SMS_API_KEY'),
+                'url' => [
+                    'label' => 'SMS Wale API URL',
+                    'env' => 'SMSWALA_API_URL',
+                    'value' => env('SMSWALA_API_URL'),
+                    'required' => true,
+                ],
+                'key' => [
+                    'label' => 'SMS Wale API Key',
+                    'env' => 'SMSWALA_API_KEY',
+                    'value' => env('SMSWALA_API_KEY', env('SMS_API_KEY')),
                     'required' => true,
                     'secret' => true,
                 ],
-                'api_token' => [
-                    'label' => 'API Token',
-                    'env' => 'SMS_API_TOKEN',
-                    'value' => env('SMS_API_TOKEN'),
-                    'required' => false,
-                    'secret' => true,
+                'campaign' => [
+                    'label' => 'Campaign',
+                    'env' => 'SMSWALA_CAMPAIGN',
+                    'value' => env('SMSWALA_CAMPAIGN'),
+                    'required' => true,
                 ],
-                'sender_id' => [
+                'routeid' => [
+                    'label' => 'Route ID',
+                    'env' => 'SMSWALA_ROUTE_ID',
+                    'value' => env('SMSWALA_ROUTE_ID'),
+                    'required' => true,
+                ],
+                'sender' => [
                     'label' => 'Sender ID',
-                    'env' => 'SMS_SENDER_ID',
-                    'value' => env('SMS_SENDER_ID'),
+                    'env' => 'SMSWALA_SENDER',
+                    'value' => env('SMSWALA_SENDER', env('SMS_SENDER_ID')),
                     'required' => true,
+                ],
+                'pe_id' => [
+                    'label' => 'PE ID',
+                    'env' => 'SMSWALA_PE_ID',
+                    'value' => env('SMSWALA_PE_ID'),
+                    'required' => true,
+                ],
+                'template_payment_link' => [
+                    'label' => 'Payment Link Template ID',
+                    'env' => 'SMSWALA_TEMPLATE_PAYMENT_LINK',
+                    'value' => env('SMSWALA_TEMPLATE_PAYMENT_LINK', env('SMSWALA_TEMPLATE_ID')),
+                    'required' => false,
                 ],
             ],
+        ],
+        'notifications' => [
+            'name' => 'Notifications',
+            'description' => 'Payment link delivery gates for IVR and order workflows.',
+            'icon' => 'ti ti-bell',
+            'toggles' => [
+                'payment_links_enabled' => [
+                    'label' => 'Send Payment Links',
+                    'description' => 'Allow generated payment links to be delivered to customers.',
+                    'default' => (bool) env('PAYMENT_LINK_NOTIFICATIONS_ENABLED', false),
+                ],
+                'payment_links_sms_enabled' => [
+                    'label' => 'Payment Links By SMS',
+                    'description' => 'Queue payment links through SMS Wale when customer phone is available.',
+                    'default' => (bool) env('PAYMENT_LINK_SMS_ENABLED', true),
+                ],
+                'payment_links_whatsapp_enabled' => [
+                    'label' => 'Payment Links By WhatsApp',
+                    'description' => 'Queue payment links through WhatsApp when customer phone is available.',
+                    'default' => (bool) env('PAYMENT_LINK_WHATSAPP_ENABLED', true),
+                ],
+                'payment_links_email_enabled' => [
+                    'label' => 'Payment Links By Email',
+                    'description' => 'Send payment links through email when customer email is available.',
+                    'default' => (bool) env('PAYMENT_LINK_EMAIL_ENABLED', true),
+                ],
+            ],
+            'keys' => [],
         ],
         'payment' => [
             'name' => 'Payment',
