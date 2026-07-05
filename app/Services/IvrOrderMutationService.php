@@ -65,14 +65,14 @@ class IvrOrderMutationService
         ]);
     }
 
-    public function createShiprocketHandoff(Order $order, string $action, string $remarks, PaymentLink $paymentLink): Order
+    public function recordPaymentLinkIntent(Order $order, string $action, string $remarks, PaymentLink $paymentLink): Order
     {
         $total = (float) $order->grand_total;
         $paymentOption = $action === 'partial_payment' ? 'partial_payment' : 'pay_now';
         $linkAmount = (float) $paymentLink->amount;
 
         if ((int) $paymentLink->order_id !== (int) $order->id || $paymentLink->status === 'failed') {
-            throw new InvalidArgumentException('Shiprocket handoff requires a generated payment link for this order.');
+            throw new InvalidArgumentException('Payment link intent requires a generated payment link for this order.');
         }
 
         $rawPayload = array_merge((array) $order->raw_payload, [
@@ -89,22 +89,12 @@ class IvrOrderMutationService
 
         $order->forceFill([
             'payment_status' => PaymentStatus::Pending,
-            'notes' => $this->appendNote($order, 'Shiprocket handoff from IVR: '.$remarks),
+            'status' => OrderStatus::PaymentPending,
+            'notes' => $this->appendNote($order, 'Payment link generated from IVR: '.$remarks),
             'raw_payload' => $rawPayload,
         ])->save();
 
-        $shipment = $this->shiprocketService->createShipmentHandoff($order->refresh());
-
-        return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::ShipmentCreated, 'IVR order created. Shiprocket handoff created.', [
-            'action' => 'ivr_create_order_shiprocket_handoff',
-            'payment_option' => $paymentOption,
-            'payment_link_id' => $paymentLink->id,
-            'requested_amount' => $linkAmount,
-            'balance_amount' => $action === 'partial_payment' ? max(0, $total - $linkAmount) : 0,
-            'shipment_id' => $shipment->id,
-            'shiprocket_order_id' => $shipment->shiprocket_order_id,
-            'shiprocket_shipment_id' => $shipment->shipment_id,
-        ]);
+        return $order->refresh();
     }
 
     public function cancel(Order $order, string $remarks): Order

@@ -27,14 +27,19 @@ class PaymentSettlementService
                 return $order->refresh();
             }
 
+            $shipment = $this->shiprocketService->createShipmentHandoff($order->refresh());
+
             return $this->orderWorkflowService->transition(
                 $order->refresh(),
-                OrderStatus::VerificationPending,
-                'Payment captured.',
+                OrderStatus::ShipmentCreated,
+                'Payment captured. Prepaid Shiprocket handoff created.',
                 [
-                    'action' => 'payment_captured',
+                    'action' => 'prepaid_payment_shiprocket_handoff',
                     'payment_id' => $payment->id,
                     'collected_amount' => $collected,
+                    'shipment_id' => $shipment->id,
+                    'shiprocket_order_id' => $shipment->shiprocket_order_id,
+                    'shiprocket_shipment_id' => $shipment->shipment_id,
                 ],
             );
         }

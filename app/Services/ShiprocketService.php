@@ -347,9 +347,8 @@ class ShiprocketService
         $status = $order->payment_status instanceof PaymentStatus
             ? $order->payment_status
             : PaymentStatus::tryFrom((string) $order->payment_status);
-        $paymentOption = strtolower((string) data_get($order->raw_payload, 'payment_option'));
 
-        return $status === PaymentStatus::Paid || in_array($paymentOption, ['pay_now', 'full_payment'], true) ? 'Prepaid' : 'COD';
+        return $status === PaymentStatus::Paid ? 'Prepaid' : 'COD';
     }
 
     private function orderWeight(Order $order): float

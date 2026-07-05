@@ -245,6 +245,161 @@ class PaymentGatewayTest extends TestCase
         Queue::assertNotPushed(SendNotificationJob::class);
     }
 
+    public function test_ivr_pay_now_waits_for_successful_payment_before_shiprocket_handoff(): void
+    {
+        Queue::fake();
+        config([
+            'services.payment_provider' => 'cashfree',
+            'services.notifications.payment_links_enabled' => false,
+            'services.cashfree.app_id' => '',
+            'services.cashfree.secret_key' => '',
+            'services.shiprocket.base_url' => 'https://shiprocket.test/v1/external',
+            'services.shiprocket.email' => 'api@example.com',
+            'services.shiprocket.password' => 'secret',
+            'services.shiprocket.pickup_location' => 'Home',
+            'services.shiprocket.create_orders_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 25252525,
+                'shipment_id' => 26262626,
+                'status' => 'NEW',
+                'status_code' => 1,
+            ]),
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'IVR Paid Customer',
+            'email' => 'paid-ivr@example.com',
+            'phone' => '+919810244068',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'grand_total' => 999.00,
+            'currency' => 'INR',
+        ]);
+        $call = IvrCall::create([
+            'customer_id' => $customer->id,
+            'order_id' => $order->id,
+            'provider' => 'exotel',
+            'call_reference' => 'CALL-PAY-NOW-SHIPROCKET-DELAY',
+            'direction' => 'inbound',
+            'customer_number' => $customer->phone,
+            'status' => 'answered',
+            'started_at' => now(),
+        ]);
+
+        $action = app(IvrCallService::class)->recordAction($call, User::factory()->create(), [
+            'action' => 'pay_now',
+            'amount' => 999.00,
+            'remarks' => 'Customer will pay now.',
+        ]);
+
+        $paymentLink = $action->paymentLink;
+
+        $this->assertDatabaseMissing('shipments', [
+            'order_id' => $order->id,
+        ]);
+        Http::assertNotSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc');
+
+        $event = PaymentWebhookEvent::create([
+            'provider' => 'cashfree',
+            'provider_event_id' => 'paid-shiprocket-after-payment',
+            'event_type' => 'PAYMENT_SUCCESS_WEBHOOK',
+            'payload' => $this->cashfreeWebhookPayload(999.00, $paymentLink->link_id),
+        ]);
+
+        app(PaymentGatewayService::class)->process($event);
+
+        $this->assertDatabaseHas('shipments', [
+            'order_id' => $order->id,
+            'shiprocket_order_id' => '25252525',
+            'shipment_id' => '26262626',
+        ]);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && $request['payment_method'] === 'Prepaid');
+    }
+
+    public function test_ivr_partial_payment_waits_for_successful_payment_before_cod_shiprocket_handoff(): void
+    {
+        Queue::fake();
+        config([
+            'services.payment_provider' => 'cashfree',
+            'services.notifications.payment_links_enabled' => false,
+            'services.cashfree.app_id' => '',
+            'services.cashfree.secret_key' => '',
+            'services.shiprocket.base_url' => 'https://shiprocket.test/v1/external',
+            'services.shiprocket.email' => 'api@example.com',
+            'services.shiprocket.password' => 'secret',
+            'services.shiprocket.pickup_location' => 'Home',
+            'services.shiprocket.create_orders_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 35353535,
+                'shipment_id' => 36363636,
+                'status' => 'NEW',
+                'status_code' => 1,
+            ]),
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'IVR Partial Customer',
+            'email' => 'partial-ivr@example.com',
+            'phone' => '+919810244068',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'grand_total' => 999.00,
+            'currency' => 'INR',
+        ]);
+        $call = IvrCall::create([
+            'customer_id' => $customer->id,
+            'order_id' => $order->id,
+            'provider' => 'exotel',
+            'call_reference' => 'CALL-PARTIAL-SHIPROCKET-DELAY',
+            'direction' => 'inbound',
+            'customer_number' => $customer->phone,
+            'status' => 'answered',
+            'started_at' => now(),
+        ]);
+
+        $action = app(IvrCallService::class)->recordAction($call, User::factory()->create(), [
+            'action' => 'partial_payment',
+            'amount' => 299.00,
+            'remarks' => 'Customer will pay partial now.',
+        ]);
+
+        $paymentLink = $action->paymentLink;
+
+        $this->assertDatabaseMissing('shipments', [
+            'order_id' => $order->id,
+        ]);
+        Http::assertNotSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc');
+
+        $event = PaymentWebhookEvent::create([
+            'provider' => 'cashfree',
+            'provider_event_id' => 'partial-shiprocket-after-payment',
+            'event_type' => 'PAYMENT_SUCCESS_WEBHOOK',
+            'payload' => $this->cashfreeWebhookPayload(299.00, $paymentLink->link_id),
+        ]);
+
+        app(PaymentGatewayService::class)->process($event);
+
+        $this->assertDatabaseHas('shipments', [
+            'order_id' => $order->id,
+            'shiprocket_order_id' => '35353535',
+            'shipment_id' => '36363636',
+        ]);
+        $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && $request['payment_method'] === 'COD');
+    }
+
     public function test_notification_job_sends_payment_link_email_with_laravel_mailer(): void
     {
         config(['mail.default' => 'array']);
@@ -488,13 +643,13 @@ class PaymentGatewayTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function cashfreeWebhookPayload(float $amount = 499.00): array
+    private function cashfreeWebhookPayload(float $amount = 499.00, string $orderId = 'cf_order_1'): array
     {
         return [
             'type' => 'PAYMENT_SUCCESS_WEBHOOK',
             'data' => [
                 'order' => [
-                    'order_id' => 'cf_order_1',
+                    'order_id' => $orderId,
                     'order_amount' => $amount,
                     'order_currency' => 'INR',
                 ],
