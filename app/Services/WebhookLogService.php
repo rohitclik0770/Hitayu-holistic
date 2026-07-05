@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Http\Requests\WebhookRequest;
 use App\Models\WebhookLog;
+use Illuminate\Http\Request;
 
 class WebhookLogService
 {
@@ -12,13 +13,7 @@ class WebhookLogService
         $payload = $request->payload();
         $eventId = $this->eventId($request, $payload, $provider);
 
-        $attributes = [
-            'headers' => $request->headers->all(),
-            'payload' => $payload,
-            'status' => 'received',
-            'error_message' => null,
-            'processed_at' => null,
-        ];
+        $attributes = $this->attributes($request, $payload);
 
         if ($eventId !== null) {
             return WebhookLog::updateOrCreate(
@@ -32,6 +27,47 @@ class WebhookLogService
             'topic' => $topic,
             'event_id' => uniqid($provider.'_', true),
         ] + $attributes);
+    }
+
+    public function recordAudit(Request $request, string $provider, string $topic): WebhookLog
+    {
+        return WebhookLog::create([
+            'provider' => $provider,
+            'topic' => $topic,
+            'event_id' => uniqid($provider.'_', true),
+        ] + $this->attributes($request, $this->payloadFromRequest($request)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function attributes(Request $request, array $payload): array
+    {
+        return [
+            'request_method' => $request->method(),
+            'request_url' => $request->fullUrl(),
+            'headers' => $request->headers->all(),
+            'payload' => $payload,
+            'raw_body' => $request->getContent(),
+            'status' => 'received',
+            'error_message' => null,
+            'processed_at' => null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payloadFromRequest(Request $request): array
+    {
+        $payload = [];
+
+        foreach ($request->all() as $key => $value) {
+            $payload[(string) $key] = $value;
+        }
+
+        return $payload;
     }
 
     /**

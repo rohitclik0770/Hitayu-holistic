@@ -9,8 +9,11 @@ use Illuminate\Support\Carbon;
 /**
  * @property int $id
  * @property int|null $channel_id
+ * @property string|null $request_method
+ * @property string|null $request_url
  * @property array<string, mixed> $payload
  * @property array<string, mixed>|null $headers
+ * @property string|null $raw_body
  * @property string|null $status
  * @property Carbon|null $processed_at
  */

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\WebhookLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -40,5 +41,44 @@ class IvrWebhookTest extends TestCase
             'source_reference' => 'CALL-REF-123',
             'phone' => '+919810244068',
         ]);
+
+        $log = WebhookLog::query()
+            ->where('provider', 'ivr')
+            ->where('topic', 'public-webhook')
+            ->firstOrFail();
+
+        $this->assertSame('GET', $log->request_method);
+        $this->assertStringContainsString('/webhook?', (string) $log->request_url);
+        $this->assertStringContainsString('RFN=CALL-REF-123', (string) $log->request_url);
+        $this->assertSame('CALL-REF-123', data_get($log->payload, 'RFN'));
+        $this->assertIsString($log->raw_body);
+        $this->assertNotEmpty($log->headers);
+    }
+
+    public function test_public_ivr_webhook_audits_post_headers_payload_and_raw_body(): void
+    {
+        $body = json_encode([
+            'mobileno' => '9810244068',
+            'RFN' => 'CALL-REF-POST',
+            'STAT' => 'answered',
+        ], JSON_THROW_ON_ERROR);
+
+        $this->call('POST', '/webhook?source=ivr-provider', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_IVR_TRACE' => 'trace-123',
+        ], $body)->assertOk()
+            ->assertJson(['status' => 'received']);
+
+        $log = WebhookLog::query()
+            ->where('provider', 'ivr')
+            ->where('topic', 'public-webhook')
+            ->where('payload->RFN', 'CALL-REF-POST')
+            ->firstOrFail();
+
+        $this->assertSame('POST', $log->request_method);
+        $this->assertStringContainsString('/webhook?source=ivr-provider', (string) $log->request_url);
+        $this->assertSame('trace-123', data_get($log->headers, 'x-ivr-trace.0'));
+        $this->assertSame('CALL-REF-POST', data_get($log->payload, 'RFN'));
+        $this->assertSame($body, $log->raw_body);
     }
 }
