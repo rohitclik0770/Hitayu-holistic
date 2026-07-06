@@ -165,7 +165,7 @@ class ShiprocketService
             'shipping_charges' => (float) $order->shipping_total,
             'giftwrap_charges' => 0,
             'transaction_charges' => 0,
-            'total_discount' => 0,
+            'total_discount' => $this->shiprocketOrderDiscount($order),
             'sub_total' => $shiprocketSubTotal > 0 ? $shiprocketSubTotal : (float) ($order->grand_total ?: $order->subtotal),
             'length' => (float) config('services.shiprocket.default_length', 10),
             'breadth' => (float) config('services.shiprocket.default_breadth', 10),
@@ -181,12 +181,12 @@ class ShiprocketService
     {
         $order->loadMissing(['items.product', 'items.productVariant']);
         $rawLineDiscounts = $order->items->map(fn (OrderItem $item): float => $this->rawLineDiscount($item));
-        $hasRawLineDiscounts = $rawLineDiscounts->sum() > 0;
         $discountTotal = max(0, (float) $order->discount_total);
+        $remainingOrderDiscount = max(0, $discountTotal - $rawLineDiscounts->sum());
         $discountAllocated = 0.0;
         $itemCount = $order->items->count();
 
-        $items = $order->items->values()->map(function (OrderItem $item, int $index) use ($order, $rawLineDiscounts, $hasRawLineDiscounts, $discountTotal, &$discountAllocated, $itemCount): array {
+        $items = $order->items->values()->map(function (OrderItem $item, int $index) use ($order, $rawLineDiscounts, $remainingOrderDiscount, &$discountAllocated, $itemCount): array {
             $variant = $item->productVariant;
             $product = $item->product;
             $gstRate = $this->nullableFloat(data_get($item->raw_payload, 'tax_percentage'))
@@ -198,9 +198,8 @@ class ShiprocketService
             $sellingPrice = $this->shiprocketSellingPrice($grossUnitPrice, $gstRate, $taxIncluded);
             $grossLineTotal = round($grossUnitPrice * $quantity, 2);
             $lineBaseTotal = round($sellingPrice * $quantity, 2);
-            $grossDiscount = $hasRawLineDiscounts
-                ? (float) $rawLineDiscounts->get($index, 0.0)
-                : $this->allocatedLineDiscount($order, $item, $index, $itemCount, $discountTotal, $discountAllocated);
+            $grossDiscount = (float) $rawLineDiscounts->get($index, 0.0)
+                + $this->allocatedLineDiscount($order, $item, $index, $itemCount, $remainingOrderDiscount, $discountAllocated);
             $discount = $this->shiprocketDiscount($grossDiscount, $gstRate, $taxIncluded);
             $taxAmount = (float) $item->tax_total;
 
@@ -450,6 +449,15 @@ class ShiprocketService
             : PaymentStatus::tryFrom((string) $order->payment_status);
 
         return $status === PaymentStatus::Paid ? 'Prepaid' : 'COD';
+    }
+
+    private function shiprocketOrderDiscount(Order $order): float
+    {
+        if ($this->paymentMethod($order) !== 'COD') {
+            return 0.0;
+        }
+
+        return round(max(0, (float) data_get($order->raw_payload, 'partial_paid_amount', 0)), 2);
     }
 
     private function orderWeight(Order $order): float

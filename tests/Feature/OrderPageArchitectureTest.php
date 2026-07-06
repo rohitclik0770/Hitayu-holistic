@@ -824,6 +824,10 @@ class OrderPageArchitectureTest extends TestCase
         $order = Order::query()->where('source_reference', 'ivr-shiprocket-live-123')->firstOrFail();
 
         $this->assertSame('SHIPMENT_CREATED', $order->status->value);
+        $this->assertSame(1331.43, (float) $order->subtotal);
+        $this->assertSame(133.14, (float) $order->discount_total);
+        $this->assertSame(59.91, (float) $order->tax_total);
+        $this->assertSame(1258.20, (float) $order->grand_total);
         $this->assertDatabaseHas('shipments', [
             'order_id' => $order->id,
             'shiprocket_order_id' => '25252525',

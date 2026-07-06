@@ -397,7 +397,9 @@ class PaymentGatewayTest extends TestCase
         ]);
         $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
         Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
-            && $request['payment_method'] === 'COD');
+            && $request['payment_method'] === 'COD'
+            && (float) $request['total_discount'] === 299.0
+            && ! isset($request['cod_amount']));
     }
 
     public function test_notification_job_sends_payment_link_email_with_laravel_mailer(): void

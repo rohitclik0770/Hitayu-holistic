@@ -106,7 +106,14 @@ class OrderActionService
                 'transaction_at' => now(),
             ]);
 
-            $order->forceFill(['payment_status' => PaymentStatus::Authorized])->save();
+            $order->forceFill([
+                'payment_status' => PaymentStatus::Authorized,
+                'raw_payload' => array_merge((array) $order->raw_payload, [
+                    'payment_option' => 'pay_partial',
+                    'partial_paid_amount' => $amount,
+                    'balance_amount' => max(0, (float) $order->grand_total - $amount),
+                ]),
+            ])->save();
             $confirmed = $this->markConverted($order->refresh(), $remarks, [
                 'payment_option' => 'pay_partial',
                 'payment_mode' => 'partial_cod_collection',

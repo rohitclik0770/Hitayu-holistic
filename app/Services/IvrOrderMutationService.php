@@ -114,10 +114,7 @@ class IvrOrderMutationService
     private function createOrder(IvrCall $call, Customer $customer, ?CustomerAddress $address, array $data): Order
     {
         $items = $this->productItems($data);
-        $subtotal = $this->itemsTotal($items);
-        $itemDiscountTotal = array_reduce($items, fn (float $total, array $item): float => $total + round(max(0, ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100)), 2), 0.0);
-        $netSubtotal = max(0, $subtotal - $itemDiscountTotal);
-        $totals = $this->orderCommercialRulesService->totalsForSubtotal($netSubtotal);
+        $totals = $this->totalsForItems($items);
 
         return Order::create([
             'customer_id' => $customer->id,
@@ -127,9 +124,10 @@ class IvrOrderMutationService
             'source_reference' => $call->call_reference,
             'status' => OrderStatus::PaymentPending,
             'payment_status' => PaymentStatus::Pending,
-            'subtotal' => $subtotal,
-            'discount_total' => round(max(0, $itemDiscountTotal + $totals['discount_total']), 2),
-            'grand_total' => round(max(0, $subtotal - $itemDiscountTotal - $totals['discount_total']), 2),
+            'subtotal' => $totals['subtotal'],
+            'discount_total' => $totals['discount_total'],
+            'tax_total' => $totals['tax_total'],
+            'grand_total' => $totals['grand_total'],
             'currency' => 'INR',
             'ordered_at' => now(),
             'assigned_to' => $call->assigned_to,
@@ -139,7 +137,7 @@ class IvrOrderMutationService
                 'ivr_call_id' => $call->id,
                 'lead_type' => $data['lead_type'] ?? null,
                 'discount_percent' => $totals['discount_percent'],
-                'item_discount_total' => round($itemDiscountTotal, 2),
+                'item_discount_total' => $totals['item_discount_total'],
             ],
         ]);
     }
@@ -150,35 +148,22 @@ class IvrOrderMutationService
     private function updateOrder(Order $order, Customer $customer, ?CustomerAddress $address, array $data): Order
     {
         $items = ($data['lead_type'] ?? null) === 'product_buying' ? $this->productItems($data) : [];
-        $subtotal = $items === [] ? (float) $order->subtotal : $this->itemsTotal($items);
         $totals = $items === []
             ? [
                 'subtotal' => (float) $order->subtotal,
                 'discount_total' => (float) $order->discount_total,
+                'tax_total' => (float) $order->tax_total,
                 'grand_total' => (float) $order->grand_total,
                 'discount_percent' => data_get($order->raw_payload, 'discount_percent'),
             ]
-            : (function () use ($items) {
-                $subtotal = $this->itemsTotal($items);
-                $itemDiscountTotal = array_reduce($items, fn (float $total, array $item): float => $total + round(max(0, ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100)), 2),
-                    0.0
-                );
-                $netSubtotal = max(0, $subtotal - $itemDiscountTotal);
-                $commercial = $this->orderCommercialRulesService->totalsForSubtotal($netSubtotal);
-
-                return [
-                    'subtotal' => $subtotal,
-                    'discount_total' => round(max(0, $itemDiscountTotal + $commercial['discount_total']), 2),
-                    'grand_total' => round(max(0, $subtotal - $itemDiscountTotal - $commercial['discount_total']), 2),
-                    'discount_percent' => $commercial['discount_percent'],
-                ];
-            })();
+            : $this->totalsForItems($items);
 
         $order->forceFill([
             'customer_id' => $customer->id,
             'shipping_address_id' => $this->addressLocked($order) ? $order->shipping_address_id : ($address?->id ?: $order->shipping_address_id),
             'subtotal' => $totals['subtotal'],
             'discount_total' => $totals['discount_total'],
+            'tax_total' => $totals['tax_total'],
             'grand_total' => $totals['grand_total'],
             'notes' => $this->appendNote($order, 'Updated from IVR: '.(string) ($data['remarks'] ?? 'Customer requested order update.')),
             'raw_payload' => array_merge((array) $order->raw_payload, [
@@ -197,6 +182,8 @@ class IvrOrderMutationService
         $order->items()->delete();
 
         foreach ($items as $item) {
+            $discountTotal = round(max(0, (float) ($item['total_discount'] ?? ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100))), 2);
+
             OrderItem::create([
                 'order_id' => $order->id,
                 'product_id' => $item['product']?->id,
@@ -205,11 +192,15 @@ class IvrOrderMutationService
                 'name' => $item['name'],
                 'quantity' => $item['quantity'],
                 'unit_price' => $item['unit_price'],
+                'tax_total' => round(max(0, (float) ($item['tax_total'] ?? 0)), 2),
                 'line_total' => $item['line_total'],
                 'raw_payload' => [
                     'source' => 'ivr_console',
                     'discount_percent' => $item['discount'],
-                    'total_discount' => round(max(0, ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100)), 2),
+                    'total_discount' => $discountTotal,
+                    'tax_percentage' => $item['gst_rate'] ?? null,
+                    'tax_included' => $item['tax_included'] ?? false,
+                    'hsn' => $item['hsn_code'] ?? null,
                 ],
             ]);
         }
@@ -274,6 +265,9 @@ class IvrOrderMutationService
                 'unit_price' => $unitPrice,
                 'discount' => $discount,
                 'line_total' => $quantity * $unitPrice,
+                'gst_rate' => $variant instanceof ProductVariant ? $variant->gst_rate : ($product instanceof Product ? $product->gst_rate : 0.0),
+                'tax_included' => $variant instanceof ProductVariant ? $variant->tax_included : ($product instanceof Product ? $product->tax_included : false),
+                'hsn_code' => ($variant instanceof ProductVariant ? $variant->hsn_code : null) ?: ($product instanceof Product ? $product->hsn_code : null),
             ];
         }
 
@@ -282,10 +276,67 @@ class IvrOrderMutationService
 
     /**
      * @param  list<array<string, mixed>>  $items
+     * @return array{subtotal: float, item_discount_total: float, discount_total: float, tax_total: float, grand_total: float, discount_percent: float}
      */
-    private function itemsTotal(array $items): float
+    private function totalsForItems(array &$items): array
     {
-        return array_reduce($items, fn (float $total, array $item): float => $total + (float) $item['line_total'], 0.0);
+        $subtotal = round(array_reduce($items, fn (float $total, array $item): float => $total + (float) $item['line_total'], 0.0), 2);
+        $itemDiscountTotal = array_reduce($items, fn (float $total, array $item): float => $total + $this->itemDiscount($item), 0.0);
+        $commercial = $this->orderCommercialRulesService->totalsForSubtotal(max(0, $subtotal - $itemDiscountTotal));
+        $commercialRemaining = (float) $commercial['discount_total'];
+        $taxTotal = 0.0;
+        $taxPayableTotal = 0.0;
+
+        foreach ($items as $index => &$item) {
+            $baseAfterItemDiscount = max(0, (float) $item['line_total'] - $this->itemDiscount($item));
+            $commercialDiscount = $index === array_key_last($items)
+                ? round($commercialRemaining, 2)
+                : round(((float) $commercial['subtotal'] > 0 ? $baseAfterItemDiscount / (float) $commercial['subtotal'] : 0) * (float) $commercial['discount_total'], 2);
+            $commercialRemaining -= $commercialDiscount;
+            $item['total_discount'] = round($this->itemDiscount($item) + $commercialDiscount, 2);
+            $item['tax_total'] = $this->itemTax($item, $item['total_discount']);
+            $taxTotal += (float) $item['tax_total'];
+            $taxPayableTotal += (bool) ($item['tax_included'] ?? false) ? 0.0 : (float) $item['tax_total'];
+        }
+        unset($item);
+
+        $taxTotal = round($taxTotal, 2);
+
+        return [
+            'subtotal' => $subtotal,
+            'item_discount_total' => round($itemDiscountTotal, 2),
+            'discount_total' => round(max(0, $itemDiscountTotal + (float) $commercial['discount_total']), 2),
+            'tax_total' => $taxTotal,
+            'grand_total' => round(max(0, $subtotal - $itemDiscountTotal - (float) $commercial['discount_total'] + $taxPayableTotal), 2),
+            'discount_percent' => $commercial['discount_percent'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function itemDiscount(array $item): float
+    {
+        return round(max(0, ((int) $item['quantity'] * (float) $item['unit_price']) * ((float) $item['discount'] / 100)), 2);
+    }
+
+    /**
+     * @param  array<string, mixed>  $item
+     */
+    private function itemTax(array $item, float $discount): float
+    {
+        $rate = max(0, (float) ($item['gst_rate'] ?? 0));
+        $discountedTotal = max(0, (float) $item['line_total'] - $discount);
+
+        if ($rate <= 0) {
+            return 0.0;
+        }
+
+        if ((bool) ($item['tax_included'] ?? false)) {
+            return round($discountedTotal - ($discountedTotal / (1 + ($rate / 100))), 2);
+        }
+
+        return round($discountedTotal * $rate / 100, 2);
     }
 
     /**
