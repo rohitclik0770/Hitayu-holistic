@@ -1219,6 +1219,9 @@
                                             class="menu-arrow"></span></a>
                                     <ul>
                                         <li><a href="{{ route('ecommerce.calling-queue') }}">Calling Queue</a></li>
+                                        <li><a href="{{ route('ecommerce.calling-queue', ['status' => 'answered']) }}">Call answered</a></li>
+                                        <li><a href="{{ route('ecommerce.calling-queue', ['status' => 'handled']) }}">Call History</a></li>
+                                          <li><a href="{{ route('ecommerce.calling-queue', ['status' => 'follow_up']) }}">Follow up</a></li>
                                     </ul>
                                 </li>
                                 @endif

@@ -741,6 +741,16 @@ class OrderPageArchitectureTest extends TestCase
         config()->set('services.shiprocket.create_orders_enabled', true);
         config()->set('services.shiprocket.webhook_token', '');
         config()->set('services.shiprocket.webhook_queue_enabled', false);
+        IntegrationSetting::create([
+            'provider_key' => 'order_commercials',
+            'provider_name' => 'Order Commercials',
+            'provider_icon' => 'ti ti-receipt-rupee',
+            'setting_key' => 'discount_below_4000_percent',
+            'label' => 'Discount Below Rs. 4000',
+            'value' => '10',
+            'is_required' => false,
+            'is_active' => true,
+        ]);
 
         Http::fake([
             'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
@@ -764,13 +774,17 @@ class OrderPageArchitectureTest extends TestCase
         $product = Product::create([
             'name' => 'Ayurvedic Oil',
             'sku' => 'OIL',
+            'hsn_code' => '30049011',
             'status' => 'active',
         ]);
         $variant = ProductVariant::create([
             'product_id' => $product->id,
             'sku' => 'OIL-1',
             'name' => 'Default Title',
-            'price' => 999,
+            'price' => 1331.43,
+            'hsn_code' => '30049011',
+            'gst_rate' => 5,
+            'tax_included' => false,
             'meta' => ['quantity_available' => 10],
         ]);
         $call = IvrCall::create([
@@ -801,7 +815,7 @@ class OrderPageArchitectureTest extends TestCase
                     'product_id' => $product->id,
                     'product_variant_id' => $variant->id,
                     'quantity' => 1,
-                    'unit_price' => 999,
+                    'unit_price' => 1331.43,
                 ],
             ],
             'remarks' => 'Customer confirmed COD from IVR.',
@@ -822,7 +836,13 @@ class OrderPageArchitectureTest extends TestCase
             && str_starts_with((string) $request['order_id'], 'IVR-')
             && $request['pickup_location'] === 'Home'
             && $request['payment_method'] === 'COD'
-            && $request['billing_pincode'] === '411001');
+            && $request['billing_pincode'] === '411001'
+            && (float) $request['total_discount'] === 0.0
+            && (float) $request['sub_total'] === 1258.20
+            && data_get($request['order_items'], '0.hsn') === '30049011'
+            && (float) data_get($request['order_items'], '0.selling_price') === 1331.43
+            && (float) data_get($request['order_items'], '0.discount') === 133.14
+            && (float) data_get($request['order_items'], '0.tax') === 59.91);
 
         $this->postJson(route('api.webhooks.shiprocket.tracking'), [
             'awb' => 'IVR-AWB-2525',
