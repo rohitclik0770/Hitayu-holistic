@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Order;
+
+class OrderCommercialRulesService
+{
+    public const PROVIDER_KEY = 'order_commercials';
+
+    public const PARTIAL_MINIMUM_PERCENT_KEY = 'partial_payment_minimum_percent';
+
+    public const DISCOUNT_BELOW_4000_PERCENT_KEY = 'discount_below_4000_percent';
+
+    public const DISCOUNT_ABOVE_4000_PERCENT_KEY = 'discount_above_4000_percent';
+
+    public function __construct(
+        private readonly IntegrationSettingsService $integrationSettingsService,
+    ) {}
+
+    public function minimumPartialPercent(): float
+    {
+        return $this->percentageSetting(self::PARTIAL_MINIMUM_PERCENT_KEY);
+    }
+
+    public function minimumPartialAmount(Order $order): float
+    {
+        return $this->percentageAmount((float) $order->grand_total, $this->minimumPartialPercent());
+    }
+
+    public function validatePartialAmount(Order $order, float $amount): ?string
+    {
+        $total = (float) $order->grand_total;
+
+        if ($amount >= $total) {
+            return 'Partial payment amount must be less than the order total.';
+        }
+
+        $minimum = $this->minimumPartialAmount($order);
+
+        if ($minimum > 0 && $amount + 0.01 < $minimum) {
+            return sprintf(
+                'Partial payment amount must be at least %.2f%% of the order total (INR %s).',
+                $this->minimumPartialPercent(),
+                number_format($minimum, 2),
+            );
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{subtotal: float, discount_total: float, grand_total: float, discount_percent: float}
+     */
+    public function totalsForSubtotal(float $subtotal): array
+    {
+        $subtotal = round(max(0, $subtotal), 2);
+        $discountPercent = $this->discountPercentForSubtotal($subtotal);
+        $discountTotal = min($subtotal, $this->percentageAmount($subtotal, $discountPercent));
+
+        return [
+            'subtotal' => $subtotal,
+            'discount_total' => $discountTotal,
+            'grand_total' => round(max(0, $subtotal - $discountTotal), 2),
+            'discount_percent' => $discountPercent,
+        ];
+    }
+
+    private function discountPercentForSubtotal(float $subtotal): float
+    {
+        return $subtotal < 4000
+            ? $this->percentageSetting(self::DISCOUNT_BELOW_4000_PERCENT_KEY)
+            : $this->percentageSetting(self::DISCOUNT_ABOVE_4000_PERCENT_KEY);
+    }
+
+    private function percentageSetting(string $settingKey): float
+    {
+        $value = $this->integrationSettingsService->value(self::PROVIDER_KEY, $settingKey, '0');
+
+        return min(100, max(0, is_numeric($value) ? (float) $value : 0.0));
+    }
+
+    private function percentageAmount(float $amount, float $percent): float
+    {
+        return round(max(0, $amount) * min(100, max(0, $percent)) / 100, 2);
+    }
+}

@@ -101,11 +101,14 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/shipments/{shipment}', [ShipmentController::class, 'show'])->name('shipments.show');
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/products', ProductMasterController::class)->name('products');
+    Route::post('/products', [ProductMasterController::class, 'store'])->name('products.store');
+    Route::put('/products/{product}', [ProductMasterController::class, 'update'])->name('products.update');
     Route::post('/products/sync-shopify', [ProductMasterController::class, 'syncShopify'])->name('products.sync-shopify');
     Route::get('/settings/integrations', [SettingsController::class, 'integrations'])->name('settings.integrations');
     Route::post('/settings/integrations', [SettingsController::class, 'storeIntegrationSetting'])->name('settings.integrations.store');
     Route::post('/settings/integrations/toggle', [SettingsController::class, 'updateIntegrationToggle'])->name('settings.integrations.toggle');
     Route::post('/settings/integrations/choice', [SettingsController::class, 'updateIntegrationChoice'])->name('settings.integrations.choice');
+    Route::post('/settings/integrations/value', [SettingsController::class, 'updateIntegrationValue'])->name('settings.integrations.value');
     Route::get('/sales/team/{user}', [SalesTeamController::class, 'show'])->name('sales.team.show');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');

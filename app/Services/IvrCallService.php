@@ -13,12 +13,14 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 class IvrCallService
 {
     public function __construct(
         private readonly PaymentLinkDeliveryService $paymentLinkDeliveryService,
         private readonly IvrOrderMutationService $ivrOrderMutationService,
+        private readonly OrderCommercialRulesService $orderCommercialRulesService,
     ) {}
 
     /**
@@ -232,6 +234,7 @@ class IvrCallService
                     'name' => ($data['customer_name'] ?? null) ?: $customer->name,
                     'email' => ($data['customer_email'] ?? null) ?: $customer->email,
                     'phone' => $this->normalizePhone($data['customer_phone'] ?? null) ?: $customer->phone,
+                    'alternate_phone' => $this->normalizePhone($data['customer_alternate_phone'] ?? null) ?: $customer->alternate_phone,
                 ]);
 
                 return $customer->fresh();
@@ -243,6 +246,7 @@ class IvrCallService
                 'name' => ($data['customer_name'] ?? null) ?: $call->customer->name,
                 'email' => ($data['customer_email'] ?? null) ?: $call->customer->email,
                 'phone' => $this->normalizePhone($data['customer_phone'] ?? null) ?: $call->customer->phone,
+                'alternate_phone' => $this->normalizePhone($data['customer_alternate_phone'] ?? null) ?: $call->customer->alternate_phone,
             ]);
 
             return $call->customer->fresh();
@@ -266,6 +270,7 @@ class IvrCallService
                 'name' => ($data['customer_name'] ?? null) ?: $customer->name,
                 'email' => $email ?: $customer->email,
                 'phone' => $phone,
+                'alternate_phone' => $this->normalizePhone($data['customer_alternate_phone'] ?? null) ?: $customer->alternate_phone,
             ]);
 
             return $customer->fresh();
@@ -275,12 +280,21 @@ class IvrCallService
             'name' => ($data['customer_name'] ?? null) ?: 'IVR Customer '.$phone,
             'email' => $email,
             'phone' => $phone,
+            'alternate_phone' => $this->normalizePhone($data['customer_alternate_phone'] ?? null),
             'tags' => ['ivr'],
         ]);
     }
 
     private function paymentLinkForAction(Order $order, string $action, float $requestedAmount): PaymentLink
     {
+        if ($action === 'partial_payment') {
+            $validationMessage = $this->orderCommercialRulesService->validatePartialAmount($order, $requestedAmount);
+
+            if ($validationMessage !== null) {
+                throw new InvalidArgumentException($validationMessage);
+            }
+        }
+
         $amount = $action === 'partial_payment' && $requestedAmount > 0 && $requestedAmount < (float) $order->grand_total
             ? $requestedAmount
             : null;

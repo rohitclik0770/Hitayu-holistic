@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $name
  * @property string|null $email
  * @property string|null $phone
+ * @property string|null $alternate_phone
  */
 class Customer extends Model
 {

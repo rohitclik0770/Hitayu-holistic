@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\RecordIvrCallActionRequest;
 use App\Http\Requests\StoreIvrAgentRequest;
@@ -21,6 +23,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
+use InvalidArgumentException;
 
 class IvrCallingController extends Controller
 {
@@ -29,18 +32,10 @@ class IvrCallingController extends Controller
         abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
 
         $executiveUsers = $this->ivrStaffUsers($staffDataScope);
-        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
+        $filters = $this->filters($request);
 
-        $calls = IvrCall::query()
+        $calls = $this->filteredCallsQuery($filters, $staffDataScope)
             ->with(['customer.orders.items', 'customer.addresses', 'order.items', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user'])
-            ->when(! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query) => $query->whereIn('assigned_to', $visibleUserIds))
-            ->when($request->string('status')->toString() === 'open', fn ($query) => $query->whereNull('handled_at'))
-            ->when($request->string('status')->toString() === 'handled', fn ($query) => $query->whereNotNull('handled_at'))
-            ->when($request->string('status')->toString() === 'today_followups', fn ($query) => $query->whereHas('actions', fn (Builder $action): Builder => $action
-                ->where('action', 'follow_up')
-                ->whereDate('followup_at', today())
-            ))
-            ->when($request->filled('assigned_to') && $visibleUserIds->contains($request->integer('assigned_to')), fn ($query) => $query->where('assigned_to', $request->integer('assigned_to')))
             ->latest('started_at')
             ->latest('id')
             ->paginate(20)
@@ -54,52 +49,111 @@ class IvrCallingController extends Controller
                 ->orderBy('priority')
                 ->get(),
             'users' => $executiveUsers,
-            'summary' => $this->queueSummary($staffDataScope, $executiveUsers->pluck('id')),
+            'summary' => $this->queueSummary($filters, $staffDataScope, $executiveUsers->pluck('id')),
             'productCatalog' => $this->productCatalog(),
             'customerOptions' => $this->customerOptions($staffDataScope),
-            'filters' => [
-                'status' => $request->string('status')->toString(),
-                'assigned_to' => $request->string('assigned_to')->toString(),
-            ],
+            'filters' => $filters,
         ]);
+    }
+
+    /**
+     * @return array{status: string, assigned_to: string, date_from: string, date_to: string}
+     */
+    private function filters(Request $request): array
+    {
+        $status = $request->string('status')->toString();
+        $allowedStatuses = [
+            '',
+            'queue_calls',
+            'missed',
+            'answered',
+            'handled',
+            'payment_pending',
+            'payment_done',
+            'pay_later',
+            'payment_link_generated',
+            'follow_up',
+            'cancelled',
+        ];
+
+        return [
+            'status' => in_array($status, $allowedStatuses, true) ? $status : '',
+            'assigned_to' => $request->string('assigned_to')->toString(),
+            'date_from' => $this->dateFilterValue($request->string('date_from')->toString()),
+            'date_to' => $this->dateFilterValue($request->string('date_to')->toString()),
+        ];
+    }
+
+    /**
+     * @param  array{status: string, assigned_to: string, date_from: string, date_to: string}  $filters
+     * @return Builder<IvrCall>
+     */
+    private function filteredCallsQuery(array $filters, StaffDataScopeService $staffDataScope): Builder
+    {
+        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
+
+        return IvrCall::query()
+            ->when(! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
+            ->when($filters['assigned_to'] !== '' && $visibleUserIds->contains((int) $filters['assigned_to']), fn (Builder $query): Builder => $query->where('assigned_to', (int) $filters['assigned_to']))
+            ->when($filters['date_from'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '>=', $filters['date_from']))
+            ->when($filters['date_to'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '<=', $filters['date_to']))
+            ->when($filters['status'] !== '', fn (Builder $query): Builder => $this->applyCallStatusFilter($query, $filters['status']));
+    }
+
+    /**
+     * @param  Builder<IvrCall>  $query
+     * @return Builder<IvrCall>
+     */
+    private function applyCallStatusFilter(Builder $query, string $status): Builder
+    {
+        return match ($status) {
+            'queue_calls' => $query->whereNull('handled_at'),
+            'missed' => $query->whereIn('status', ['missed', 'no-answer', 'busy', 'failed']),
+            'answered' => $query->whereIn('status', ['answered', 'completed', 'connected']),
+            'handled' => $query->whereNotNull('handled_at'),
+            'payment_pending' => $query->whereHas('order', fn (Builder $order): Builder => $order->where('payment_status', PaymentStatus::Pending->value)),
+            'payment_done' => $query->whereHas('order', fn (Builder $order): Builder => $order->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])),
+            'pay_later' => $query->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'pay_later')),
+            'payment_link_generated' => $query->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', ['pay_now', 'partial_payment'])->whereNotNull('payment_link_id')),
+            'follow_up' => $query->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'follow_up')),
+            'cancelled' => $query->where(function (Builder $query): void {
+                $query
+                    ->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'cancel'))
+                    ->orWhereHas('order', fn (Builder $order): Builder => $order->where('status', OrderStatus::Cancelled->value));
+            }),
+            default => $query,
+        };
     }
 
     /**
      * @param  Collection<int, int>  $executiveUserIds
      * @return array<string, int>
      */
-    private function queueSummary(StaffDataScopeService $staffDataScope, Collection $executiveUserIds): array
+    private function queueSummary(array $filters, StaffDataScopeService $staffDataScope, Collection $executiveUserIds): array
     {
-        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
-        $calls = IvrCall::query()
-            ->when(! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds));
-
-        $todayCalls = (clone $calls)->whereDate('started_at', today());
-
-        $actionCount = function (array|string $actions) use ($visibleUserIds): int {
-            return IvrCallAction::query()
-                ->whereIn('action', (array) $actions)
-                ->whereDate('created_at', today())
-                ->whereHas('ivrCall', fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
-                ->count();
-        };
+        $calls = $this->filteredCallsQuery($filters, $staffDataScope);
+        $actionCount = fn (array|string $actions): int => (clone $calls)
+            ->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', (array) $actions))
+            ->count();
 
         return [
             'queue_calls' => (clone $calls)->whereNull('handled_at')->count(),
-            'answered_today' => (clone $todayCalls)->whereIn('status', ['answered', 'completed', 'connected'])->count(),
-            'missed_today' => (clone $todayCalls)->whereIn('status', ['missed', 'no-answer', 'busy', 'failed'])->count(),
-            'handled_today' => (clone $calls)->whereDate('handled_at', today())->count(),
-            'orders_placed' => $actionCount(['pay_now', 'partial_payment', 'pay_later']),
-            'payment_done' => $actionCount(['pay_now', 'partial_payment']),
+            'missed' => (clone $calls)->whereIn('status', ['missed', 'no-answer', 'busy', 'failed'])->count(),
+            'answered' => (clone $calls)->whereIn('status', ['answered', 'completed', 'connected'])->count(),
+            'handled' => (clone $calls)->whereNotNull('handled_at')->count(),
+            'payment_pending' => (clone $calls)->whereHas('order', fn (Builder $order): Builder => $order->where('payment_status', PaymentStatus::Pending->value))->count(),
+            'payment_done' => (clone $calls)->whereHas('order', fn (Builder $order): Builder => $order->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value]))->count(),
             'pay_later' => $actionCount('pay_later'),
-            'follow_up' => IvrCallAction::query()
-                ->where('action', 'follow_up')
-                ->whereDate('followup_at', today())
-                ->whereHas('ivrCall', fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
-                ->count(),
-            'cancelled' => $actionCount('cancel'),
+            'payment_link_generated' => (clone $calls)->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', ['pay_now', 'partial_payment'])->whereNotNull('payment_link_id'))->count(),
+            'follow_up' => $actionCount('follow_up'),
+            'cancelled' => (clone $calls)->where(function (Builder $query): void {
+                $query
+                    ->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'cancel'))
+                    ->orWhereHas('order', fn (Builder $order): Builder => $order->where('status', OrderStatus::Cancelled->value));
+            })->count(),
             'available_executives' => IvrAgentProfile::query()
                 ->whereIn('user_id', $executiveUserIds)
+                ->when($filters['assigned_to'] !== '', fn (Builder $query): Builder => $query->where('user_id', (int) $filters['assigned_to']))
                 ->where('is_available', true)
                 ->count(),
         ];
@@ -146,7 +200,11 @@ class IvrCallingController extends Controller
         };
         abort_unless(user_can($permission), 403);
 
-        $action = $ivrCallService->recordAction($ivrCall, Auth::user(), $data);
+        try {
+            $action = $ivrCallService->recordAction($ivrCall, Auth::user(), $data);
+        } catch (InvalidArgumentException $exception) {
+            return back()->withErrors(['amount' => $exception->getMessage()])->withInput();
+        }
         $message = match ($action->action) {
             'pay_now' => 'PayU payment link generated for full payment.',
             'partial_payment' => 'PayU partial payment link generated.',
@@ -214,12 +272,13 @@ class IvrCallingController extends Controller
             })
             ->orderBy('name')
             ->limit(500)
-            ->get(['id', 'name', 'email', 'phone'])
+            ->get(['id', 'name', 'email', 'phone', 'alternate_phone'])
             ->map(fn (Customer $customer): array => [
                 'id' => $customer->id,
                 'name' => $customer->name,
                 'email' => $customer->email,
                 'phone' => $customer->phone,
+                'alternate_phone' => $customer->alternate_phone,
                 'address' => $customer->addresses->first() ? [
                     'address1' => $customer->addresses->first()->address1,
                     'address2' => $customer->addresses->first()->address2,
@@ -241,5 +300,14 @@ class IvrCallingController extends Controller
             ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'ivr_staff'))
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
+    }
+
+    private function dateFilterValue(string $value): string
+    {
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return '';
+        }
+
+        return $value;
     }
 }

@@ -91,6 +91,31 @@ class IntegrationSettingsService
         );
     }
 
+    public function updateValue(string $providerKey, string $settingKey, string $value): IntegrationSetting
+    {
+        $providerKey = Str::slug($providerKey, '_');
+        $settingKey = Str::slug($settingKey, '_');
+        $valueDefinition = $this->valueDefinition($providerKey, $settingKey);
+        $provider = config("integrations.providers.{$providerKey}", []);
+
+        abort_if($valueDefinition === null, 404);
+
+        return IntegrationSetting::updateOrCreate(
+            ['provider_key' => $providerKey, 'setting_key' => $settingKey],
+            [
+                'provider_name' => $provider['name'] ?? str($providerKey)->headline()->toString(),
+                'provider_description' => $provider['description'] ?? null,
+                'provider_icon' => $provider['icon'] ?? 'ti ti-plug-connected',
+                'label' => $valueDefinition['label'] ?? str($settingKey)->headline()->toString(),
+                'env_key' => null,
+                'value' => $value,
+                'is_required' => false,
+                'is_secret' => false,
+                'is_active' => true,
+            ],
+        );
+    }
+
     public function enabled(string $providerKey, string $settingKey, bool $default = false): bool
     {
         $providerKey = Str::slug($providerKey, '_');
@@ -162,6 +187,7 @@ class IntegrationSettingsService
             'icon' => $provider['icon'] ?? 'ti ti-plug-connected',
             'toggles' => $this->toggles($key, $provider),
             'choices' => $this->choices($key, $provider),
+            'values' => $this->values($key, $provider),
             'keys' => $keys,
             'configured_count' => $keys->where('configured', true)->count(),
             'total_count' => $keys->count(),
@@ -240,6 +266,34 @@ class IntegrationSettingsService
     }
 
     /**
+     * @param  array<string, mixed>  $provider
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function values(string $providerKey, array $provider): Collection
+    {
+        return collect($provider['values'] ?? [])
+            ->map(function (array $valueDefinition, string $settingKey) use ($providerKey): array {
+                $default = (string) ($valueDefinition['default'] ?? '');
+
+                /** @var array<string, mixed> $mapped */
+                $mapped = [
+                    'key' => $settingKey,
+                    'label' => $valueDefinition['label'] ?? str($settingKey)->headline()->toString(),
+                    'description' => $valueDefinition['description'] ?? null,
+                    'value' => $this->value($providerKey, $settingKey, $default),
+                    'type' => $valueDefinition['type'] ?? 'text',
+                    'min' => $valueDefinition['min'] ?? null,
+                    'max' => $valueDefinition['max'] ?? null,
+                    'step' => $valueDefinition['step'] ?? null,
+                    'suffix' => $valueDefinition['suffix'] ?? null,
+                ];
+
+                return $mapped;
+            })
+            ->values();
+    }
+
+    /**
      * @param  Collection<int, array<string, mixed>>  $providers
      * @return Collection<int, array<string, mixed>>
      */
@@ -270,7 +324,8 @@ class IntegrationSettingsService
                 $keys = collect($provider['keys']);
                 $reservedKeys = collect(config("integrations.providers.{$providerKey}.toggles", []))
                     ->keys()
-                    ->merge(collect(config("integrations.providers.{$providerKey}.choices", []))->keys());
+                    ->merge(collect(config("integrations.providers.{$providerKey}.choices", []))->keys())
+                    ->merge(collect(config("integrations.providers.{$providerKey}.values", []))->keys());
 
                 foreach ($settings as $setting) {
                     if ($reservedKeys->contains($setting->setting_key)) {
@@ -318,5 +373,15 @@ class IntegrationSettingsService
         $choice = data_get(config('integrations.providers', []), "{$providerKey}.choices.{$settingKey}");
 
         return is_array($choice) ? $choice : null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function valueDefinition(string $providerKey, string $settingKey): ?array
+    {
+        $value = data_get(config('integrations.providers', []), "{$providerKey}.values.{$settingKey}");
+
+        return is_array($value) ? $value : null;
     }
 }

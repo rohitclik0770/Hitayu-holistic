@@ -177,15 +177,36 @@ class ShiprocketService
      */
     private function orderItemsPayload(Order $order): array
     {
-        $items = $order->items->map(fn (OrderItem $item): array => [
-            'name' => $item->name,
-            'sku' => $item->sku ?: 'SKU-'.$item->id,
-            'units' => max(1, (int) $item->quantity),
-            'selling_price' => (float) $item->unit_price,
-            'discount' => (float) data_get($item->raw_payload, 'total_discount', 0),
-            'tax' => (float) $item->tax_total,
-            'hsn' => (string) data_get($item->raw_payload, 'hsn', ''),
-        ])->values()->all();
+        $order->loadMissing(['items.product', 'items.productVariant']);
+
+        $items = $order->items->map(function (OrderItem $item): array {
+            $variant = $item->productVariant;
+            $product = $item->product;
+            $gstRate = $this->nullableFloat(data_get($item->raw_payload, 'tax_percentage'))
+                ?? $variant->gst_rate
+                ?? 0.0;
+            $taxIncluded = $variant->tax_included ?? false;
+            $unitPrice = (float) $item->unit_price;
+            $taxAmount = (float) $item->tax_total;
+
+            if ($taxAmount <= 0 && $gstRate > 0) {
+                $taxAmount = $taxIncluded
+                    ? round($unitPrice - ($unitPrice / (1 + ($gstRate / 100))), 2)
+                    : round(($unitPrice * $gstRate) / 100, 2);
+            }
+
+            return [
+                'name' => $item->name,
+                'sku' => $item->sku ?: 'SKU-'.$item->id,
+                'units' => max(1, (int) $item->quantity),
+                'selling_price' => $unitPrice,
+                'discount' => (float) data_get($item->raw_payload, 'total_discount', 0),
+                'tax' => $taxAmount,
+                'hsn' => $this->stringValue(data_get($item->raw_payload, 'hsn'))
+                    ?: $this->stringValue($variant?->hsn_code)
+                    ?: $this->stringValue($product?->hsn_code),
+            ];
+        })->values()->all();
 
         if ($items !== []) {
             return $items;
@@ -294,6 +315,11 @@ class ShiprocketService
         $value = $this->stringValue($value);
 
         return $value !== '' ? $value : null;
+    }
+
+    private function nullableFloat(mixed $value): ?float
+    {
+        return is_numeric($value) ? (float) $value : null;
     }
 
     private function fulfillmentShipmentStatus(string $status): ?ShipmentStatus
