@@ -138,9 +138,9 @@ class IvrCallService
      */
     private function normalizePayload(array $payload): array
     {
-        $customerNumber = $this->stringFrom($payload, ['mobileno', 'CNUM', 'cnum', 'From', 'from', 'customer_number']);
         $virtualNumber = $this->stringFrom($payload, ['VMN', 'vmn', 'To', 'to', 'virtual_number']);
         $executiveNumber = $this->stringFrom($payload, ['EXENO', 'exeno', 'executive_number']);
+        $customerNumber = $this->customerNumberFromPayload($payload, $virtualNumber);
         $startedAt = $this->dateFrom($this->stringFrom($payload, ['Time', 'START', 'start', 'CallStartTime', 'started_at']));
 
         return [
@@ -154,6 +154,64 @@ class IvrCallService
             'status' => $this->stringFrom($payload, ['STAT', 'stat', 'CallStatus', 'status']) ?: 'received',
             'recording_file' => $this->stringFrom($payload, ['REC', 'rec', 'RecordingUrl', 'recording_url']),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function customerNumberFromPayload(array $payload, ?string $virtualNumber): ?string
+    {
+        foreach ([
+            'CNUM',
+            'cnum',
+            'caller_number',
+            'CallerNumber',
+            'caller',
+            'Caller',
+            'from_number',
+            'customer_number',
+            'customer_mobile',
+            'mobileno',
+            'From',
+            'from',
+            'CLI',
+            'cli',
+            'ANI',
+            'ani',
+        ] as $key) {
+            $candidate = $this->stringFrom($payload, [$key]);
+
+            if ($candidate !== null && ! $this->isKnownIvrNumber($candidate, $virtualNumber)) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private function isKnownIvrNumber(?string $value, ?string $virtualNumber = null): bool
+    {
+        $digits = $this->phoneDigits($value);
+
+        if ($digits === '') {
+            return false;
+        }
+
+        $knownNumbers = array_filter([
+            $virtualNumber,
+            ...IvrAgentProfile::query()
+                ->get(['executive_number', 'virtual_number'])
+                ->flatMap(fn (IvrAgentProfile $profile): array => [$profile->executive_number, $profile->virtual_number])
+                ->all(),
+        ]);
+
+        foreach ($knownNumbers as $knownNumber) {
+            if ($this->phoneDigits($knownNumber) === $digits) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function resolveCustomer(?string $phone): ?Customer

@@ -115,7 +115,9 @@ class IvrOrderMutationService
     {
         $items = $this->productItems($data);
         $subtotal = $this->itemsTotal($items);
-        $totals = $this->orderCommercialRulesService->totalsForSubtotal($subtotal);
+        $itemDiscountTotal = array_reduce($items, fn (float $total, array $item): float => $total + round(max(0, ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100)), 2), 0.0);
+        $netSubtotal = max(0, $subtotal - $itemDiscountTotal);
+        $totals = $this->orderCommercialRulesService->totalsForSubtotal($netSubtotal);
 
         return Order::create([
             'customer_id' => $customer->id,
@@ -125,9 +127,9 @@ class IvrOrderMutationService
             'source_reference' => $call->call_reference,
             'status' => OrderStatus::PaymentPending,
             'payment_status' => PaymentStatus::Pending,
-            'subtotal' => $totals['subtotal'],
-            'discount_total' => $totals['discount_total'],
-            'grand_total' => $totals['grand_total'],
+            'subtotal' => $subtotal,
+            'discount_total' => round(max(0, $itemDiscountTotal + $totals['discount_total']), 2),
+            'grand_total' => round(max(0, $subtotal - $itemDiscountTotal - $totals['discount_total']), 2),
             'currency' => 'INR',
             'ordered_at' => now(),
             'assigned_to' => $call->assigned_to,
@@ -137,6 +139,7 @@ class IvrOrderMutationService
                 'ivr_call_id' => $call->id,
                 'lead_type' => $data['lead_type'] ?? null,
                 'discount_percent' => $totals['discount_percent'],
+                'item_discount_total' => round($itemDiscountTotal, 2),
             ],
         ]);
     }
@@ -155,7 +158,22 @@ class IvrOrderMutationService
                 'grand_total' => (float) $order->grand_total,
                 'discount_percent' => data_get($order->raw_payload, 'discount_percent'),
             ]
-            : $this->orderCommercialRulesService->totalsForSubtotal($subtotal);
+            : (function () use ($items) {
+                $subtotal = $this->itemsTotal($items);
+                $itemDiscountTotal = array_reduce($items, fn (float $total, array $item): float =>
+                    $total + round(max(0, ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100)), 2),
+                    0.0
+                );
+                $netSubtotal = max(0, $subtotal - $itemDiscountTotal);
+                $commercial = $this->orderCommercialRulesService->totalsForSubtotal($netSubtotal);
+
+                return [
+                    'subtotal' => $subtotal,
+                    'discount_total' => round(max(0, $itemDiscountTotal + $commercial['discount_total']), 2),
+                    'grand_total' => round(max(0, $subtotal - $itemDiscountTotal - $commercial['discount_total']), 2),
+                    'discount_percent' => $commercial['discount_percent'],
+                ];
+            })();
 
         $order->forceFill([
             'customer_id' => $customer->id,
@@ -189,7 +207,11 @@ class IvrOrderMutationService
                 'quantity' => $item['quantity'],
                 'unit_price' => $item['unit_price'],
                 'line_total' => $item['line_total'],
-                'raw_payload' => ['source' => 'ivr_console'],
+                'raw_payload' => [
+                    'source' => 'ivr_console',
+                    'discount_percent' => $item['discount'],
+                    'total_discount' => round(max(0, ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100)), 2),
+                ],
             ]);
         }
     }
@@ -222,7 +244,7 @@ class IvrOrderMutationService
 
     /**
      * @param  array<string, mixed>  $data
-     * @return list<array{product: Product|null, variant: ProductVariant|null, sku: string|null, name: string, quantity: int, unit_price: float, line_total: float}>
+     * @return list<array{product: Product|null, variant: ProductVariant|null, sku: string|null, name: string, quantity: int, unit_price: float, discount: float, line_total: float}>
      */
     private function productItems(array $data): array
     {
@@ -243,6 +265,7 @@ class IvrOrderMutationService
 
             $quantity = max(1, (int) ($row['quantity'] ?? 1));
             $unitPrice = max(0, (float) ($row['unit_price'] ?? ($variant instanceof ProductVariant ? $variant->price : null) ?? 0));
+            $discount = min(100, max(0, (float) ($row['discount'] ?? 0)));
             $items[] = [
                 'product' => $product,
                 'variant' => $variant,
@@ -250,6 +273,7 @@ class IvrOrderMutationService
                 'name' => ($row['product_name'] ?? null) ?: $product?->name ?: 'Manual IVR Order',
                 'quantity' => $quantity,
                 'unit_price' => $unitPrice,
+                'discount' => $discount,
                 'line_total' => $quantity * $unitPrice,
             ];
         }

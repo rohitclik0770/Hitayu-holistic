@@ -184,7 +184,6 @@
                             <th>Product</th>
                             <th>Shopify ID</th>
                             <th>SKU</th>
-                            <th>HSN</th>
                             <th>Variants</th>
                             <th>Price Range</th>
                             <th>Status</th>
@@ -209,12 +208,11 @@
                                     'deleted' => 'danger',
                                     default => 'secondary',
                                 };
-                                $primaryHsn = $product->variants->pluck('hsn_code')->filter()->first() ?: $product->hsn_code;
                                 $variants = $product->variants
                                     ->map(fn ($variant) => [
                                         'name' => $variant->name ?: 'Default variant',
                                         'sku' => $variant->sku,
-                                        'hsn_code' => $variant->hsn_code ?: $product->hsn_code,
+                                        'hsn_code' => $variant->hsn_code,
                                         'gst_rate' => $variant->gst_rate,
                                         'tax_included' => $variant->tax_included,
                                         'shopify_variant_id' => $variant->shopify_variant_id,
@@ -241,7 +239,6 @@
                                 </td>
                                 <td><span class="text-muted">{{ $product->shopify_product_id ?: '-' }}</span></td>
                                 <td>{{ $product->sku ?: $product->variants->pluck('sku')->filter()->first() ?? '-' }}</td>
-                                <td>{{ $primaryHsn ?: '-' }}</td>
                                 <td>
                                     <button type="button"
                                         class="btn btn-sm btn-outline-primary view-product-variants"
@@ -298,7 +295,6 @@
                     <div class="modal-header">
                         <div>
                             <h5 class="modal-title">Add Product</h5>
-                            <p class="text-muted mb-0">Create CRM catalog products with variant HSN and GST details.</p>
                         </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>

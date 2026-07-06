@@ -9,7 +9,6 @@
             <span class="product-editor-icon"><i class="ti ti-package"></i></span>
             <div>
                 <h6>Product Profile</h6>
-                <p>Core catalog details visible to CRM users and synced channels.</p>
             </div>
         </div>
         <div class="row g-3">
