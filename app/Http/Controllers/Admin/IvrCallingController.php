@@ -8,13 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\RecordIvrCallActionRequest;
 use App\Http\Requests\StoreIvrAgentRequest;
 use App\Http\Requests\UpdateIvrAvailabilityRequest;
-use App\Models\Customer;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
-use App\Models\IvrCallAction;
-use App\Models\Product;
-use App\Models\ProductVariant;
 use App\Models\User;
+use App\Services\IvrCallPageOptionsService;
 use App\Services\IvrCallService;
 use App\Services\StaffDataScopeService;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,12 +20,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Stringable;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
 class IvrCallingController extends Controller
 {
-    public function index(Request $request, StaffDataScopeService $staffDataScope): View
+    public function index(Request $request, StaffDataScopeService $staffDataScope, IvrCallPageOptionsService $pageOptions): View
     {
         abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
 
@@ -43,7 +41,7 @@ class IvrCallingController extends Controller
         // Normalize phone formatting by removing +, spaces and dashes, then
         // group by the last 10 digits so different formats of the same number
         // are treated as the same customer number.
-        $phoneExpr = "RIGHT(REPLACE(REPLACE(REPLACE(COALESCE(customer_number, ''), '+', ''), '-', ''), ' ', ''), 10)";
+        $phoneExpr = "SUBSTR(REPLACE(REPLACE(REPLACE(COALESCE(customer_number, ''), '+', ''), '-', ''), ' ', ''), -10)";
 
         $latestIds = (clone $baseQuery)
             ->selectRaw('MAX(id) as id')
@@ -68,8 +66,8 @@ class IvrCallingController extends Controller
                 ->get(),
             'users' => $executiveUsers,
             'summary' => $this->queueSummary($filters, $staffDataScope, $executiveUsers->pluck('id')),
-            'productCatalog' => $this->productCatalog(),
-            'customerOptions' => $this->customerOptions($staffDataScope),
+            'productCatalog' => $pageOptions->productCatalog(),
+            'customerOptions' => $pageOptions->customerOptions($staffDataScope),
             'filters' => $filters,
         ]);
     }
@@ -80,7 +78,7 @@ class IvrCallingController extends Controller
     private function filters(Request $request): array
     {
         $status = $request->query('status', $request->route('status') ?? '');
-        if ($status instanceof \Illuminate\Support\Stringable) {
+        if ($status instanceof Stringable) {
             $status = $status->toString();
         }
 
@@ -242,80 +240,6 @@ class IvrCallingController extends Controller
         };
 
         return back()->with('success', $message);
-    }
-
-    private function productCatalog(): array
-    {
-        return Product::query()
-            ->with(['variants' => fn ($query) => $query->orderBy('name')->orderBy('id')])
-            ->where('status', 'active')
-            ->orderBy('name')
-            ->get()
-            ->map(function (Product $product): array {
-                $variants = $product->variants
-                    ->filter(fn (ProductVariant $variant): bool => $this->variantAvailableForSale($variant))
-                    ->map(fn (ProductVariant $variant): array => [
-                        'id' => $variant->id,
-                        'name' => $variant->name ?: 'Default variant',
-                        'sku' => $variant->sku ?: $product->sku,
-                        'price' => (float) $variant->price,
-                        'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
-                        'available' => true,
-                    ])
-                    ->values()
-                    ->all();
-
-                return [
-                    'id' => $product->id,
-                    'name' => $product->name,
-                    'sku' => $product->sku,
-                    'status' => $product->status,
-                    'variants' => $variants,
-                ];
-            })
-            ->filter(fn (array $product): bool => $product['variants'] !== [])
-            ->values()
-            ->all();
-    }
-
-    private function variantAvailableForSale(ProductVariant $variant): bool
-    {
-        return (int) data_get($variant->meta, 'quantity_available', 0) > 0
-            && ! in_array(data_get($variant->meta, 'available_for_sale', true), [false, 0, '0', 'false'], true);
-    }
-
-    private function customerOptions(StaffDataScopeService $staffDataScope): array
-    {
-        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
-
-        return Customer::query()
-            ->with(['addresses' => fn ($query) => $query->latest('id')])
-            ->when(! $staffDataScope->canViewAll(Auth::user()), function (Builder $query) use ($visibleUserIds): void {
-                $query->where(function (Builder $query) use ($visibleUserIds): void {
-                    $query
-                        ->whereHas('orders', fn (Builder $order): Builder => $order->whereIn('orders.assigned_to', $visibleUserIds))
-                        ->orWhereHas('orders.ivrCalls', fn (Builder $call): Builder => $call->whereIn('ivr_calls.assigned_to', $visibleUserIds));
-                });
-            })
-            ->orderBy('name')
-            ->limit(500)
-            ->get(['id', 'name', 'email', 'phone', 'alternate_phone'])
-            ->map(fn (Customer $customer): array => [
-                'id' => $customer->id,
-                'name' => $customer->name,
-                'email' => $customer->email,
-                'phone' => $customer->phone,
-                'alternate_phone' => $customer->alternate_phone,
-                'address' => $customer->addresses->first() ? [
-                    'address1' => $customer->addresses->first()->address1,
-                    'address2' => $customer->addresses->first()->address2,
-                    'city' => $customer->addresses->first()->city,
-                    'state' => $customer->addresses->first()->state,
-                    'pincode' => $customer->addresses->first()->pincode,
-                ] : null,
-            ])
-            ->values()
-            ->all();
     }
 
     private function ivrStaffUsers(StaffDataScopeService $staffDataScope)

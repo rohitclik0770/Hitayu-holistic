@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreProductRequest;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\IntegrationSettingsService;
@@ -26,11 +27,9 @@ class ProductMasterController extends Controller
         return view('admin.products.index', $productMasterService->data($request));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(StoreProductRequest $request): RedirectResponse
     {
-        abort_unless(user_can('settings.integrations'), 403);
-
-        $data = $this->validatedProductData($request);
+        $data = $request->validated();
 
         DB::transaction(function () use ($data): void {
             $product = Product::create($this->productValues($data));
@@ -40,11 +39,9 @@ class ProductMasterController extends Controller
         return back()->with('success', 'Product added successfully.');
     }
 
-    public function update(Request $request, Product $product): RedirectResponse
+    public function update(StoreProductRequest $request, Product $product): RedirectResponse
     {
-        abort_unless(user_can('settings.integrations'), 403);
-
-        $data = $this->validatedProductData($request);
+        $data = $request->validated();
 
         DB::transaction(function () use ($product, $data): void {
             $product->update($this->productValues($data));
@@ -78,33 +75,6 @@ class ProductMasterController extends Controller
             'success',
             "Shopify catalog synced. Imported {$result['imported']} product(s) across {$result['pages']} page(s). Shiprocket SKU backfill updated {$backfill['updated']} item(s)."
         );
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function validatedProductData(Request $request): array
-    {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'sku' => ['nullable', 'string', 'max:120'],
-            'hsn_code' => ['nullable', 'string', 'max:40'],
-            'vendor' => ['nullable', 'string', 'max:255'],
-            'product_type' => ['nullable', 'string', 'max:255'],
-            'status' => ['required', 'in:active,draft,deleted'],
-            'image_url' => ['nullable', 'url', 'max:2048'],
-            'description' => ['nullable', 'string'],
-            'variants' => ['nullable', 'array'],
-            'variants.*.id' => ['nullable', 'integer', 'exists:product_variants,id'],
-            'variants.*.name' => ['nullable', 'string', 'max:255'],
-            'variants.*.sku' => ['nullable', 'string', 'max:120'],
-            'variants.*.hsn_code' => ['nullable', 'string', 'max:40'],
-            'variants.*.price' => ['nullable', 'numeric', 'min:0'],
-            'variants.*.gst_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'variants.*.tax_included' => ['nullable', 'boolean'],
-            'variants.*.weight' => ['nullable', 'numeric', 'min:0'],
-            'variants.*.remove' => ['nullable', 'boolean'],
-        ]);
     }
 
     /**

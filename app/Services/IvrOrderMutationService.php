@@ -160,8 +160,7 @@ class IvrOrderMutationService
             ]
             : (function () use ($items) {
                 $subtotal = $this->itemsTotal($items);
-                $itemDiscountTotal = array_reduce($items, fn (float $total, array $item): float =>
-                    $total + round(max(0, ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100)), 2),
+                $itemDiscountTotal = array_reduce($items, fn (float $total, array $item): float => $total + round(max(0, ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100)), 2),
                     0.0
                 );
                 $netSubtotal = max(0, $subtotal - $itemDiscountTotal);
