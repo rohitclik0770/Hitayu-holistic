@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Enums\ShipmentStatus;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\EcommerceChannel;
+use App\Models\IntegrationSetting;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
@@ -18,6 +20,7 @@ use App\Models\Role;
 use App\Models\Shipment;
 use App\Models\User;
 use App\Services\IvrCallService;
+use App\Services\IvrOrderMutationService;
 use App\Services\OrderWorkflowService;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -556,6 +559,7 @@ class OrderPageArchitectureTest extends TestCase
             'customer_id' => $customer->id,
             'customer_name' => 'Linked IVR Buyer',
             'customer_phone' => '+919876543210',
+            'customer_alternate_phone' => '+919812345678',
             'address1' => 'MG Road',
             'city' => 'Pune',
             'state' => 'Maharashtra',
@@ -579,6 +583,153 @@ class OrderPageArchitectureTest extends TestCase
         $this->assertSame(500.0, (float) $linkedOrder->refresh()->grand_total);
         $this->assertSame(900.0, (float) $newOrder->grand_total);
         $this->assertSame($newOrder->id, $call->refresh()->order_id);
+        $this->assertSame('+919812345678', $customer->refresh()->alternate_phone);
+    }
+
+    public function test_partial_payment_respects_configured_minimum_percentage(): void
+    {
+        $user = $this->crmAdminUser();
+        IntegrationSetting::create([
+            'provider_key' => 'order_commercials',
+            'provider_name' => 'Order Commercials',
+            'provider_icon' => 'ti ti-receipt-rupee',
+            'setting_key' => 'partial_payment_minimum_percent',
+            'label' => 'Minimum Partial Payment',
+            'value' => '50',
+            'is_required' => false,
+            'is_active' => true,
+        ]);
+        $order = Order::factory()->create([
+            'payment_status' => 'pending',
+            'grand_total' => 1000.00,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('orders.pay-partial', $order), [
+                'amount' => 400,
+                'remarks' => 'Customer paid partial amount by UPI.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('amount');
+
+        $this->assertDatabaseMissing('payments', [
+            'order_id' => $order->id,
+            'amount' => 400.00,
+        ]);
+    }
+
+    public function test_ivr_created_order_applies_configured_discount_slab(): void
+    {
+        config(['services.notifications.payment_links_enabled' => false]);
+        IntegrationSetting::create([
+            'provider_key' => 'order_commercials',
+            'provider_name' => 'Order Commercials',
+            'provider_icon' => 'ti ti-receipt-rupee',
+            'setting_key' => 'discount_below_4000_percent',
+            'label' => 'Discount Below Rs. 4000',
+            'value' => '10',
+            'is_required' => false,
+            'is_active' => true,
+        ]);
+        $user = $this->crmAdminUser();
+        $customer = Customer::create(['name' => 'Discount Buyer', 'phone' => '+919876543210']);
+        $product = Product::create(['name' => 'Discount Product', 'sku' => 'DISC', 'status' => 'active']);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'sku' => 'DISC-1',
+            'name' => 'Default Title',
+            'price' => 3000,
+            'meta' => ['quantity_available' => 10],
+        ]);
+        $call = IvrCall::create([
+            'customer_id' => $customer->id,
+            'assigned_to' => $user->id,
+            'provider' => 'ivr',
+            'call_reference' => 'discount-slab-call',
+            'direction' => 'outbound',
+            'customer_number' => '+919876543210',
+            'status' => 'queued',
+            'started_at' => now(),
+        ]);
+
+        app(IvrCallService::class)->recordAction($call, $user, [
+            'action' => 'pay_now',
+            'order_mode' => 'new',
+            'customer_id' => $customer->id,
+            'customer_name' => 'Discount Buyer',
+            'customer_phone' => '+919876543210',
+            'address1' => 'MG Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411001',
+            'lead_type' => 'product_buying',
+            'product_items' => [[
+                'product_id' => $product->id,
+                'product_variant_id' => $variant->id,
+                'quantity' => 1,
+                'unit_price' => 3000,
+            ]],
+            'amount' => 2700,
+            'remarks' => 'Customer wants payment link.',
+        ]);
+
+        $order = Order::query()->where('source_reference', 'discount-slab-call')->firstOrFail();
+
+        $this->assertSame(3000.0, (float) $order->subtotal);
+        $this->assertSame(300.0, (float) $order->discount_total);
+        $this->assertSame(2700.0, (float) $order->grand_total);
+        $this->assertSame(2700.0, (float) $order->paymentLinks()->firstOrFail()->amount);
+    }
+
+    public function test_paid_order_address_is_not_changed_from_ivr_update(): void
+    {
+        $customer = Customer::create(['name' => 'Paid Buyer', 'phone' => '+919876543210']);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'type' => 'shipping',
+            'address1' => 'Original Street',
+            'city' => 'Mumbai',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '400001',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
+            'payment_status' => PaymentStatus::Paid,
+            'grand_total' => 1000,
+            'subtotal' => 1000,
+        ]);
+        $call = IvrCall::create([
+            'customer_id' => $customer->id,
+            'order_id' => $order->id,
+            'provider' => 'ivr',
+            'call_reference' => 'paid-address-lock',
+            'direction' => 'outbound',
+            'customer_number' => '+919876543210',
+            'status' => 'queued',
+            'started_at' => now(),
+        ]);
+
+        app(IvrOrderMutationService::class)->createOrUpdate($call, $customer, [
+            'order_mode' => 'existing',
+            'lead_type' => 'inquiry',
+            'address1' => 'Changed Street',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411001',
+            'remarks' => 'Attempted address change after payment.',
+        ], true);
+
+        $this->assertSame($address->id, $order->refresh()->shipping_address_id);
+        $this->assertSame('Original Street', $address->refresh()->address1);
+        $this->assertDatabaseMissing('customer_addresses', [
+            'customer_id' => $customer->id,
+            'address1' => 'Changed Street',
+            'pincode' => '411001',
+        ]);
     }
 
     public function test_ivr_pay_later_creates_shiprocket_order_and_tracking_updates_status(): void

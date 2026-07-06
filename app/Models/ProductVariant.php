@@ -14,6 +14,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $name
  * @property string|null $sku
  * @property float|null $price
+ * @property string|null $hsn_code
+ * @property float|null $gst_rate
+ * @property bool|null $tax_included
  */
 class ProductVariant extends Model
 {
@@ -25,6 +28,10 @@ class ProductVariant extends Model
     {
         return [
             'meta' => 'array',
+            'price' => 'float',
+            'weight' => 'float',
+            'gst_rate' => 'float',
+            'tax_included' => 'bool',
         ];
     }
 

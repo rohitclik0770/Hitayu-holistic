@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Services\OrderCommercialRulesService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -29,8 +30,10 @@ class OrderPartialPaymentRequest extends FormRequest
                 return;
             }
 
-            if ((float) $this->input('amount') >= (float) $order->grand_total) {
-                $validator->errors()->add('amount', 'Partial payment amount must be less than the order total.');
+            $message = app(OrderCommercialRulesService::class)->validatePartialAmount($order, (float) $this->input('amount'));
+
+            if ($message !== null) {
+                $validator->errors()->add('amount', $message);
             }
         });
     }

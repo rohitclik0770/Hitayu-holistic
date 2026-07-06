@@ -131,6 +131,7 @@
                         $provider['key'],
                         ...$provider['toggles']->flatMap(fn ($toggle) => [$toggle['label'], $toggle['description'], $toggle['key']])->all(),
                         ...$provider['choices']->flatMap(fn ($choice) => [$choice['label'], $choice['description'], $choice['key'], $choice['value']])->all(),
+                        ...$provider['values']->flatMap(fn ($value) => [$value['label'], $value['description'], $value['key'], $value['value']])->all(),
                         ...$provider['keys']->flatMap(fn ($setting) => [$setting['label'], $setting['env'], $setting['key']])->all(),
                     ])->filter()->implode(' ');
                 @endphp
@@ -229,6 +230,40 @@
                                 </div>
                             @endif
 
+                            @if ($provider['values']->isNotEmpty())
+                                <div>
+                                    <div class="section-title d-flex align-items-center justify-content-between">
+                                        <span>Commercial Values</span>
+                                        <span>{{ $provider['values']->count() }} Set</span>
+                                    </div>
+                                    @foreach ($provider['values'] as $value)
+                                        <form action="{{ route('settings.integrations.value') }}" method="POST"
+                                            class="toggle-tile d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-3 border rounded-3 shadow-sm p-3 mb-2 bg-white"
+                                            data-value-form>
+                                            @csrf
+                                            <input type="hidden" name="provider_key" value="{{ $provider['key'] }}">
+                                            <input type="hidden" name="setting_key" value="{{ $value['key'] }}">
+                                            <div>
+                                                <div class="fw-semibold text-dark mb-1">{{ $value['label'] }}</div>
+                                                @if ($value['description'])
+                                                    <div class="text-muted">{{ $value['description'] }}</div>
+                                                @endif
+                                            </div>
+                                            <div class="input-group input-group-sm" style="max-width: 150px;">
+                                                <input type="{{ $value['type'] }}" name="value" class="form-control fw-semibold text-end"
+                                                    value="{{ $value['value'] }}"
+                                                    @if ($value['min'] !== null) min="{{ $value['min'] }}" @endif
+                                                    @if ($value['max'] !== null) max="{{ $value['max'] }}" @endif
+                                                    @if ($value['step'] !== null) step="{{ $value['step'] }}" @endif>
+                                                @if ($value['suffix'])
+                                                    <span class="input-group-text">{{ $value['suffix'] }}</span>
+                                                @endif
+                                            </div>
+                                        </form>
+                                    @endforeach
+                                </div>
+                            @endif
+
                             <div>
                                 <div class="section-title d-flex align-items-center justify-content-between">
                                     <span>Credential Keys</span>
@@ -318,6 +353,10 @@
         });
 
         $('[data-choice-form] select').on('change', function () {
+            $(this).closest('form').submit();
+        });
+
+        $('[data-value-form] input[name="value"]').on('change', function () {
             $(this).closest('form').submit();
         });
     });

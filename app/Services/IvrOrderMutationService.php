@@ -19,6 +19,7 @@ class IvrOrderMutationService
     public function __construct(
         private readonly OrderWorkflowService $orderWorkflowService,
         private readonly ShiprocketService $shiprocketService,
+        private readonly OrderCommercialRulesService $orderCommercialRulesService,
     ) {}
 
     /**
@@ -32,7 +33,7 @@ class IvrOrderMutationService
             return null;
         }
 
-        $address = $this->shippingAddress($customer, $data);
+        $address = $this->shippingAddress($customer, $data, $order);
         $order = $order instanceof Order ? $this->updateOrder($order, $customer, $address, $data) : $this->createOrder($call, $customer, $address, $data);
 
         if (($data['lead_type'] ?? null) === 'product_buying') {
@@ -114,6 +115,7 @@ class IvrOrderMutationService
     {
         $items = $this->productItems($data);
         $subtotal = $this->itemsTotal($items);
+        $totals = $this->orderCommercialRulesService->totalsForSubtotal($subtotal);
 
         return Order::create([
             'customer_id' => $customer->id,
@@ -123,14 +125,19 @@ class IvrOrderMutationService
             'source_reference' => $call->call_reference,
             'status' => OrderStatus::PaymentPending,
             'payment_status' => PaymentStatus::Pending,
-            'subtotal' => $subtotal,
-            'grand_total' => $subtotal,
+            'subtotal' => $totals['subtotal'],
+            'discount_total' => $totals['discount_total'],
+            'grand_total' => $totals['grand_total'],
             'currency' => 'INR',
             'ordered_at' => now(),
             'assigned_to' => $call->assigned_to,
             'assigned_at' => $call->assigned_at,
             'notes' => $this->appendNote(new Order, (string) ($data['remarks'] ?? 'Order created from IVR call.')),
-            'raw_payload' => ['ivr_call_id' => $call->id, 'lead_type' => $data['lead_type'] ?? null],
+            'raw_payload' => [
+                'ivr_call_id' => $call->id,
+                'lead_type' => $data['lead_type'] ?? null,
+                'discount_percent' => $totals['discount_percent'],
+            ],
         ]);
     }
 
@@ -141,13 +148,25 @@ class IvrOrderMutationService
     {
         $items = ($data['lead_type'] ?? null) === 'product_buying' ? $this->productItems($data) : [];
         $subtotal = $items === [] ? (float) $order->subtotal : $this->itemsTotal($items);
+        $totals = $items === []
+            ? [
+                'subtotal' => (float) $order->subtotal,
+                'discount_total' => (float) $order->discount_total,
+                'grand_total' => (float) $order->grand_total,
+                'discount_percent' => data_get($order->raw_payload, 'discount_percent'),
+            ]
+            : $this->orderCommercialRulesService->totalsForSubtotal($subtotal);
 
         $order->forceFill([
             'customer_id' => $customer->id,
-            'shipping_address_id' => $address?->id ?: $order->shipping_address_id,
-            'subtotal' => $subtotal,
-            'grand_total' => $items === [] ? $order->grand_total : $subtotal,
+            'shipping_address_id' => $this->addressLocked($order) ? $order->shipping_address_id : ($address?->id ?: $order->shipping_address_id),
+            'subtotal' => $totals['subtotal'],
+            'discount_total' => $totals['discount_total'],
+            'grand_total' => $totals['grand_total'],
             'notes' => $this->appendNote($order, 'Updated from IVR: '.(string) ($data['remarks'] ?? 'Customer requested order update.')),
+            'raw_payload' => array_merge((array) $order->raw_payload, [
+                'discount_percent' => $totals['discount_percent'],
+            ]),
         ])->save();
 
         return $order->refresh();
@@ -178,8 +197,12 @@ class IvrOrderMutationService
     /**
      * @param  array<string, mixed>  $data
      */
-    private function shippingAddress(Customer $customer, array $data): ?CustomerAddress
+    private function shippingAddress(Customer $customer, array $data, ?Order $order = null): ?CustomerAddress
     {
+        if ($order instanceof Order && $this->addressLocked($order)) {
+            return $order->shippingAddress ?: $customer->addresses()->latest('id')->first();
+        }
+
         if (! ($data['address1'] ?? null)) {
             return $customer->addresses()->latest('id')->first();
         }
@@ -275,5 +298,12 @@ class IvrOrderMutationService
         }
 
         return strlen($digits) === 10 ? '+91'.$digits : '+'.$digits;
+    }
+
+    private function addressLocked(Order $order): bool
+    {
+        $paymentStatus = $order->payment_status instanceof PaymentStatus ? $order->payment_status->value : (string) $order->payment_status;
+
+        return in_array($paymentStatus, [PaymentStatus::Paid->value, PaymentStatus::Authorized->value], true);
     }
 }

@@ -88,21 +88,28 @@ class ShopifyProductImportService
     private function upsertProduct(array $payload, ?int $channelId = null): Product
     {
         $channelId ??= app(EcommerceChannelService::class)->resolveForShopifyPayload($payload)?->id;
+        $identity = ['shopify_product_id' => $this->shopifyId(Arr::get($payload, 'id')), 'channel_id' => $channelId];
+        $existingProduct = Product::withTrashed()->where($identity)->first();
+        $values = [
+            'name' => $this->stringValue(Arr::get($payload, 'title'), 'Shopify Product'),
+            'sku' => $this->nullableString(Arr::get($payload, 'variants.0.sku')),
+            'handle' => $this->nullableString(Arr::get($payload, 'handle')),
+            'vendor' => $this->nullableString(Arr::get($payload, 'vendor')),
+            'product_type' => $this->nullableString(Arr::get($payload, 'product_type')),
+            'description' => $this->nullableString(Arr::get($payload, 'description')),
+            'image_url' => $this->nullableString(Arr::get($payload, 'featured_image_url', Arr::get($payload, 'image.src'))),
+            'tags' => $this->stringList(Arr::get($payload, 'tags', [])),
+            'status' => strtolower($this->stringValue(Arr::get($payload, 'status'), 'active')),
+            'deleted_at' => null,
+        ];
+
+        if (($hsnCode = $this->hsnCode($payload)) !== null) {
+            $values['hsn_code'] = $hsnCode;
+        }
 
         return Product::withTrashed()->updateOrCreate(
-            ['shopify_product_id' => $this->shopifyId(Arr::get($payload, 'id')), 'channel_id' => $channelId],
-            [
-                'name' => $this->stringValue(Arr::get($payload, 'title'), 'Shopify Product'),
-                'sku' => $this->nullableString(Arr::get($payload, 'variants.0.sku')),
-                'handle' => $this->nullableString(Arr::get($payload, 'handle')),
-                'vendor' => $this->nullableString(Arr::get($payload, 'vendor')),
-                'product_type' => $this->nullableString(Arr::get($payload, 'product_type')),
-                'description' => $this->nullableString(Arr::get($payload, 'description')),
-                'image_url' => $this->nullableString(Arr::get($payload, 'featured_image_url', Arr::get($payload, 'image.src'))),
-                'tags' => $this->stringList(Arr::get($payload, 'tags', [])),
-                'status' => strtolower($this->stringValue(Arr::get($payload, 'status'), 'active')),
-                'deleted_at' => null,
-            ]
+            $identity,
+            $values
         );
     }
 
@@ -120,7 +127,10 @@ class ShopifyProductImportService
             'product_id' => $product->id,
             'name' => $this->nullableString(Arr::get($payload, 'title')),
             'sku' => $this->nullableString(Arr::get($payload, 'sku')),
+            'hsn_code' => $this->hsnCode($payload) ?: $variant->hsn_code ?: $product->hsn_code,
             'price' => $this->floatValue(Arr::get($payload, 'price.amount', Arr::get($payload, 'price'))),
+            'gst_rate' => $this->gstRate($payload) ?? $variant->gst_rate ?? $this->defaultGstRate(),
+            'tax_included' => $this->taxIncluded($payload, $variant->tax_included),
             'weight' => $this->nullableFloat(Arr::get($payload, 'weight')),
             'meta' => $this->variantMeta($payload, is_array($variant->meta) ? $variant->meta : []),
             'deleted_at' => null,
@@ -154,6 +164,13 @@ class ShopifyProductImportService
             $meta['inventory_item_id'] = $inventoryItemId;
         }
 
+        $hsnCode = $this->hsnCode($payload) ?: $this->nullableString(data_get($existingMeta, 'hsn_code'));
+
+        if ($hsnCode !== null && trim($hsnCode) !== '') {
+            $meta['hsn_code'] = $hsnCode;
+            $meta['harmonized_system_code'] = $hsnCode;
+        }
+
         return $meta;
     }
 
@@ -170,8 +187,93 @@ class ShopifyProductImportService
             'available_for_sale' => Arr::get($node, 'availableForSale'),
             'quantity_available' => Arr::get($node, 'quantityAvailable'),
             'price' => Arr::get($node, 'price'),
+            'harmonized_system_code' => $this->nullableString(Arr::get($node, 'inventoryItem.harmonizedSystemCode')),
             'graphql_payload' => $node,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function hsnCode(array $payload): ?string
+    {
+        foreach ([
+            'hsn_code',
+            'hsn',
+            'harmonized_system_code',
+            'inventory_item.harmonized_system_code',
+            'inventory_item.country_harmonized_system_codes.0.harmonized_system_code',
+            'inventoryItem.harmonizedSystemCode',
+            'tax_code',
+        ] as $path) {
+            $value = $this->nullableString(Arr::get($payload, $path));
+
+            if ($value !== null && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+
+        foreach ($this->arrayList(Arr::get($payload, 'variants', [])) as $variant) {
+            $value = $this->hsnCode($variant);
+
+            if ($value !== null) {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function gstRate(array $payload): ?float
+    {
+        foreach ([
+            'gst_rate',
+            'tax_percentage',
+            'tax.rate',
+            'tax_lines.0.rate',
+        ] as $path) {
+            $value = Arr::get($payload, $path);
+
+            if (is_numeric($value)) {
+                $rate = (float) $value;
+
+                return $rate > 0 && $rate <= 1 ? round($rate * 100, 2) : round($rate, 2);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function taxIncluded(array $payload, ?bool $default = null): bool
+    {
+        $value = Arr::get($payload, 'tax_included', Arr::get($payload, 'taxes_included'));
+
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if (is_scalar($value) && trim((string) $value) !== '') {
+            return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        if ($default !== null) {
+            return $default;
+        }
+
+        return app(IntegrationSettingsService::class)->value('product_catalog', 'default_tax_included', 'excluded') === 'included';
+    }
+
+    private function defaultGstRate(): ?float
+    {
+        $value = app(IntegrationSettingsService::class)->value('product_catalog', 'default_gst_rate', '5');
+
+        return is_numeric($value) ? (float) $value : null;
     }
 
     private function shopifyId(mixed $value): string

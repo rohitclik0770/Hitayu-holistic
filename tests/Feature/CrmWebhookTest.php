@@ -172,6 +172,7 @@ class CrmWebhookTest extends TestCase
                     'sku' => 'GILOY-1L',
                     'price' => '399.00',
                     'inventory_item_id' => 123456,
+                    'harmonized_system_code' => '30049011',
                     'inventory_quantity' => 14,
                 ],
             ],
@@ -186,6 +187,7 @@ class CrmWebhookTest extends TestCase
         $this->assertDatabaseHas('products', [
             'shopify_product_id' => '457',
             'name' => 'Giloy Juice',
+            'hsn_code' => '30049011',
         ]);
         $this->assertDatabaseHas('product_variants', [
             'shopify_variant_id' => '790',
@@ -195,6 +197,7 @@ class CrmWebhookTest extends TestCase
         $variant = ProductVariant::where('shopify_variant_id', '790')->firstOrFail();
         $this->assertSame(14, data_get($variant->meta, 'quantity_available'));
         $this->assertSame('123456', data_get($variant->meta, 'inventory_item_id'));
+        $this->assertSame('30049011', data_get($variant->meta, 'hsn_code'));
     }
 
     public function test_shopify_customer_webhook_is_queued_for_ingestion(): void
@@ -514,6 +517,9 @@ class CrmWebhookTest extends TestCase
                                 'amount' => '299.00',
                                 'currencyCode' => 'INR',
                             ],
+                            'inventoryItem' => [
+                                'harmonizedSystemCode' => '30049011',
+                            ],
                         ],
                     ],
                 ],
@@ -523,6 +529,7 @@ class CrmWebhookTest extends TestCase
         $this->assertDatabaseHas('products', [
             'shopify_product_id' => '456',
             'name' => 'Amla Juice',
+            'hsn_code' => '30049011',
             'status' => 'active',
         ]);
         $this->assertDatabaseHas('product_variants', [
@@ -530,6 +537,49 @@ class CrmWebhookTest extends TestCase
             'sku' => 'AMLA-500',
             'price' => 299.00,
         ]);
+    }
+
+    public function test_shopify_product_import_does_not_clear_existing_hsn_when_payload_has_none(): void
+    {
+        $product = Product::create([
+            'shopify_product_id' => '457',
+            'name' => 'Giloy Juice',
+            'sku' => 'GILOY-1L',
+            'hsn_code' => '30049011',
+            'status' => 'active',
+        ]);
+        ProductVariant::create([
+            'product_id' => $product->id,
+            'shopify_variant_id' => '790',
+            'sku' => 'GILOY-1L',
+            'name' => '1 L',
+            'price' => 399.00,
+            'meta' => [
+                'inventory_item_id' => '123456',
+                'hsn_code' => '30049011',
+            ],
+        ]);
+
+        app(ShopifyProductImportService::class)->importPayload([
+            'id' => 457,
+            'title' => 'Giloy Juice Updated',
+            'status' => 'active',
+            'variants' => [
+                [
+                    'id' => 790,
+                    'title' => '1 L',
+                    'sku' => 'GILOY-1L',
+                    'price' => '399.00',
+                    'inventory_item_id' => 123456,
+                ],
+            ],
+        ]);
+
+        $product->refresh();
+        $variant = ProductVariant::where('shopify_variant_id', '790')->firstOrFail();
+
+        $this->assertSame('30049011', $product->hsn_code);
+        $this->assertSame('30049011', data_get($variant->meta, 'hsn_code'));
     }
 
     public function test_shiprocket_tracking_stores_every_movement(): void

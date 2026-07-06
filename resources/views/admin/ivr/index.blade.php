@@ -350,7 +350,7 @@
 
         .ivr-filter-form {
             display: grid;
-            grid-template-columns: minmax(220px, 0.85fr) minmax(320px, 1.15fr) max-content;
+            grid-template-columns: minmax(190px, 0.85fr) minmax(190px, 0.85fr) minmax(150px, 0.65fr) minmax(150px, 0.65fr) max-content;
             gap: 12px;
             align-items: end;
         }
@@ -435,15 +435,16 @@
     @php
         $summary = $summary ?? [];
         $summaryCards = [
-            ['Queue Calls', $summary['queue_calls'] ?? 0, 'Open now', 'ti ti-phone-call', 'bg-primary'],
-            ['Answered', $summary['answered_today'] ?? 0, 'Today', 'ti ti-phone-check', 'bg-success'],
-            ['Missed', $summary['missed_today'] ?? 0, 'Today', 'ti ti-phone-off', 'bg-danger'],
-            ['Handled', $summary['handled_today'] ?? 0, 'Today', 'ti ti-circle-check', 'bg-info'],
-            ['Orders Placed', $summary['orders_placed'] ?? 0, 'From IVR today', 'ti ti-shopping-cart-check', 'bg-success'],
-            ['Payment Links', $summary['payment_done'] ?? 0, 'Pay now / partial', 'ti ti-credit-card', 'bg-primary'],
-            ['Pay Later', $summary['pay_later'] ?? 0, 'COD today', 'ti ti-clock-dollar', 'bg-warning'],
-            ['Follow-up', $summary['follow_up'] ?? 0, 'Scheduled today', 'ti ti-calendar-time', 'bg-secondary'],
-            ['Cancelled', $summary['cancelled'] ?? 0, 'Today', 'ti ti-circle-x', 'bg-danger'],
+            ['Queue Calls', $summary['queue_calls'] ?? 0, 'Open calls', 'ti ti-phone-call', 'bg-primary'],
+            ['Missed', $summary['missed'] ?? 0, 'Filtered calls', 'ti ti-phone-off', 'bg-danger'],
+            ['Answered', $summary['answered'] ?? 0, 'Filtered calls', 'ti ti-phone-check', 'bg-success'],
+            ['Handled', $summary['handled'] ?? 0, 'Filtered calls', 'ti ti-circle-check', 'bg-info'],
+            ['Payment pending', $summary['payment_pending'] ?? 0, 'Orders unpaid', 'ti ti-hourglass-low', 'bg-warning'],
+            ['Payment Done', $summary['payment_done'] ?? 0, 'Paid / partial', 'ti ti-circle-check-filled', 'bg-success'],
+            ['Pay Later', $summary['pay_later'] ?? 0, 'COD actions', 'ti ti-clock-dollar', 'bg-warning'],
+            ['Payment Link generated', $summary['payment_link_generated'] ?? 0, 'Pay now / partial', 'ti ti-credit-card', 'bg-primary'],
+            ['Follow up', $summary['follow_up'] ?? 0, 'Follow-up actions', 'ti ti-calendar-time', 'bg-secondary'],
+            ['Cancelled', $summary['cancelled'] ?? 0, 'Cancelled calls', 'ti ti-circle-x', 'bg-danger'],
             ['Executives', $summary['available_executives'] ?? 0, 'Available now', 'ti ti-user-check', 'bg-teal'],
         ];
     @endphp
@@ -472,9 +473,16 @@
                     <label class="form-label">Status</label>
                     <select name="status" class="form-select">
                         <option value="">All Calls</option>
-                        <option value="open" @selected($filters['status'] === 'open')>Open</option>
+                        <option value="queue_calls" @selected($filters['status'] === 'queue_calls')>Queue Calls</option>
+                        <option value="missed" @selected($filters['status'] === 'missed')>Missed</option>
+                        <option value="answered" @selected($filters['status'] === 'answered')>Answered</option>
                         <option value="handled" @selected($filters['status'] === 'handled')>Handled</option>
-                        <option value="today_followups" @selected($filters['status'] === 'today_followups')>Today Followups</option>
+                        <option value="payment_pending" @selected($filters['status'] === 'payment_pending')>Payment pending</option>
+                        <option value="payment_done" @selected($filters['status'] === 'payment_done')>Payment Done</option>
+                        <option value="pay_later" @selected($filters['status'] === 'pay_later')>Pay Later</option>
+                        <option value="payment_link_generated" @selected($filters['status'] === 'payment_link_generated')>Payment Link generated</option>
+                        <option value="follow_up" @selected($filters['status'] === 'follow_up')>Follow up</option>
+                        <option value="cancelled" @selected($filters['status'] === 'cancelled')>Cancelled</option>
                     </select>
                 </div>
                 <div class="ivr-filter-field">
@@ -486,6 +494,14 @@
                         @endforeach
                     </select>
                 </div>
+                <div class="ivr-filter-field">
+                    <label class="form-label">Date From</label>
+                    <input type="date" name="date_from" class="form-control" value="{{ $filters['date_from'] }}">
+                </div>
+                <div class="ivr-filter-field">
+                    <label class="form-label">Date To</label>
+                    <input type="date" name="date_to" class="form-control" value="{{ $filters['date_to'] }}">
+                </div>
                 <div class="ivr-filter-actions">
                     <button type="submit" class="btn btn-primary ivr-filter-btn ivr-filter-btn--primary">
                         <i class="ti ti-filter me-1"></i>Apply
@@ -493,8 +509,8 @@
                     <a href="{{ route('ecommerce.calling-queue') }}" class="btn btn-light ivr-filter-btn ivr-filter-btn--muted">
                         <i class="ti ti-refresh me-1"></i>Reset
                     </a>
-                    <a href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'today_followups', 'assigned_to' => $filters['assigned_to'] ?: null])) }}"
-                        class="btn btn-{{ $filters['status'] === 'today_followups' ? 'primary' : 'outline-primary' }} ivr-filter-btn ivr-filter-btn--wide"
+                    <a href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'follow_up', 'assigned_to' => $filters['assigned_to'] ?: null, 'date_from' => now()->toDateString(), 'date_to' => now()->toDateString()])) }}"
+                        class="btn btn-{{ $filters['status'] === 'follow_up' && $filters['date_from'] === now()->toDateString() && $filters['date_to'] === now()->toDateString() ? 'primary' : 'outline-primary' }} ivr-filter-btn ivr-filter-btn--wide"
                         title="Today Followups">
                         <i class="ti ti-calendar-time me-1"></i>Today
                     </a>
@@ -526,6 +542,7 @@
                 $paymentStatusValue = $order?->payment_status instanceof \BackedEnum
                     ? $order->payment_status->value
                     : (string) ($order?->payment_status ?? 'pending');
+                $addressLocked = in_array($paymentStatusValue, ['paid', 'authorized'], true);
                 $paymentOption = (string) data_get($order?->raw_payload, 'payment_option', $paymentAction?->action);
                 $isPartialPayment = in_array($paymentOption, ['partial_payment', 'pay_partial'], true) || $paymentAction?->action === 'partial_payment';
                 $paymentLinkAmount = (float) ($paymentLink?->amount ?? data_get($order?->raw_payload, 'payment_link_amount', 0));
@@ -858,15 +875,19 @@
                                             @endforeach
                                         </select>
                                     </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <label class="form-label">Customer Name</label>
                                         <input type="text" name="customer_name" class="form-control ivr-customer-name" value="{{ $customer?->name }}" data-shipment-required="1">
                                     </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <label class="form-label">WhatsApp / Phone</label>
                                         <input type="text" name="customer_phone" class="form-control ivr-customer-phone" value="{{ $customer?->phone ?: $call->customer_number }}" data-shipment-required="1" inputmode="tel">
                                     </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
+                                        <label class="form-label">Alternate Number</label>
+                                        <input type="text" name="customer_alternate_phone" class="form-control ivr-customer-alternate-phone" value="{{ $customer?->alternate_phone }}" inputmode="tel">
+                                    </div>
+                                    <div class="col-md-3">
                                         <label class="form-label">Email</label>
                                         <input type="email" name="customer_email" class="form-control ivr-customer-email" value="{{ $customer?->email }}">
                                     </div>
@@ -911,7 +932,8 @@
                                 </div>
                                 <div class="d-flex justify-content-end mt-3">
                                     <div class="text-end">
-                                        <div class="text-muted small">Order Total</div>
+                                        <div class="text-muted small">Subtotal: Rs. <span class="ivr-order-subtotal">0.00</span></div>
+                                        <div class="text-muted small">Discount: Rs. <span class="ivr-order-discount">0.00</span></div>
                                         <h5 class="mb-0">Rs. <span class="ivr-order-total">0.00</span></h5>
                                     </div>
                                 </div>
@@ -920,27 +942,30 @@
                             <div class="ivr-form-section">
                                 <div class="ivr-section-title">
                                     <h6 class="ivr-step-title"><span>{{ $order ? 5 : 4 }}</span>Delivery Address</h6>
+                                    @if ($addressLocked)
+                                        <span class="badge bg-success-transparent text-success">Locked after payment</span>
+                                    @endif
                                 </div>
                                 <div class="row g-3">
                                     <div class="col-md-4">
                                         <label class="form-label">Address</label>
-                                        <input type="text" name="address1" class="form-control ivr-address1" value="{{ $address?->address1 }}" data-shipment-required="1">
+                                        <input type="text" name="address1" class="form-control ivr-address1" value="{{ $address?->address1 }}" data-shipment-required="1" data-address-field="1" @readonly($addressLocked)>
                                     </div>
                                     <div class="col-md-3">
                                         <label class="form-label">Address 2</label>
-                                        <input type="text" name="address2" class="form-control ivr-address2" value="{{ $address?->address2 }}">
+                                        <input type="text" name="address2" class="form-control ivr-address2" value="{{ $address?->address2 }}" data-address-field="1" @readonly($addressLocked)>
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">City</label>
-                                        <input type="text" name="city" class="form-control ivr-city" value="{{ $address?->city }}" data-shipment-required="1">
+                                        <input type="text" name="city" class="form-control ivr-city" value="{{ $address?->city }}" data-shipment-required="1" data-address-field="1" @readonly($addressLocked)>
                                     </div>
                                     <div class="col-md-2">
                                         <label class="form-label">State</label>
-                                        <input type="text" name="state" class="form-control ivr-state" value="{{ $address?->state }}" data-shipment-required="1">
+                                        <input type="text" name="state" class="form-control ivr-state" value="{{ $address?->state }}" data-shipment-required="1" data-address-field="1" @readonly($addressLocked)>
                                     </div>
                                     <div class="col-md-1">
                                         <label class="form-label">PIN</label>
-                                        <input type="text" name="pincode" class="form-control ivr-pincode" value="{{ $address?->pincode }}" data-shipment-required="1" inputmode="numeric" pattern="[0-9]{6}" maxlength="6">
+                                        <input type="text" name="pincode" class="form-control ivr-pincode" value="{{ $address?->pincode }}" data-shipment-required="1" data-address-field="1" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" @readonly($addressLocked)>
                                     </div>
                                 </div>
                             </div>
@@ -1003,6 +1028,7 @@
                                     <div class="col-md-4 ivr-payment-panel d-none">
                                         <label class="form-label ivr-amount-label">Payment Link Amount</label>
                                         <input type="number" name="amount" class="form-control ivr-amount-input" value="{{ $order?->grand_total ?? 0 }}" min="1" step="0.01" @disabled(! in_array($defaultAction, ['pay_now', 'partial_payment'], true))>
+                                        <div class="form-text ivr-partial-minimum-help d-none"></div>
                                     </div>
                                     <div class="col-md-8">
                                         <label class="form-label">Remarks</label>
@@ -1024,13 +1050,23 @@
         </div>
     @endforeach
 
+    @php
+        $ivrCommercialRules = [
+            'partialMinimumPercent' => app(\App\Services\OrderCommercialRulesService::class)->minimumPartialPercent(),
+            'discountBelow4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'discount_below_4000_percent', '0'),
+            'discountAbove4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'discount_above_4000_percent', '0'),
+        ];
+    @endphp
+
     <script>
         window.ivrProductCatalog = @json($ivrProductCatalog);
         window.ivrCustomerOptions = @json($ivrCustomerOptions);
+        window.ivrCommercialRules = @json($ivrCommercialRules);
 
         document.addEventListener('DOMContentLoaded', function () {
             const catalog = window.ivrProductCatalog || [];
             const customers = window.ivrCustomerOptions || [];
+            const commercialRules = window.ivrCommercialRules || {};
 
             jQuery('.collapse[id^="callProducts"]').on('show.bs.collapse hide.bs.collapse', function (event) {
                 const isOpening = event.type === 'show';
@@ -1050,6 +1086,19 @@
 
             function money(value) {
                 return Number.parseFloat(value || 0).toFixed(2);
+            }
+
+            function orderTotals(subtotal) {
+                const discountPercent = subtotal < 4000
+                    ? Number.parseFloat(commercialRules.discountBelow4000Percent || 0)
+                    : Number.parseFloat(commercialRules.discountAbove4000Percent || 0);
+                const discount = Math.min(subtotal, subtotal * Math.max(0, Math.min(100, discountPercent)) / 100);
+
+                return {
+                    subtotal,
+                    discount,
+                    total: Math.max(0, subtotal - discount)
+                };
             }
 
             function setAvailability(row, variant) {
@@ -1078,22 +1127,55 @@
             }
 
             function syncTotals(form) {
-                const total = Array.from(form.querySelectorAll('.ivr-product-row')).reduce((sum, row) => {
+                const subtotal = Array.from(form.querySelectorAll('.ivr-product-row')).reduce((sum, row) => {
                     const quantity = Math.max(1, Number.parseInt(row.querySelector('.ivr-quantity-input')?.value || '1', 10));
                     const price = Number.parseFloat(row.querySelector('.ivr-unit-price-input')?.value || '0');
                     return sum + (quantity * price);
                 }, 0);
+                const totals = orderTotals(subtotal);
+                const subtotalEl = form.querySelector('.ivr-order-subtotal');
+                const discountEl = form.querySelector('.ivr-order-discount');
                 const totalEl = form.querySelector('.ivr-order-total');
                 const amountInput = form.querySelector('.ivr-amount-input');
                 const action = form.querySelector('.ivr-action-select')?.value;
 
+                if (subtotalEl) {
+                    subtotalEl.textContent = money(totals.subtotal);
+                }
+
+                if (discountEl) {
+                    discountEl.textContent = money(totals.discount);
+                }
+
                 if (totalEl) {
-                    totalEl.textContent = money(total);
+                    totalEl.textContent = money(totals.total);
                 }
 
                 if (amountInput && action !== 'partial_payment') {
-                    amountInput.value = money(total);
+                    amountInput.value = money(totals.total);
                 }
+
+                syncPartialMinimum(form);
+            }
+
+            function syncPartialMinimum(form) {
+                const action = form.querySelector('.ivr-action-select')?.value;
+                const amountInput = form.querySelector('.ivr-amount-input');
+                const minimumHelp = form.querySelector('.ivr-partial-minimum-help');
+
+                if (!amountInput || !minimumHelp) {
+                    return;
+                }
+
+                const total = Number.parseFloat(form.querySelector('.ivr-order-total')?.textContent || amountInput.value || '0');
+                const percent = Number.parseFloat(commercialRules.partialMinimumPercent || 0);
+                const minimumAmount = total * Math.max(0, Math.min(100, percent)) / 100;
+
+                amountInput.min = action === 'partial_payment' && minimumAmount > 0 ? money(minimumAmount) : '1';
+                minimumHelp.classList.toggle('d-none', action !== 'partial_payment' || minimumAmount <= 0);
+                minimumHelp.textContent = action === 'partial_payment' && minimumAmount > 0
+                    ? 'Minimum partial payment: Rs. ' + money(minimumAmount) + ' (' + money(percent) + '%)'
+                    : '';
             }
 
             function syncVariant(row) {
@@ -1223,6 +1305,7 @@
                 form.querySelector('.ivr-customer-id').value = '';
                 form.querySelector('.ivr-customer-name').value = '';
                 form.querySelector('.ivr-customer-phone').value = '';
+                form.querySelector('.ivr-customer-alternate-phone').value = '';
                 form.querySelector('.ivr-customer-email').value = '';
 
                 if (trimmed.includes('@')) {
@@ -1238,9 +1321,10 @@
                 form.querySelector('.ivr-customer-id').value = customer.id || '';
                 form.querySelector('.ivr-customer-name').value = customer.name || '';
                 form.querySelector('.ivr-customer-phone').value = customer.phone || '';
+                form.querySelector('.ivr-customer-alternate-phone').value = customer.alternate_phone || '';
                 form.querySelector('.ivr-customer-email').value = customer.email || '';
 
-                if (customer.address) {
+                if (customer.address && !form.querySelector('[data-address-field="1"][readonly]')) {
                     form.querySelector('.ivr-address1').value = customer.address.address1 || '';
                     form.querySelector('.ivr-address2').value = customer.address.address2 || '';
                     form.querySelector('.ivr-city').value = customer.address.city || '';
@@ -1394,6 +1478,7 @@
 
                     help.textContent = messages[action] || '';
                     syncTotals(form);
+                    syncPartialMinimum(form);
                 }
 
                 leadType.addEventListener('change', syncLeadType);

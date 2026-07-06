@@ -23,10 +23,12 @@ class ProductMasterService
                     $query
                         ->where('name', 'like', "%{$search}%")
                         ->orWhere('sku', 'like', "%{$search}%")
+                        ->orWhere('hsn_code', 'like', "%{$search}%")
                         ->orWhere('shopify_product_id', 'like', "%{$search}%")
                         ->orWhereHas('variants', function (Builder $query) use ($search): void {
                             $query
                                 ->where('sku', 'like', "%{$search}%")
+                                ->orWhere('hsn_code', 'like', "%{$search}%")
                                 ->orWhere('shopify_variant_id', 'like', "%{$search}%")
                                 ->orWhere('name', 'like', "%{$search}%");
                         });
@@ -38,6 +40,7 @@ class ProductMasterService
         return [
             'products' => $products,
             'stats' => $this->stats(),
+            'defaults' => $this->defaults(),
             'filters' => [
                 'search' => (string) $request->string('search'),
                 'status' => (string) $request->string('status'),
@@ -55,6 +58,19 @@ class ProductMasterService
             'active_products' => Product::where('status', 'active')->count(),
             'draft_products' => Product::where('status', 'draft')->count(),
             'total_variants' => Product::query()->withCount('variants')->get()->sum('variants_count'),
+        ];
+    }
+
+    /**
+     * @return array{gst_rate: float, tax_included: bool}
+     */
+    private function defaults(): array
+    {
+        $settings = app(IntegrationSettingsService::class);
+
+        return [
+            'gst_rate' => (float) $settings->value('product_catalog', 'default_gst_rate', '5'),
+            'tax_included' => $settings->value('product_catalog', 'default_tax_included', 'excluded') === 'included',
         ];
     }
 }

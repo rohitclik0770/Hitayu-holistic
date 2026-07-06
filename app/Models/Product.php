@@ -12,6 +12,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int|null $channel_id
  * @property string|null $name
  * @property string|null $sku
+ * @property string|null $hsn_code
+ * @property float|null $gst_rate
+ * @property bool $tax_included
  */
 class Product extends Model
 {
@@ -23,6 +26,8 @@ class Product extends Model
     {
         return [
             'tags' => 'array',
+            'gst_rate' => 'float',
+            'tax_included' => 'bool',
         ];
     }
 

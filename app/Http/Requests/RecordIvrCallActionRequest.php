@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\ProductVariant;
+use App\Services\OrderCommercialRulesService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -22,6 +23,7 @@ class RecordIvrCallActionRequest extends FormRequest
             'customer_name' => ['nullable', 'string', 'max:255'],
             'customer_email' => ['nullable', 'email', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:30'],
+            'customer_alternate_phone' => ['nullable', 'string', 'max:30'],
             'order_mode' => ['nullable', Rule::in(['existing', 'new'])],
             'lead_type' => ['required', Rule::in(['inquiry', 'product_buying'])],
             'product_id' => ['nullable', 'integer', 'exists:products,id'],
@@ -60,6 +62,14 @@ class RecordIvrCallActionRequest extends FormRequest
                 $validator->errors()->add('amount', 'Enter the partial payment amount.');
             }
 
+            if ($this->input('action') === 'partial_payment' && $this->filled('amount') && $this->route('ivrCall')?->order) {
+                $message = app(OrderCommercialRulesService::class)->validatePartialAmount($this->route('ivrCall')->order, (float) $this->input('amount'));
+
+                if ($message !== null) {
+                    $validator->errors()->add('amount', $message);
+                }
+            }
+
             if (in_array($this->input('action'), ['pay_now', 'partial_payment'], true) && ! $this->filled('customer_phone') && ! $this->filled('customer_email')) {
                 $validator->errors()->add('customer_phone', 'Phone or email is required to send a payment link.');
             }
@@ -80,6 +90,10 @@ class RecordIvrCallActionRequest extends FormRequest
 
                 if ($this->filled('customer_phone') && strlen(preg_replace('/\D+/', '', (string) $this->input('customer_phone'))) < 10) {
                     $validator->errors()->add('customer_phone', 'Enter a valid customer phone number.');
+                }
+
+                if ($this->filled('customer_alternate_phone') && strlen(preg_replace('/\D+/', '', (string) $this->input('customer_alternate_phone'))) < 10) {
+                    $validator->errors()->add('customer_alternate_phone', 'Enter a valid alternate phone number.');
                 }
 
                 if ($this->filled('pincode') && ! preg_match('/^\d{6}$/', preg_replace('/\D+/', '', (string) $this->input('pincode')) ?: '')) {

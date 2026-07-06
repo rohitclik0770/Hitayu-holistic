@@ -23,6 +23,7 @@ class OrderActionService
         private readonly OrderWorkflowService $orderWorkflowService,
         private readonly PaymentLinkDeliveryService $paymentLinkDeliveryService,
         private readonly ShiprocketService $shiprocketService,
+        private readonly OrderCommercialRulesService $orderCommercialRulesService,
     ) {}
 
     public function convert(Order $order, string $remarks): Order
@@ -67,8 +68,10 @@ class OrderActionService
             throw new InvalidArgumentException('This order is already paid.');
         }
 
-        if ($amount >= (float) $order->grand_total) {
-            throw new InvalidArgumentException('Partial payment amount must be less than the order total.');
+        $validationMessage = $this->orderCommercialRulesService->validatePartialAmount($order, $amount);
+
+        if ($validationMessage !== null) {
+            throw new InvalidArgumentException($validationMessage);
         }
 
         return DB::transaction(function () use ($order, $amount, $remarks): PaymentTransaction {

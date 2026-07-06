@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreIntegrationSettingRequest;
 use App\Http\Requests\UpdateIntegrationChoiceRequest;
 use App\Http\Requests\UpdateIntegrationToggleRequest;
+use App\Http\Requests\UpdateIntegrationValueRequest;
 use App\Services\IntegrationSettingsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -60,5 +61,20 @@ class SettingsController extends Controller
         );
 
         return back()->with('success', 'Integration choice updated successfully.');
+    }
+
+    public function updateIntegrationValue(UpdateIntegrationValueRequest $request, IntegrationSettingsService $integrationSettingsService): RedirectResponse
+    {
+        abort_unless(user_can('settings.integrations'), 403);
+
+        $data = $request->validated();
+
+        $integrationSettingsService->updateValue(
+            $data['provider_key'],
+            $data['setting_key'],
+            (string) $data['value'],
+        );
+
+        return back()->with('success', 'Integration value updated successfully.');
     }
 }

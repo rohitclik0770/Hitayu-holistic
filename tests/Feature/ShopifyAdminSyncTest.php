@@ -281,7 +281,7 @@ class ShopifyAdminSyncTest extends TestCase
         ]);
     }
 
-    public function test_admin_product_sync_imports_products_without_inventory_levels(): void
+    public function test_admin_product_sync_imports_products_with_hsn_without_inventory_levels(): void
     {
         EcommerceChannel::updateOrCreate(
             ['code' => 'hitayu-shopify'],
@@ -319,6 +319,20 @@ class ShopifyAdminSyncTest extends TestCase
                     ],
                 ],
             ]),
+            'https://example.myshopify.com/admin/api/2026-04/inventory_items.json*' => Http::response([
+                'inventory_items' => [
+                    [
+                        'id' => 123456,
+                        'harmonized_system_code' => null,
+                        'country_harmonized_system_codes' => [
+                            [
+                                'country_code' => 'IN',
+                                'harmonized_system_code' => '30049011',
+                            ],
+                        ],
+                    ],
+                ],
+            ]),
         ]);
 
         $result = app(ShopifyAdminProductSyncService::class)->syncAll();
@@ -327,6 +341,7 @@ class ShopifyAdminSyncTest extends TestCase
         $this->assertDatabaseHas('products', [
             'shopify_product_id' => '457',
             'name' => 'Cardiac Ras',
+            'hsn_code' => '30049011',
             'status' => 'active',
         ]);
         $this->assertDatabaseHas('product_variants', [
@@ -334,7 +349,11 @@ class ShopifyAdminSyncTest extends TestCase
             'sku' => 'Cardiac Ras-1',
             'price' => 399,
         ]);
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
+        Http::assertSent(function ($request): bool {
+            return str_contains($request->url(), 'inventory_items.json')
+                && str_contains($request->url(), 'ids=123456');
+        });
         Http::assertNotSent(function ($request): bool {
             return str_contains($request->url(), 'inventory_levels.json');
         });
