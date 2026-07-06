@@ -22,6 +22,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -34,10 +35,27 @@ class IvrCallingController extends Controller
         $executiveUsers = $this->ivrStaffUsers($staffDataScope);
         $filters = $this->filters($request);
 
-        $calls = $this->filteredCallsQuery($filters, $staffDataScope)
+        // Fetch only the latest call per customer number so we don't list multiple rows
+        // for the same phone number. We first compute the latest ids per customer_number
+        // using the filtered base query, then load those calls with relations.
+        $baseQuery = $this->filteredCallsQuery($filters, $staffDataScope);
+
+        // Normalize phone formatting by removing +, spaces and dashes, then
+        // group by the last 10 digits so different formats of the same number
+        // are treated as the same customer number.
+        $phoneExpr = "RIGHT(REPLACE(REPLACE(REPLACE(COALESCE(customer_number, ''), '+', ''), '-', ''), ' ', ''), 10)";
+
+        $latestIds = (clone $baseQuery)
+            ->selectRaw('MAX(id) as id')
+            ->groupBy(DB::raw($phoneExpr))
+            ->pluck('id')
+            ->all();
+
+        $calls = IvrCall::query()
             ->with(['customer.orders.items', 'customer.addresses', 'order.items', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user'])
-            ->latest('started_at')
-            ->latest('id')
+            ->when(count($latestIds) > 0, fn (Builder $q) => $q->whereIn('id', $latestIds), fn (Builder $q) => $q->whereRaw('0 = 1'))
+            ->orderByDesc('started_at')
+            ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
 
@@ -61,7 +79,12 @@ class IvrCallingController extends Controller
      */
     private function filters(Request $request): array
     {
-        $status = $request->string('status')->toString();
+        $status = $request->query('status', $request->route('status') ?? '');
+        if ($status instanceof \Illuminate\Support\Stringable) {
+            $status = $status->toString();
+        }
+
+        $status = (string) $status;
         $allowedStatuses = [
             '',
             'queue_calls',
@@ -75,6 +98,10 @@ class IvrCallingController extends Controller
             'follow_up',
             'cancelled',
         ];
+
+        if ($status === '' && $request->routeIs('ecommerce.calling-queue')) {
+            $status = 'queue_calls';
+        }
 
         return [
             'status' => in_array($status, $allowedStatuses, true) ? $status : '',

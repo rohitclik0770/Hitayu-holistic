@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\IvrAgentProfile;
+use App\Models\User;
 use App\Models\WebhookLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -80,5 +82,66 @@ class IvrWebhookTest extends TestCase
         $this->assertSame('trace-123', data_get($log->headers, 'x-ivr-trace.0'));
         $this->assertSame('CALL-REF-POST', data_get($log->payload, 'RFN'));
         $this->assertSame($body, $log->raw_body);
+    }
+
+    public function test_public_ivr_webhook_prefers_caller_number_when_mobileno_is_did(): void
+    {
+        $user = User::factory()->create();
+        IvrAgentProfile::create([
+            'user_id' => $user->id,
+            'executive_number' => '9810244068',
+            'virtual_number' => '1206121321',
+            'is_available' => true,
+        ]);
+
+        $this->getJson('/webhook?'.http_build_query([
+            'mobileno' => '1206121321',
+            'CNUM' => '7388645993',
+            'VMN' => '8045678901',
+            'EXENO' => '9810244068',
+            'RFN' => 'CALL-DID-SWAP-1',
+            'STAT' => 'answered',
+        ]))->assertOk();
+
+        $this->assertDatabaseHas('ivr_calls', [
+            'call_reference' => 'CALL-DID-SWAP-1',
+            'customer_number' => '+917388645993',
+            'virtual_number' => '+918045678901',
+        ]);
+        $this->assertDatabaseHas('leads', [
+            'source' => 'ivr',
+            'source_reference' => 'CALL-DID-SWAP-1',
+            'phone' => '+917388645993',
+        ]);
+    }
+
+    public function test_public_ivr_webhook_does_not_use_known_did_as_customer_number(): void
+    {
+        $user = User::factory()->create();
+        IvrAgentProfile::create([
+            'user_id' => $user->id,
+            'executive_number' => '9810244068',
+            'virtual_number' => '1206121321',
+            'is_available' => true,
+        ]);
+
+        $this->getJson('/webhook?'.http_build_query([
+            'mobileno' => '1206121321',
+            'VMN' => '8045678901',
+            'EXENO' => '9810244068',
+            'RFN' => 'CALL-DID-ONLY-1',
+            'STAT' => 'answered',
+        ]))->assertOk();
+
+        $this->assertDatabaseHas('ivr_calls', [
+            'call_reference' => 'CALL-DID-ONLY-1',
+            'customer_number' => null,
+            'virtual_number' => '+918045678901',
+        ]);
+        $this->assertDatabaseMissing('leads', [
+            'source' => 'ivr',
+            'source_reference' => 'CALL-DID-ONLY-1',
+            'phone' => '+911206121321',
+        ]);
     }
 }

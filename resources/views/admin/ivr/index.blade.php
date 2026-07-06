@@ -126,6 +126,37 @@
             background: #fbfcff;
         }
 
+        .ivr-product-row .form-label {
+            margin-bottom: .35rem;
+            font-size: .88rem;
+            font-weight: 600;
+        }
+
+        .ivr-product-row .ivr-product-controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .75rem;
+            flex-wrap: wrap;
+        }
+
+        .ivr-product-row .ivr-product-controls .ivr-availability-pill {
+            min-width: 130px;
+            flex: 1 1 auto;
+        }
+
+        .ivr-product-row .ivr-remove-product {
+            min-width: 0;
+            padding: 0.55rem 0.8rem;
+        }
+
+        @media (max-width: 991.98px) {
+            .ivr-product-row .ivr-product-controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+        }
+
         .ivr-action-panel {
             border: 1px solid #dbe7ff;
             border-radius: 8px;
@@ -259,8 +290,8 @@
             width: 36px;
             height: 36px;
             border-radius: 8px;
-            color: #2563eb;
-            background: #eaf2ff;
+            color: var(--bs-primary);
+            background: rgba(var(--bs-primary-rgb), .08);
             font-size: 18px;
             flex-shrink: 0;
         }
@@ -294,6 +325,14 @@
 
         .ivr-products-toggle[aria-expanded="true"] .ti-chevron-down {
             transform: rotate(180deg);
+        }
+
+        .ivr-collapse-toggle .ti-chevron-down {
+            transition: transform 0.18s ease;
+        }
+
+        .ivr-rotated {
+            transform: rotate(180deg) !important;
         }
 
         .ivr-products-table-wrap {
@@ -472,7 +511,11 @@
                 <div class="ivr-filter-field">
                     <label class="form-label">Status</label>
                     <select name="status" class="form-select">
-                        <option value="">All Calls</option>
+                        @if (request()->routeIs('ecommerce.calling-queue'))
+                            <option value="queue_calls" @selected($filters['status'] === '' || $filters['status'] === 'queue_calls')>Queue Calls</option>
+                        @else
+                            <option value="" @selected($filters['status'] === '')>All Calls</option>
+                        @endif
                         <option value="queue_calls" @selected($filters['status'] === 'queue_calls')>Queue Calls</option>
                         <option value="missed" @selected($filters['status'] === 'missed')>Missed</option>
                         <option value="answered" @selected($filters['status'] === 'answered')>Answered</option>
@@ -576,7 +619,7 @@
                                 </div>
                                 <h5 class="mb-1">{{ $call->customer_number ?: 'Unknown Number' }}</h5>
                                 <div class="text-muted small">Ref: {{ $call->call_reference ?: '-' }}</div>
-                                <div class="text-muted small">Status: {{ str($call->status ?: 'received')->replace('_', ' ')->title() }}</div>
+                                <div class="text-muted small">Status: {{ str($call->status instanceof \BackedEnum ? $call->status->value : ($call->status ?: 'received'))->replace('_', ' ')->title() }}</div>
                             </div>
 
                             <div class="col-xl-3 col-md-6">
@@ -619,7 +662,7 @@
                                         @if ($paymentLink)
                                             <div class="text-muted mt-1">
                                                 Link: Rs. {{ number_format($paymentLinkAmount, 2) }}
-                                                <span class="text-capitalize">({{ str($paymentLink->status)->replace('_', ' ') }})</span>
+                                                <span class="text-capitalize">({{ str($paymentLink->status instanceof \BackedEnum ? $paymentLink->status->value : $paymentLink->status)->replace('_', ' ') }})</span>
                                             </div>
                                         @endif
                                         @if ($isPartialPayment)
@@ -645,34 +688,169 @@
                             </div>
                         </div>
 
-                        @if ($order)
-                            <div class="ivr-order-products mt-3">
-                                <div class="ivr-order-products__summary">
-                                    <div class="ivr-order-products__meta">
-                                        <span class="ivr-order-products__icon"><i class="ti ti-package"></i></span>
-                                        <div class="min-w-0">
-                                            <div class="ivr-order-products__title">
-                                                {{ $orderItemCount }} product{{ $orderItemCount === 1 ? '' : 's' }}
-                                                <span class="text-muted fw-normal">/ {{ number_format($orderQuantity) }} qty</span>
-                                            </div>
-                                            <div class="ivr-order-products__hint">
-                                                {{ $firstOrderItem?->name ?: 'No products added' }}
-                                                @if ($orderItemCount > 1)
-                                                    <span class="text-muted">+ {{ $orderItemCount - 1 }} more</span>
-                                                @endif
-                                            </div>
+                        @php
+                            $customerOrders = $customer?->orders?->sortByDesc(fn ($order) => $order->ordered_at)->values() ?? collect();
+                            $recentOrders = $customerOrders->take(3);
+                            $totalSpent = $customerOrders->sum(fn ($order) => (float) $order->grand_total);
+                            $customerAddresses = $customer?->addresses ?? collect();
+                            $customerSince = $customer?->created_at?->format('d M Y');
+                            $leadStatus = $call->outcome ? str($call->outcome)->replace('_', ' ')->title() : 'New call';
+                            $orderShippingAddress = $order?->shippingAddress;
+                            $orderStatus = $order?->status instanceof \BackedEnum ? $order->status->value : ($order?->status ?: 'pending');
+                            $paymentStatus = $order?->payment_status instanceof \BackedEnum ? $order->payment_status->value : ($order?->payment_status ?: 'pending');
+                            $orderSource = $order?->source ?: 'N/A';
+                            $orderChannel = $order?->channel?->name ?: 'N/A';
+                        @endphp
+
+                        <div class="row g-3 mt-3 ivr-customer-detail-panel">
+                            <div class="col-lg-4">
+                                <div class="card border-0 shadow-sm h-100">
+                                    <div class="card-header bg-white border-bottom-0 d-flex align-items-center justify-content-between">
+                                        <div>
+                                            <h6 class="mb-1">Customer Profile</h6>
+                                            <small class="text-muted">Complete customer summary</small>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-{{ $customer?->orders?->count() ? 'success' : 'primary' }}">{{ $customer ? 'Existing' : 'New' }}</span>
+                                            <button class="btn btn-sm btn-outline-secondary ivr-collapse-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#customerProfileCollapse{{ $call->id }}" aria-expanded="false" aria-controls="customerProfileCollapse{{ $call->id }}">
+                                                <i class="ti ti-chevron-down"></i>
+                                            </button>
                                         </div>
                                     </div>
-                                    <div class="d-flex align-items-center gap-2 flex-wrap justify-content-md-end">
-                                        <span class="badge bg-light text-dark border">Rs. {{ number_format($order->grand_total, 2) }}</span>
-                                        <button type="button" class="btn btn-sm btn-outline-primary ivr-products-toggle" data-bs-toggle="collapse" data-bs-target="#{{ $productsCollapseId }}" aria-expanded="false" aria-controls="{{ $productsCollapseId }}">
-                                            <span class="ivr-products-toggle-text">View products</span>
+                                    <div class="collapse" id="customerProfileCollapse{{ $call->id }}">
+                                        <div class="card-body">
+                                            <div class="fw-semibold fs-5">{{ $customer?->name ?? 'Unknown Customer' }}</div>
+                                            <div class="text-muted mb-3">{{ $customer?->email ?: 'Email not available' }}</div>
+                                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                                <span class="badge bg-light border text-dark">Phone: {{ $customer?->phone ?: $call->customer_number }}</span>
+                                                @if($customer?->alternate_phone)
+                                                    <span class="badge bg-light border text-dark">Alternate: {{ $customer->alternate_phone }}</span>
+                                                @endif
+                                            </div>
+                                            <div class="row g-2 mb-3">
+                                                <div class="col-6">
+                                                    <div class="text-muted small">Orders</div>
+                                                    <div class="fw-semibold">{{ $customerOrders->count() }}</div>
+                                                </div>
+                                                <div class="col-6">
+                                                    <div class="text-muted small">Total spent</div>
+                                                    <div class="fw-semibold">Rs. {{ number_format($totalSpent, 2) }}</div>
+                                                </div>
+                                            </div>
+                                            <div class="row g-2 mb-3">
+                                                <div class="col-6">
+                                                    <div class="text-muted small">Customer since</div>
+                                                    <div class="fw-semibold">{{ $customerSince ?: '-' }}</div>
+                                                </div>
+                                                <div class="col-6">
+                                                    <div class="text-muted small">Lead status</div>
+                                                    <div class="fw-semibold">{{ $leadStatus }}</div>
+                                                </div>
+                                            </div>
+                                            <div class="text-muted small">Reference: {{ $call->call_reference ?: '-' }}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-lg-4">
+                                <div class="card border-0 shadow-sm h-100">
+                                    <div class="card-header bg-white border-bottom-0 d-flex align-items-center justify-content-between">
+                                        <div>
+                                            <h6 class="mb-1">Recent Orders</h6>
+                                            <small class="text-muted">Latest customer orders</small>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-primary">{{ $customerOrders->count() }} total</span>
+                                            <button class="btn btn-sm btn-outline-secondary ivr-collapse-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#recentOrdersCollapse{{ $call->id }}" aria-expanded="false" aria-controls="recentOrdersCollapse{{ $call->id }}">
+                                                <i class="ti ti-chevron-down"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="collapse" id="recentOrdersCollapse{{ $call->id }}">
+                                        <div class="card-body">
+                                            @if($recentOrders->isEmpty())
+                                                <div class="text-muted">No previous orders found for this customer.</div>
+                                            @else
+                                                <ul class="list-group list-group-flush">
+                                                    @foreach($recentOrders as $recentOrder)
+                                                        <li class="list-group-item px-0 py-2 border-0">
+                                                            <a href="{{ route('orders.show', $recentOrder) }}" class="d-flex justify-content-between align-items-start text-decoration-none text-body">
+                                                                <div>
+                                                                    <div class="fw-semibold">{{ $recentOrder->order_number }}</div>
+                                                                    <div class="text-muted small">{{ $recentOrder->ordered_at?->format('d M Y') ?: '-' }}</div>
+                                                                </div>
+                                                                <div class="text-end">
+                                                                    <div class="badge bg-light text-dark border">Rs. {{ number_format($recentOrder->grand_total, 2) }}</div>
+                                                                    <div class="text-muted small mt-1">{{ str($recentOrder->status instanceof \BackedEnum ? $recentOrder->status->value : ($recentOrder->status ?: 'pending'))->replace('_', ' ')->title() }}</div>
+                                                                </div>
+                                                            </a>
+                                                        </li>
+                                                    @endforeach
+                                                </ul>
+                                                @if($customerOrders->count() > 3)
+                                                    <div class="text-end mt-2">
+                                                        <span class="text-muted small">Showing 3 of {{ $customerOrders->count() }} orders</span>
+                                                    </div>
+                                                @endif
+                                            @endif
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-lg-4">
+                                <div class="card border-0 shadow-sm h-100">
+                                    <div class="card-header bg-white border-bottom-0 d-flex align-items-center justify-content-between">
+                                        <div>
+                                            <h6 class="mb-1">Addresses</h6>
+                                            <small class="text-muted">Customer shipping & billing addresses</small>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-secondary">{{ $customerAddresses->count() }}</span>
+                                            <button class="btn btn-sm btn-outline-secondary ivr-collapse-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#addressesCollapse{{ $call->id }}" aria-expanded="false" aria-controls="addressesCollapse{{ $call->id }}">
+                                                <i class="ti ti-chevron-down"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="collapse" id="addressesCollapse{{ $call->id }}">
+                                        <div class="card-body">
+                                            @if($customerAddresses->isEmpty())
+                                                <div class="text-muted">No saved addresses for this customer.</div>
+                                            @else
+                                                @foreach($customerAddresses->take(2) as $address)
+                                                    <div class="mb-3">
+                                                        <div class="fw-semibold small">{{ ucfirst($address->label ?: 'Address') }}</div>
+                                                        <div class="text-muted small">
+                                                            {{ $address->address1 }}{{ $address->address2 ? ', '.$address->address2 : '' }}<br>
+                                                            {{ $address->city }}, {{ $address->state }} {{ $address->pincode }}
+                                                        </div>
+                                                    </div>
+                                                @endforeach
+                                                @if($customerAddresses->count() > 2)
+                                                    <div class="text-muted small">Showing 2 of {{ $customerAddresses->count() }} addresses</div>
+                                                @endif
+                                            @endif
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if ($order)
+                            <div class="card border-0 shadow-sm mt-3">
+                                <div class="card-header bg-white border-bottom-0 d-flex align-items-center justify-content-between">
+                                    <div>
+                                        <h6 class="mb-1">Order Products</h6>
+                                        <small class="text-muted">All line items for this order</small>
+                                    </div>
+                                        <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-light text-dark border">{{ $orderItemCount }} item{{ $orderItemCount === 1 ? '' : 's' }}</span>
+                                        <button class="btn btn-sm btn-outline-secondary ivr-collapse-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#orderProductsCollapse{{ $call->id }}" aria-expanded="false" aria-controls="orderProductsCollapse{{ $call->id }}">
                                             <i class="ti ti-chevron-down"></i>
                                         </button>
                                     </div>
                                 </div>
-                                <div class="collapse" id="{{ $productsCollapseId }}">
-                                    <div class="ivr-products-table-wrap">
+                                <div class="collapse" id="orderProductsCollapse{{ $call->id }}">
+                                    <div class="card-body">
                                         <div class="table-responsive">
                                             <table class="table table-sm table-bordered mb-0 ivr-products-table">
                                                 <thead class="table-light">
@@ -822,6 +1000,7 @@
                 'product_variant_id' => $item->product_variant_id,
                 'quantity' => $item->quantity,
                 'unit_price' => (float) $item->unit_price,
+                'discount' => (float) data_get($item->raw_payload, 'discount_percent', 0),
                 'sku' => $item->sku,
             ])->values()->all() ?: [];
         @endphp
@@ -1076,6 +1255,15 @@
                 $toggle.find('.ivr-products-toggle-text').text(isOpening ? 'Hide products' : 'View products');
             });
 
+            // Rotate chevrons and update aria-expanded for all collapsible panels created for call details
+            jQuery('.collapse[id*="Collapse"]').on('show.bs.collapse hide.bs.collapse', function (event) {
+                const isOpening = event.type === 'show';
+                const $btn = jQuery('[data-bs-target="#' + this.id + '"]');
+
+                $btn.attr('aria-expanded', isOpening ? 'true' : 'false');
+                $btn.find('i.ti-chevron-down').toggleClass('ivr-rotated', isOpening);
+            });
+
             function findProduct(id) {
                 return catalog.find((product) => String(product.id) === String(id));
             }
@@ -1127,32 +1315,41 @@
             }
 
             function syncTotals(form) {
-                const subtotal = Array.from(form.querySelectorAll('.ivr-product-row')).reduce((sum, row) => {
+                const grossSubtotal = Array.from(form.querySelectorAll('.ivr-product-row')).reduce((sum, row) => {
                     const quantity = Math.max(1, Number.parseInt(row.querySelector('.ivr-quantity-input')?.value || '1', 10));
                     const price = Number.parseFloat(row.querySelector('.ivr-unit-price-input')?.value || '0');
                     return sum + (quantity * price);
                 }, 0);
-                const totals = orderTotals(subtotal);
+                const itemDiscountTotal = Array.from(form.querySelectorAll('.ivr-product-row')).reduce((sum, row) => {
+                    const quantity = Math.max(1, Number.parseInt(row.querySelector('.ivr-quantity-input')?.value || '1', 10));
+                    const price = Number.parseFloat(row.querySelector('.ivr-unit-price-input')?.value || '0');
+                    const percent = Math.max(0, Math.min(100, Number.parseFloat(row.querySelector('.ivr-discount-input')?.value || '0')));
+                    return sum + Math.round((quantity * price) * (percent / 100) * 100) / 100;
+                }, 0);
+                const netSubtotal = Math.max(0, grossSubtotal - itemDiscountTotal);
+                const totals = orderTotals(netSubtotal);
                 const subtotalEl = form.querySelector('.ivr-order-subtotal');
                 const discountEl = form.querySelector('.ivr-order-discount');
                 const totalEl = form.querySelector('.ivr-order-total');
                 const amountInput = form.querySelector('.ivr-amount-input');
                 const action = form.querySelector('.ivr-action-select')?.value;
+                const totalDiscount = Math.min(grossSubtotal, itemDiscountTotal + totals.discount);
+                const finalTotal = Math.max(0, grossSubtotal - totalDiscount);
 
                 if (subtotalEl) {
-                    subtotalEl.textContent = money(totals.subtotal);
+                    subtotalEl.textContent = money(grossSubtotal);
                 }
 
                 if (discountEl) {
-                    discountEl.textContent = money(totals.discount);
+                    discountEl.textContent = money(totalDiscount);
                 }
 
                 if (totalEl) {
-                    totalEl.textContent = money(totals.total);
+                    totalEl.textContent = money(finalTotal);
                 }
 
                 if (amountInput && action !== 'partial_payment') {
-                    amountInput.value = money(totals.total);
+                    amountInput.value = money(finalTotal);
                 }
 
                 syncPartialMinimum(form);
@@ -1351,7 +1548,7 @@
                             '<label class="form-label">Variant</label>' +
                             '<select name="product_items[' + index + '][product_variant_id]" class="form-select ivr-variant-select"><option value="">Select variant</option></select>' +
                         '</div>' +
-                        '<div class="col-lg-1 col-md-3">' +
+                        '<div class="col-lg-1 col-md-2">' +
                             '<label class="form-label">Qty</label>' +
                             '<input type="number" name="product_items[' + index + '][quantity]" class="form-control ivr-quantity-input" value="' + (values.quantity || 1) + '" min="1">' +
                         '</div>' +
@@ -1359,13 +1556,16 @@
                             '<label class="form-label">Unit Price</label>' +
                             '<input type="number" name="product_items[' + index + '][unit_price]" class="form-control ivr-unit-price-input" value="' + money(values.unit_price || 0) + '" min="0" step="0.01">' +
                         '</div>' +
-                        '<div class="col-lg-2 col-md-4">' +
-                            '<label class="form-label">Availability</label>' +
-                            '<div class="ivr-availability-pill ivr-availability-status"><i class="ti ti-info-circle"></i><span>Select variant</span></div>' +
-                            '<input type="hidden" name="product_items[' + index + '][sku]" class="ivr-sku-input" value="' + (values.sku || '') + '">' +
+                        '<div class="col-lg-1 col-md-2">' +
+                            '<label class="form-label">Discount (%)</label>' +
+                            '<input type="number" name="product_items[' + index + '][discount]" class="form-control ivr-discount-input" value="' + money(values.discount || 0) + '" min="0" max="100" step="0.01">' +
                         '</div>' +
-                        '<div class="col-lg-1 col-md-2 text-end">' +
-                            '<button type="button" class="btn btn-light ivr-remove-product" aria-label="Remove product"><i class="ti ti-trash"></i></button>' +
+                        '<div class="col-lg-2 col-md-4 d-flex align-items-center justify-content-between gap-2">' +
+                            '<div class="ivr-availability-pill ivr-availability-status flex-shrink-1"><i class="ti ti-info-circle"></i><span>Select variant</span></div>' +
+                            '<div class="d-flex align-items-center flex-shrink-0">' +
+                                '<input type="hidden" name="product_items[' + index + '][sku]" class="ivr-sku-input" value="' + (values.sku || '') + '">' +
+                                '<button type="button" class="btn btn-outline-secondary ivr-remove-product" aria-label="Remove product"><i class="ti ti-trash"></i></button>' +
+                            '</div>' +
                         '</div>' +
                     '</div>';
 
@@ -1374,6 +1574,7 @@
                 bindSelectChange(row.querySelector('.ivr-variant-select'), () => syncVariant(row));
                 row.querySelector('.ivr-quantity-input').addEventListener('input', () => syncTotals(form));
                 row.querySelector('.ivr-unit-price-input').addEventListener('input', () => syncTotals(form));
+                row.querySelector('.ivr-discount-input').addEventListener('input', () => syncTotals(form));
                 row.querySelector('.ivr-remove-product').addEventListener('click', () => {
                     row.remove();
                     if (!container.querySelector('.ivr-product-row')) {

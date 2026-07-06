@@ -12,7 +12,7 @@
 
     <div class="row g-4 mb-4">
         <div class="col-xl-5">
-            <div class="card channel-hero h-100" style="--channel-start:#0891b2;--channel-end:#2563eb">
+            <div class="card channel-hero h-100" style="--channel-start:#0891b2;--channel-end:var(--bs-primary)">
                 <div class="card-body d-flex align-items-center gap-4">
                     <div class="channel-hero-icon"><i class="ti ti-headset"></i></div>
                     <div>

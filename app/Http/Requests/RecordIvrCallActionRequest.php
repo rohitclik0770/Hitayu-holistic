@@ -39,6 +39,7 @@ class RecordIvrCallActionRequest extends FormRequest
             'product_items.*.sku' => ['nullable', 'string', 'max:100'],
             'product_items.*.quantity' => ['nullable', 'integer', 'min:1'],
             'product_items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
+            'product_items.*.discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'amount' => ['nullable', 'numeric'],
             'address1' => ['nullable', 'string', 'max:255'],
             'address2' => ['nullable', 'string', 'max:255'],
