@@ -7,6 +7,7 @@ use App\Models\NotificationLog;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Throwable;
 
 class NotificationService
@@ -132,7 +133,7 @@ class NotificationService
             'type' => 'text',
             'contacts' => $contacts,
             'senderid' => $config['sender'],
-            'msg' => $this->messageText($log),
+            'msg' => $this->messageText($log, true),
             'pe_id' => $config['pe_id'],
         ];
 
@@ -185,10 +186,11 @@ class NotificationService
         return $log;
     }
 
-    private function messageText(NotificationLog $log): string
+    private function messageText(NotificationLog $log, bool $truncateProductName = false): string
     {
         $customerName = (string) data_get($log->payload, 'customer_name', $log->customer?->name ?: 'Customer');
         $productName = (string) data_get($log->payload, 'product_name', 'your order');
+        $productName = $truncateProductName ? Str::limit($productName, 50, '...') : $productName;
         $referenceNumber = (string) data_get($log->payload, 'reference_number', $log->order?->order_number ?: data_get($log->payload, 'order_number', 'your order'));
         $amount = $this->amountText(data_get($log->payload, 'amount', 0));
         $link = (string) data_get($log->payload, 'payment_link');

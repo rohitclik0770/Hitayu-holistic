@@ -21,6 +21,7 @@ use App\Services\PaymentGatewayService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class PaymentGatewayTest extends TestCase
@@ -506,6 +507,59 @@ class PaymentGatewayTest extends TestCase
             && $request['messaging_product'] === 'whatsapp'
             && $request['to'] === '919810244068'
             && str_contains($request['text']['body'], 'https://example.test/pay'));
+    }
+
+    public function test_sms_payment_link_notification_truncates_long_product_name(): void
+    {
+        config([
+            'services.smswala.url' => 'https://sms.test/send',
+            'services.smswala.key' => 'sms-key',
+            'services.smswala.campaign' => 'campaign',
+            'services.smswala.routeid' => '1',
+            'services.smswala.sender' => 'HITAYU',
+            'services.smswala.pe_id' => 'pe-1',
+            'services.smswala.templates.payment_link' => 'template',
+        ]);
+
+        Http::fake([
+            'https://sms.test/send' => Http::response('SUCCESS', 200),
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'SMS Customer',
+            'phone' => '+919810244068',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'order_number' => '#SMS-1',
+            'grand_total' => 499.00,
+            'currency' => 'INR',
+        ]);
+        $productName = str_repeat('A', 51);
+        $log = NotificationLog::create([
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'channel' => 'sms',
+            'event' => 'payment_link',
+            'recipient' => '+919810244068',
+            'status' => 'queued',
+            'payload' => [
+                'customer_name' => 'SMS Customer',
+                'product_name' => $productName,
+                'reference_number' => '#SMS-1',
+                'amount' => 499.00,
+                'payment_link' => 'https://example.test/pay',
+            ],
+        ]);
+
+        app(SendNotificationJob::class, ['notificationLogId' => $log->id])->handle(app(NotificationService::class));
+
+        $this->assertDatabaseHas('notification_logs', [
+            'id' => $log->id,
+            'status' => 'sent',
+        ]);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://sms.test/send'
+            && str_contains($request['msg'], Str::limit($productName, 50, '...')));
     }
 
     public function test_cashfree_webhook_requires_valid_signature(): void
