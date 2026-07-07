@@ -192,6 +192,7 @@ class NotificationService
         $referenceNumber = (string) data_get($log->payload, 'reference_number', $log->order?->order_number ?: data_get($log->payload, 'order_number', 'your order'));
         $amount = $this->amountText(data_get($log->payload, 'amount', 0));
         $link = (string) data_get($log->payload, 'payment_link');
+        $link = preg_replace('#^https?://#', '', $link);
 
         return "Hi {$customerName}, your order for {$productName} has been placed successfully. To complete it, please make the payment. Ref No: {$referenceNumber} Amount: Rs.{$amount} Pay Now: {$link} Hitayu Holistic Healthcare";
     }
