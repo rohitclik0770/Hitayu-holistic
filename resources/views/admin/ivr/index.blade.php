@@ -938,7 +938,6 @@
                         <div class="min-w-0">
                             <p class="mb-1">{{ $label }}</p>
                             <h5 class="mb-0">{{ number_format($value) }}</h5>
-                            <small>{{ $hint }}</small>
                         </div>
                     </div>
                 </div>
