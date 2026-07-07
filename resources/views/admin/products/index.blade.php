@@ -212,9 +212,9 @@
                                     ->map(fn ($variant) => [
                                         'name' => $variant->name ?: 'Default variant',
                                         'sku' => $variant->sku,
-                                        'hsn_code' => $variant->hsn_code,
-                                        'gst_rate' => $variant->gst_rate,
-                                        'tax_included' => $variant->tax_included,
+                                        'hsn_code' => $variant->hsn_code ?: $product->hsn_code,
+                                        'gst_rate' => $variant->gst_rate ?? $product->gst_rate ?? $defaults['gst_rate'],
+                                        'tax_included' => $variant->tax_included ?? $product->tax_included ?? $defaults['tax_included'],
                                         'shopify_variant_id' => $variant->shopify_variant_id,
                                         'price' => number_format((float) $variant->price, 2),
                                         'currency' => data_get($variant->meta, 'price.currencyCode') ?: $currency,

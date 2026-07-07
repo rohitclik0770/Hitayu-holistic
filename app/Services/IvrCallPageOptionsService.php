@@ -12,12 +12,15 @@ class IvrCallPageOptionsService
 {
     public function productCatalog(): array
     {
+        $defaultGstRate = $this->defaultGstRate();
+        $defaultTaxIncluded = $this->defaultTaxIncluded();
+
         return Product::query()
             ->with(['variants' => fn ($query) => $query->orderBy('name')->orderBy('id')])
             ->where('status', 'active')
             ->orderBy('name')
             ->get()
-            ->map(function (Product $product): array {
+            ->map(function (Product $product) use ($defaultGstRate, $defaultTaxIncluded): array {
                 $variants = $product->variants
                     ->filter(fn (ProductVariant $variant): bool => $this->variantAvailableForSale($variant))
                     ->map(fn (ProductVariant $variant): array => [
@@ -27,6 +30,8 @@ class IvrCallPageOptionsService
                         'price' => (float) $variant->price,
                         'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
                         'available' => true,
+                        'gst_rate' => (float) ($variant->gst_rate ?? $product->gst_rate ?? $defaultGstRate),
+                        'tax_included' => (bool) ($variant->tax_included ?? $product->tax_included ?? $defaultTaxIncluded),
                     ])
                     ->values()
                     ->all();
@@ -82,5 +87,15 @@ class IvrCallPageOptionsService
     {
         return (int) data_get($variant->meta, 'quantity_available', 0) > 0
             && ! in_array(data_get($variant->meta, 'available_for_sale', true), [false, 0, '0', 'false'], true);
+    }
+
+    private function defaultGstRate(): float
+    {
+        return (float) app(IntegrationSettingsService::class)->value('product_catalog', 'default_gst_rate', '0');
+    }
+
+    private function defaultTaxIncluded(): bool
+    {
+        return app(IntegrationSettingsService::class)->value('product_catalog', 'default_tax_included', 'excluded') === 'included';
     }
 }

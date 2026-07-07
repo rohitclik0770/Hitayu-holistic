@@ -40,6 +40,7 @@ class CrmPermissionSeeder extends Seeder
             'leads.shopify.view' => ['Leads', 'View Shopify leads'],
             'leads.followups.manage' => ['Leads', 'Manage follow-ups'],
             'masters.lead_statuses' => ['Masters', 'Manage lead statuses'],
+            'employee.attendance' => ['Employee', 'Punch attendance and view own attendance history'],
         ];
 
         $adminRoles = collect([
@@ -61,6 +62,15 @@ class CrmPermissionSeeder extends Seeder
             ->whereIn('name', ['dashboard.view', 'orders.view', 'leads.view', 'leads.ivr.view', 'leads.followups.manage'])
             ->pluck('id')
             ->whenNotEmpty(fn ($permissionIds) => $orderStaffRole->permissions()->syncWithoutDetaching($permissionIds->all()));
+
+        // Attendance punching applies to every employee regardless of function, so grant it
+        // to every role that already exists rather than only the admin/order-staff roles above.
+        Permission::query()
+            ->where('name', 'employee.attendance')
+            ->pluck('id')
+            ->whenNotEmpty(function ($permissionIds): void {
+                Role::all()->each(fn (Role $role) => $role->permissions()->syncWithoutDetaching($permissionIds->all()));
+            });
 
         foreach ([
             ['whatsapp', 'order_created', 'Order Created', 'Thank you for your order {{ order_number }}. Our team will verify it shortly.'],

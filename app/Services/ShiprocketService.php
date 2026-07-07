@@ -453,11 +453,11 @@ class ShiprocketService
 
     private function shiprocketOrderDiscount(Order $order): float
     {
-        if ($this->paymentMethod($order) !== 'COD') {
-            return 0.0;
-        }
-
-        return round(max(0, (float) data_get($order->raw_payload, 'partial_paid_amount', 0)), 2);
+        // Shiprocket's order-level "total_discount" is used here to represent the amount
+        // already collected from the customer (e.g. a partial prepaid amount before the
+        // COD balance handoff), so the COD collection agent doesn't re-collect it. The
+        // merchandise discount itself is already carried per-line-item in order_items[].discount.
+        return round(max(0, (float) data_get($order->raw_payload, 'partial_paid_amount', 0.0)), 2);
     }
 
     private function orderWeight(Order $order): float

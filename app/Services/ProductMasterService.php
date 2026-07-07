@@ -69,7 +69,7 @@ class ProductMasterService
         $settings = app(IntegrationSettingsService::class);
 
         return [
-            'gst_rate' => (float) $settings->value('product_catalog', 'default_gst_rate', '5'),
+            'gst_rate' => (float) $settings->value('product_catalog', 'default_gst_rate', '0'),
             'tax_included' => $settings->value('product_catalog', 'default_tax_included', 'excluded') === 'included',
         ];
     }

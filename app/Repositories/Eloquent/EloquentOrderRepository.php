@@ -64,6 +64,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
                 'ivrCalls' => fn ($query) => $query->with('assignee')->latest('id'),
             ])
             ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
+            ->when($filters->customerId, fn (Builder $query, int $customerId): Builder => $query->where('customer_id', $customerId))
             ->when($filters->search, function (Builder $query, string $search): void {
                 $query->where(function (Builder $query) use ($search): void {
                     $query

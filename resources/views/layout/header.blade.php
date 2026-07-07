@@ -682,6 +682,7 @@
         $canViewLeads = user_can('leads.view');
         $canCreateLeads = user_can('leads.create');
         $canViewIvrLeads = user_can(['leads.ivr.view', 'leads.view']);
+        $ivrCurrentStatus = request()->routeIs('ecommerce.calling-queue') ? (request()->query('status') ?: 'queue_calls') : null;
         $canViewShopifyLeads = user_can(['leads.shopify.view', 'leads.view']);
         $canManageLeadStatuses = user_can('masters.lead_statuses');
         $canViewOrders = user_can('orders.view');
@@ -850,7 +851,7 @@
                     @if ($canUseAttendance)
                         <li class="nav-item">
                             <form action="{{ route('attendance.punch') }}" method="POST"
-                                class="d-inline attendance-punch-form">
+                                class="d-inline attendance-punch-form" id="attendancePunchForm">
                                 @csrf
                                 <input type="hidden" name="type" value="{{ $attendanceButtonType }}">
                                 <input type="hidden" name="latitude" class="attendanceLatitude">
@@ -859,8 +860,10 @@
                                 <input type="hidden" name="source" value="crm">
                                 <input type="hidden" name="location_name" class="attendanceLocationName"
                                     value="Browser Geolocation">
-                                <button type="submit"
+                                <input type="hidden" name="photo" class="attendancePhotoInput">
+                                <button type="button"
                                     class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                                    data-bs-toggle="modal" data-bs-target="#attendancePunchModal"
                                     {{ $attendanceButtonDisabled ? 'disabled' : '' }}>
                                     <i class="ti ti-circle-plus"></i>{{ $attendanceButtonLabel }}
                                 </button>
@@ -1218,10 +1221,10 @@
                                             class="ti ti-headset fs-16 me-2"></i><span>IVR Calling</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        <li><a href="{{ route('ecommerce.calling-queue') }}">Calling Queue</a></li>
-                                        <li><a href="{{ route('ecommerce.calling-queue', ['status' => 'answered']) }}">Call answered</a></li>
-                                        <li><a href="{{ route('ecommerce.calling-queue', ['status' => 'handled']) }}">Call History</a></li>
-                                          <li><a href="{{ route('ecommerce.calling-queue', ['status' => 'follow_up']) }}">Follow up</a></li>
+                                        <li><a class="{{ $ivrCurrentStatus === 'queue_calls' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue') }}">Calling Queue</a></li>
+                                        <li><a class="{{ $ivrCurrentStatus === 'answered' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', ['status' => 'answered']) }}">Call answered</a></li>
+                                        <li><a class="{{ $ivrCurrentStatus === 'handled' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', ['status' => 'handled']) }}">Call History</a></li>
+                                        <li><a class="{{ $ivrCurrentStatus === 'follow_up' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', ['status' => 'follow_up']) }}">Follow up</a></li>
                                     </ul>
                                 </li>
                                 @endif
@@ -1277,6 +1280,12 @@
                                         <li><a href="{{ route('settings.integrations') }}">Integration Settings</a></li>
                                         @endif
                                     </ul>
+                                </li>
+                                @endif
+                                @if ($canUseAttendance)
+                                <li data-section="all sales ecommerce shiprocket inventory integrations masters">
+                                    <a href="{{ route('attendance') }}"><i
+                                            class="ti ti-fingerprint fs-16 me-2"></i><span>Attendance</span></a>
                                 </li>
                                 @endif
                                 <li data-section="all sales ecommerce shiprocket inventory integrations masters">
@@ -1427,39 +1436,187 @@
                     e.stopPropagation();
                 });
 
-                $('.attendance-punch-form').on('submit', function(e) {
-                    e.preventDefault();
+                (function () {
+                    const modalEl = document.getElementById('attendancePunchModal');
 
-                    if (!navigator.geolocation) {
-                        alert('Geolocation is not supported by this browser.');
+                    if (!modalEl) {
                         return;
                     }
 
-                    const form = this;
-                    const button = form.querySelector('button[type="submit"]');
+                    const form = document.getElementById('attendancePunchForm');
+                    const video = document.getElementById('attendanceVideo');
+                    const photoPreview = document.getElementById('attendancePhotoPreview');
+                    const canvas = document.getElementById('attendanceCanvas');
+                    const statusEl = document.getElementById('attendancePunchStatus');
+                    const captureBtn = document.getElementById('attendanceCaptureBtn');
+                    const retakeBtn = document.getElementById('attendanceRetakeBtn');
+                    const confirmBtn = document.getElementById('attendanceConfirmBtn');
 
-                    if (button) {
-                        button.disabled = true;
+                    let mediaStream = null;
+                    let capturedPhoto = null;
+                    let capturedPosition = null;
+
+                    function setStatus(message, isError) {
+                        statusEl.textContent = message || '';
+                        statusEl.classList.toggle('text-danger', Boolean(isError));
+                        statusEl.classList.toggle('text-muted', !isError);
                     }
 
-                    navigator.geolocation.getCurrentPosition(
-                        function(position) {
-                            $(form).find('.attendanceLatitude').val(position.coords.latitude);
-                            $(form).find('.attendanceLongitude').val(position.coords.longitude);
-                            $(form).find('.attendanceAccuracy').val(position.coords.accuracy || '');
-                            form.submit();
-                        },
-                        function() {
-                            if (button) {
-                                button.disabled = false;
-                            }
-                            alert('Please allow location access to punch attendance.');
-                        }, {
-                            enableHighAccuracy: true,
-                            timeout: 10000,
-                            maximumAge: 0
+                    function stopCamera() {
+                        if (mediaStream) {
+                            mediaStream.getTracks().forEach((track) => track.stop());
+                            mediaStream = null;
                         }
-                    );
-                });
+                    }
+
+                    function startCamera() {
+                        captureBtn.disabled = true;
+
+                        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                            setStatus('Camera access is not supported in this browser.', true);
+                            return;
+                        }
+
+                        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+                            .then(function (stream) {
+                                mediaStream = stream;
+                                video.srcObject = stream;
+                                captureBtn.disabled = false;
+                            })
+                            .catch(function () {
+                                setStatus('Please allow camera access to punch attendance.', true);
+                            });
+                    }
+
+                    function requestLocation(onSuccess) {
+                        if (!navigator.geolocation) {
+                            setStatus('Geolocation is not supported by this browser.', true);
+                            return;
+                        }
+
+                        navigator.geolocation.getCurrentPosition(
+                            function (position) {
+                                capturedPosition = {
+                                    latitude: position.coords.latitude,
+                                    longitude: position.coords.longitude,
+                                    accuracy: position.coords.accuracy || '',
+                                };
+                                if (onSuccess) {
+                                    onSuccess();
+                                }
+                            },
+                            function () {
+                                setStatus('Please allow location access to punch attendance.', true);
+                            }, {
+                                enableHighAccuracy: true,
+                                timeout: 10000,
+                                maximumAge: 0,
+                            }
+                        );
+                    }
+
+                    function resetModalState() {
+                        capturedPhoto = null;
+                        capturedPosition = null;
+                        video.classList.remove('d-none');
+                        photoPreview.classList.add('d-none');
+                        captureBtn.classList.remove('d-none');
+                        retakeBtn.classList.add('d-none');
+                        confirmBtn.classList.add('d-none');
+                        confirmBtn.disabled = true;
+                        setStatus('');
+                    }
+
+                    modalEl.addEventListener('shown.bs.modal', function () {
+                        resetModalState();
+                        startCamera();
+                        requestLocation();
+                    });
+
+                    modalEl.addEventListener('hidden.bs.modal', function () {
+                        stopCamera();
+                        resetModalState();
+                    });
+
+                    captureBtn.addEventListener('click', function () {
+                        canvas.width = video.videoWidth;
+                        canvas.height = video.videoHeight;
+                        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+                        capturedPhoto = canvas.toDataURL('image/jpeg', 0.85);
+
+                        photoPreview.src = capturedPhoto;
+                        photoPreview.classList.remove('d-none');
+                        video.classList.add('d-none');
+                        stopCamera();
+
+                        captureBtn.classList.add('d-none');
+                        retakeBtn.classList.remove('d-none');
+                        confirmBtn.classList.remove('d-none');
+
+                        setStatus('Confirming location...');
+                        requestLocation(function () {
+                            confirmBtn.disabled = false;
+                            setStatus('Ready to confirm.');
+                        });
+                    });
+
+                    retakeBtn.addEventListener('click', function () {
+                        capturedPhoto = null;
+                        photoPreview.classList.add('d-none');
+                        video.classList.remove('d-none');
+                        captureBtn.classList.remove('d-none');
+                        retakeBtn.classList.add('d-none');
+                        confirmBtn.classList.add('d-none');
+                        confirmBtn.disabled = true;
+                        setStatus('');
+                        startCamera();
+                    });
+
+                    confirmBtn.addEventListener('click', function () {
+                        if (!capturedPhoto || !capturedPosition) {
+                            return;
+                        }
+
+                        confirmBtn.disabled = true;
+                        $(form).find('.attendancePhotoInput').val(capturedPhoto);
+                        $(form).find('.attendanceLatitude').val(capturedPosition.latitude);
+                        $(form).find('.attendanceLongitude').val(capturedPosition.longitude);
+                        $(form).find('.attendanceAccuracy').val(capturedPosition.accuracy);
+                        stopCamera();
+                        form.submit();
+                    });
+                })();
             });
         </script>
+
+        @if ($canUseAttendance)
+            <div class="modal fade" id="attendancePunchModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title">{{ $attendanceButtonLabel }} - Face Verification</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body text-center">
+                            <p class="text-muted small mb-3">We need your camera and location to verify your attendance.</p>
+                            <video id="attendanceVideo" autoplay playsinline muted style="width:100%;max-width:360px;border-radius:12px;background:#000;"></video>
+                            <img id="attendancePhotoPreview" class="d-none" style="width:100%;max-width:360px;border-radius:12px;" alt="Captured attendance photo">
+                            <canvas id="attendanceCanvas" class="d-none"></canvas>
+                            <div id="attendancePunchStatus" class="small mt-3 text-muted"></div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                            <button type="button" class="btn btn-outline-secondary d-none" id="attendanceRetakeBtn">
+                                <i class="ti ti-refresh me-1"></i>Retake
+                            </button>
+                            <button type="button" class="btn btn-primary" id="attendanceCaptureBtn" disabled>
+                                <i class="ti ti-camera me-1"></i>Capture Photo
+                            </button>
+                            <button type="button" class="btn btn-success d-none" id="attendanceConfirmBtn" disabled>
+                                <i class="ti ti-circle-check me-1"></i>Confirm Punch
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif

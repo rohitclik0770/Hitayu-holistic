@@ -50,7 +50,7 @@ class IvrCallingController extends Controller
             ->all();
 
         $calls = IvrCall::query()
-            ->with(['customer.orders.items', 'customer.addresses', 'order.items', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user'])
+            ->with(['customer.orders.items', 'customer.addresses', 'order.items.product', 'order.items.productVariant', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user'])
             ->when(count($latestIds) > 0, fn (Builder $q) => $q->whereIn('id', $latestIds), fn (Builder $q) => $q->whereRaw('0 = 1'))
             ->orderByDesc('started_at')
             ->orderByDesc('id')
@@ -156,7 +156,10 @@ class IvrCallingController extends Controller
      */
     private function queueSummary(array $filters, StaffDataScopeService $staffDataScope, Collection $executiveUserIds): array
     {
-        $calls = $this->filteredCallsQuery($filters, $staffDataScope);
+        // Each card represents its own status bucket, so the summary must ignore the
+        // currently selected status filter (it would otherwise intersect with every
+        // bucket and make most cards read 0) while still respecting executive/date filters.
+        $calls = $this->filteredCallsQuery(['status' => ''] + $filters, $staffDataScope);
         $actionCount = fn (array|string $actions): int => (clone $calls)
             ->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', (array) $actions))
             ->count();

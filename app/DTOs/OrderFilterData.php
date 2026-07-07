@@ -8,6 +8,7 @@ final readonly class OrderFilterData
 {
     public function __construct(
         public ?string $search,
+        public ?int $customerId,
         public ?string $status,
         public ?string $paymentStatus,
         public ?string $recoveryType,
@@ -20,6 +21,7 @@ final readonly class OrderFilterData
     {
         return new self(
             search: $request->filled('search') ? $request->string('search')->toString() : null,
+            customerId: $request->filled('customer_id') && is_numeric($request->input('customer_id')) ? (int) $request->input('customer_id') : null,
             status: $request->filled('status') ? $request->string('status')->toString() : null,
             paymentStatus: $request->filled('payment_status') ? $request->string('payment_status')->toString() : null,
             recoveryType: $request->filled('recovery_type') ? $request->string('recovery_type')->toString() : null,

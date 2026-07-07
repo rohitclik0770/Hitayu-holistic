@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AttendanceController;
 use App\Http\Controllers\Admin\ChannelDashboardController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\ErpModuleController;
@@ -114,18 +115,21 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::get('/logout', [LoginController::class, 'logout'])->name('logout');
 
+    Route::get('/attendance', [AttendanceController::class, 'index'])->middleware('permission:employee.attendance')->name('attendance');
+    Route::post('/attendance/punch', [AttendanceController::class, 'punch'])->middleware('permission:employee.attendance')->name('attendance.punch');
+
     Route::redirect('/inventory-dashboard', '/admin/inventory/dashboard')->name('inventory-dashboard');
     Route::view('/service-dashboard', 'crm.placeholder', ['title' => 'Service Dashboard'])->name('service-dashboard');
 
     $placeholderRoutes = [
-        'attendance.punch', 'coordinator', 'vp', 'saleManager', 'staff', 'designations', 'settings',
+        'coordinator', 'vp', 'saleManager', 'staff', 'designations', 'settings',
         'officeTeams', 'clients', 'dealer-category', 'dealers', 'partner-types', 'business-category', 'department',
         'property-stage', 'source', 'property-category', 'property-sub-category', 'leadStatus', 'vendor',
         'amc-package', 'type-of-service', 'service-checklist', 'vehicle-master', 'product-category',
         'product-sub-category', 'product-uom', 'bom-products', 'generate-po', 'inward-stock',
         'inward-report', 'leads-by-status', 'quotes', 'view-quotes', 'view-requested-pi', 'view-generated-pi',
         'createOrder', 'sale-return', 'service-requests', 'service-add', 'complaints', 'expense',
-        'current-stock', 'defective-stock', 'inventory-transfer', 'inventory-challans', 'attendance', 'attendance.map',
+        'current-stock', 'defective-stock', 'inventory-transfer', 'inventory-challans', 'attendance.map',
         'warehouse', 'service-category',
         'integrations.shopify', 'integrations.payment-gateway',
     ];

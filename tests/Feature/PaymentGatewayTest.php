@@ -101,6 +101,17 @@ class PaymentGatewayTest extends TestCase
             'recipient' => 'riya@example.com',
             'status' => 'sent',
         ]);
+        $whatsappLog = NotificationLog::query()
+            ->where('order_id', $order->id)
+            ->where('channel', 'whatsapp')
+            ->firstOrFail();
+        $this->assertStringContainsString(
+            'Hi Riya Customer, your order for your order has been placed successfully. To complete it, please make the payment.',
+            urldecode((string) data_get($whatsappLog->provider_response, 'fallback_url')),
+        );
+        $this->assertStringContainsString('Ref No: '.$order->order_number, urldecode((string) data_get($whatsappLog->provider_response, 'fallback_url')));
+        $this->assertStringContainsString('Amount: Rs.499.00', urldecode((string) data_get($whatsappLog->provider_response, 'fallback_url')));
+        $this->assertStringContainsString('Pay Now: '.$paymentLink->url, urldecode((string) data_get($whatsappLog->provider_response, 'fallback_url')));
         Queue::assertNotPushed(SendNotificationJob::class);
 
         app(OrderActionService::class)->payNow($order->refresh(), 'Customer requested payment link again.');
@@ -242,6 +253,19 @@ class PaymentGatewayTest extends TestCase
             'recipient' => 'ivr@example.com',
             'status' => 'sent',
         ]);
+        $whatsappLog = NotificationLog::query()
+            ->where('order_id', $order->id)
+            ->where('channel', 'whatsapp')
+            ->firstOrFail();
+        $message = urldecode((string) data_get($whatsappLog->provider_response, 'fallback_url'));
+        $this->assertStringContainsString(
+            'Hi IVR Customer, your order for your order has been placed successfully. To complete it, please make the payment.',
+            $message,
+        );
+        $this->assertStringContainsString('Ref No: '.$order->order_number, $message);
+        $this->assertStringContainsString('Amount: Rs.299.00', $message);
+        $this->assertStringContainsString('Pay Now: '.$paymentLink->url, $message);
+        $this->assertStringContainsString('Hitayu Holistic Healthcare', $message);
         Queue::assertNotPushed(SendNotificationJob::class);
     }
 

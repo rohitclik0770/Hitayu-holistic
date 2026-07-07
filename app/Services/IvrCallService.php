@@ -220,12 +220,23 @@ class IvrCallService
             return null;
         }
 
+        return $this->findCustomerByPhone($phone);
+    }
+
+    private function findCustomerByPhone(string $phone): ?Customer
+    {
         $digits = $this->phoneDigits($phone);
+
+        if ($digits === '') {
+            return null;
+        }
+
+        $phoneExpr = "SUBSTR(REPLACE(REPLACE(REPLACE(COALESCE(phone, ''), '+', ''), '-', ''), ' ', ''), -10)";
 
         return Customer::query()
             ->whereNotNull('phone')
-            ->get()
-            ->first(fn (Customer $customer): bool => $this->phoneDigits($customer->phone) === $digits);
+            ->whereRaw("$phoneExpr = ?", [$digits])
+            ->first();
     }
 
     private function latestRelevantOrder(Customer $customer): ?Order
@@ -317,10 +328,7 @@ class IvrCallService
         }
 
         $email = ($data['customer_email'] ?? null) ?: null;
-        $customer = Customer::query()
-            ->whereNotNull('phone')
-            ->get()
-            ->first(fn (Customer $customer): bool => $this->phoneDigits($customer->phone) === $this->phoneDigits($phone))
+        $customer = $this->findCustomerByPhone($phone)
             ?: ($email ? Customer::query()->where('email', $email)->first() : null);
 
         if ($customer instanceof Customer) {

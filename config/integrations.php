@@ -214,7 +214,7 @@ return [
                 'template_payment_link' => [
                     'label' => 'Payment Link Template ID',
                     'env' => 'SMSWALA_TEMPLATE_PAYMENT_LINK',
-                    'value' => env('SMSWALA_TEMPLATE_PAYMENT_LINK', '1707178314300473140'),
+                    'value' => env('SMSWALA_TEMPLATE_PAYMENT_LINK', '1707178331727099971'),
                     'required' => false,
                 ],
             ],
@@ -375,7 +375,7 @@ return [
                 'default_gst_rate' => [
                     'label' => 'Default GST Rate',
                     'description' => 'Fallback GST percentage when Shopify or Shiprocket does not provide one.',
-                    'default' => env('PRODUCT_DEFAULT_GST_RATE', 5),
+                    'default' => env('PRODUCT_DEFAULT_GST_RATE', 0),
                     'type' => 'number',
                     'min' => 0,
                     'max' => 100,

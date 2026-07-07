@@ -37,17 +37,52 @@
                                             <th>SKU</th>
                                             <th>Qty</th>
                                             <th>Unit</th>
+                                            <th>Discount</th>
+                                            <th>GST</th>
                                             <th>Total</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         @foreach ($order->items as $item)
+                                            @php
+                                                $rawDiscountTotal = data_get($item->raw_payload, 'total_discount');
+                                                $discountTotal = is_numeric($rawDiscountTotal)
+                                                    ? round(max(0, (float) $rawDiscountTotal), 2)
+                                                    : 0.0;
+
+                                                $lineTotal = (float) $item->line_total;
+                                                $gstRate = data_get($item->raw_payload, 'tax_percentage')
+                                                    ?? $item->productVariant?->gst_rate
+                                                    ?? $item->product?->gst_rate;
+                                                $taxIncluded = data_get($item->raw_payload, 'tax_included')
+                                                    ?? $item->productVariant?->tax_included
+                                                    ?? $item->product?->tax_included
+                                                    ?? false;
+
+                                                $savedTaxTotal = round(max(0, (float) $item->tax_total), 2);
+                                                $taxableTotal = max(0, $lineTotal - $discountTotal);
+                                                $calculatedTaxTotal = is_numeric($gstRate) && (float) $gstRate > 0
+                                                    ? ($taxIncluded
+                                                        ? round($taxableTotal - ($taxableTotal / (1 + ((float) $gstRate / 100))), 2)
+                                                        : round($taxableTotal * (float) $gstRate / 100, 2))
+                                                    : 0.0;
+                                                $taxTotal = $savedTaxTotal > 0 ? $savedTaxTotal : $calculatedTaxTotal;
+                                                $finalItemTotal = max(0, $taxableTotal + ($taxIncluded ? 0 : $taxTotal));
+                                            @endphp
                                             <tr>
                                                 <td>{{ $item->name }}</td>
                                                 <td>{{ $item->sku ?? '-' }}</td>
                                                 <td>{{ $item->quantity }}</td>
                                                 <td>Rs. {{ number_format($item->unit_price, 2) }}</td>
-                                                <td>Rs. {{ number_format($item->line_total, 2) }}</td>
+                                                <td>Rs. {{ number_format($discountTotal, 2) }}</td>
+                                                <td>
+                                                    @if (is_numeric($gstRate))
+                                                        {{ number_format((float) $gstRate, 2) }}% / Rs. {{ number_format($taxTotal, 2) }}
+                                                    @else
+                                                        Rs. {{ number_format($taxTotal, 2) }}
+                                                    @endif
+                                                </td>
+                                                <td>Rs. {{ number_format($finalItemTotal, 2) }}</td>
                                             </tr>
                                         @endforeach
                                     </tbody>

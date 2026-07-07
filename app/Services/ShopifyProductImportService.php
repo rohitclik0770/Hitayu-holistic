@@ -271,7 +271,7 @@ class ShopifyProductImportService
 
     private function defaultGstRate(): ?float
     {
-        $value = app(IntegrationSettingsService::class)->value('product_catalog', 'default_gst_rate', '5');
+        $value = app(IntegrationSettingsService::class)->value('product_catalog', 'default_gst_rate', '0');
 
         return is_numeric($value) ? (float) $value : null;
     }

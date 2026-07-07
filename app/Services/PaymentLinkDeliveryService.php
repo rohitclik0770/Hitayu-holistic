@@ -54,6 +54,10 @@ class PaymentLinkDeliveryService
             'variant' => $firstItem?->productVariant?->name ?: 'Default',
             'reference_number' => $order->order_number,
             'order_total' => $order->grand_total,
+            'advance_paid' => $paymentType === 'partial_payment' ? $paymentLink->amount : 0,
+            'balance_due' => $paymentType === 'partial_payment' ? max(0, (float) $order->grand_total - (float) $paymentLink->amount) : 0,
+            'estimated_delivery' => 'Will be shared soon',
+            'tracking_link' => $paymentLink->url,
             'link_expiry' => $this->linkExpiryText($paymentLink),
         ];
 

@@ -12,6 +12,7 @@ use App\Models\OrderItem;
 use App\Models\PaymentLink;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Shipment;
 use InvalidArgumentException;
 
 class IvrOrderMutationService
@@ -148,6 +149,11 @@ class IvrOrderMutationService
     private function updateOrder(Order $order, Customer $customer, ?CustomerAddress $address, array $data): Order
     {
         $items = ($data['lead_type'] ?? null) === 'product_buying' ? $this->productItems($data) : [];
+
+        if ($items !== [] && $this->isDispatchedToShiprocket($order)) {
+            throw new InvalidArgumentException('This order has already been dispatched to Shiprocket. Items and amount can no longer be edited from the IVR console.');
+        }
+
         $totals = $items === []
             ? [
                 'subtotal' => (float) $order->subtotal,
@@ -157,6 +163,16 @@ class IvrOrderMutationService
                 'discount_percent' => data_get($order->raw_payload, 'discount_percent'),
             ]
             : $this->totalsForItems($items);
+
+        $amountPaid = round((float) $order->payments()->sum('amount'), 2);
+
+        if ($amountPaid > 0 && (float) $totals['grand_total'] < $amountPaid) {
+            throw new InvalidArgumentException(sprintf(
+                'Order total (Rs. %s) cannot be less than the amount already paid (Rs. %s).',
+                number_format((float) $totals['grand_total'], 2),
+                number_format($amountPaid, 2),
+            ));
+        }
 
         $order->forceFill([
             'customer_id' => $customer->id,
@@ -179,10 +195,13 @@ class IvrOrderMutationService
      */
     private function replaceItems(Order $order, array $items): void
     {
+        $this->totalsForItems($items);
+
         $order->items()->delete();
 
         foreach ($items as $item) {
-            $discountTotal = round(max(0, (float) ($item['total_discount'] ?? ($item['quantity'] * $item['unit_price']) * ((float) $item['discount'] / 100))), 2);
+            $discountTotal = round(max(0, (float) ($item['total_discount'] ?? 0)), 2);
+            $taxTotal = round(max(0, (float) ($item['tax_total'] ?? 0)), 2);
 
             OrderItem::create([
                 'order_id' => $order->id,
@@ -192,8 +211,8 @@ class IvrOrderMutationService
                 'name' => $item['name'],
                 'quantity' => $item['quantity'],
                 'unit_price' => $item['unit_price'],
-                'tax_total' => round(max(0, (float) ($item['tax_total'] ?? 0)), 2),
-                'line_total' => $item['line_total'],
+                'tax_total' => $taxTotal,
+                'line_total' => round(max(0, (float) $item['line_total']), 2),
                 'raw_payload' => [
                     'source' => 'ivr_console',
                     'discount_percent' => $item['discount'],
@@ -240,6 +259,8 @@ class IvrOrderMutationService
     {
         $rows = is_array($data['product_items'] ?? null) ? $data['product_items'] : [];
         $items = [];
+        $defaultGstRate = $this->defaultGstRate();
+        $defaultTaxIncluded = $this->defaultTaxIncluded();
 
         foreach ($rows as $row) {
             if (! is_array($row)) {
@@ -256,6 +277,21 @@ class IvrOrderMutationService
             $quantity = max(1, (int) ($row['quantity'] ?? 1));
             $unitPrice = max(0, (float) ($row['unit_price'] ?? ($variant instanceof ProductVariant ? $variant->price : null) ?? 0));
             $discount = min(100, max(0, (float) ($row['discount'] ?? 0)));
+            $gstRate = $defaultGstRate;
+            $taxIncluded = $defaultTaxIncluded;
+
+            if ($variant instanceof ProductVariant) {
+                $gstRate = $variant->gst_rate !== null
+                    ? (float) $variant->gst_rate
+                    : ($product?->gst_rate !== null ? (float) $product->gst_rate : $defaultGstRate);
+                $taxIncluded = $variant->tax_included !== null
+                    ? (bool) $variant->tax_included
+                    : ($product?->tax_included !== null ? (bool) $product->tax_included : $defaultTaxIncluded);
+            } elseif ($product instanceof Product) {
+                $gstRate = $product->gst_rate !== null ? (float) $product->gst_rate : $defaultGstRate;
+                $taxIncluded = $product->tax_included !== null ? (bool) $product->tax_included : $defaultTaxIncluded;
+            }
+
             $items[] = [
                 'product' => $product,
                 'variant' => $variant,
@@ -265,8 +301,8 @@ class IvrOrderMutationService
                 'unit_price' => $unitPrice,
                 'discount' => $discount,
                 'line_total' => $quantity * $unitPrice,
-                'gst_rate' => $variant instanceof ProductVariant ? $variant->gst_rate : ($product instanceof Product ? $product->gst_rate : 0.0),
-                'tax_included' => $variant instanceof ProductVariant ? $variant->tax_included : ($product instanceof Product ? $product->tax_included : false),
+                'gst_rate' => $gstRate,
+                'tax_included' => $taxIncluded,
                 'hsn_code' => ($variant instanceof ProductVariant ? $variant->hsn_code : null) ?: ($product instanceof Product ? $product->hsn_code : null),
             ];
         }
@@ -374,10 +410,28 @@ class IvrOrderMutationService
         return strlen($digits) === 10 ? '+91'.$digits : '+'.$digits;
     }
 
+    private function defaultGstRate(): float
+    {
+        return (float) app(IntegrationSettingsService::class)->value('product_catalog', 'default_gst_rate', '0');
+    }
+
+    private function defaultTaxIncluded(): bool
+    {
+        return app(IntegrationSettingsService::class)->value('product_catalog', 'default_tax_included', 'excluded') === 'included';
+    }
+
     private function addressLocked(Order $order): bool
     {
         $paymentStatus = $order->payment_status instanceof PaymentStatus ? $order->payment_status->value : (string) $order->payment_status;
 
         return in_array($paymentStatus, [PaymentStatus::Paid->value, PaymentStatus::Authorized->value], true);
+    }
+
+    private function isDispatchedToShiprocket(Order $order): bool
+    {
+        $shipment = $order->shipment;
+
+        return $shipment instanceof Shipment
+            && ($shipment->shiprocket_order_id || $shipment->shipment_id || $shipment->awb_code);
     }
 }
