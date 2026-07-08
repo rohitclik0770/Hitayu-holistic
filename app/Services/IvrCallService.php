@@ -363,5 +363,4 @@ class IvrCallService
             $action === 'partial_payment' ? 'partial_payment' : 'full_payment',
         );
     }
-
 }
