@@ -61,7 +61,7 @@ class NotificationService
         Mail::raw($this->messageText($log), function ($message) use ($log): void {
             $message
                 ->to($log->recipient)
-                ->subject('Payment link for order '.(string) data_get($log->payload, 'order_number', $log->order?->order_number));
+                ->subject($this->emailSubject($log));
         });
 
         return $this->markSent($log, ['provider' => 'laravel_mail', 'mailer' => config('mail.default')]);
@@ -114,7 +114,7 @@ class NotificationService
             return $this->markFailed($log, 'SMS recipient is missing.');
         }
 
-        $config = $this->smsWaleConfig();
+        $config = $this->smsWaleConfig($log->event);
 
         if ($config['url'] === '' || $config['key'] === '' || $config['campaign'] === '' || $config['routeid'] === '' || $config['sender'] === '' || $config['pe_id'] === '') {
             return $this->markFailed($log, 'SMS Wale configuration is missing.');
@@ -188,6 +188,14 @@ class NotificationService
 
     private function messageText(NotificationLog $log, bool $truncateProductName = false): string
     {
+        return match ($log->event) {
+            'order_received' => $this->orderReceivedMessageText($log),
+            default => $this->paymentLinkMessageText($log, $truncateProductName),
+        };
+    }
+
+    private function paymentLinkMessageText(NotificationLog $log, bool $truncateProductName): string
+    {
         $customerName = (string) data_get($log->payload, 'customer_name', $log->customer?->name ?: 'Customer');
         $productName = (string) data_get($log->payload, 'product_name', 'your order');
         $productName = $truncateProductName ? Str::limit($productName, 50, '...') : $productName;
@@ -197,6 +205,29 @@ class NotificationService
         $link = preg_replace('#^https?://#', '', $link);
 
         return "Hi {$customerName}, your order for {$productName} has been placed successfully. To complete it, please make the payment. Ref No: {$referenceNumber} Amount: Rs.{$amount} Pay Now: {$link} Hitayu Holistic Healthcare";
+    }
+
+    private function orderReceivedMessageText(NotificationLog $log): string
+    {
+        $customerName = (string) data_get($log->payload, 'customer_name', $log->customer?->name ?: 'Customer');
+        $orderNumber = (string) data_get($log->payload, 'order_number', $log->order?->order_number ?: 'your order');
+        $advancePaid = $this->amountText(data_get($log->payload, 'advance_paid', 0));
+        $balanceDue = $this->amountText(data_get($log->payload, 'balance_due', 0));
+        $estimatedDelivery = (string) data_get($log->payload, 'estimated_delivery', 'Will be shared soon');
+        $link = (string) data_get($log->payload, 'tracking_link');
+        $link = preg_replace('#^https?://#', '', $link) ?: $link;
+
+        return "Hi {$customerName}, your order has been received successfully. Order No {$orderNumber} Advance Paid: Rs.{$advancePaid} Balance Due: Rs.{$balanceDue} Estimated Delivery: {$estimatedDelivery} Track your order here: {$link} Hitayu Holistic Healthcare";
+    }
+
+    private function emailSubject(NotificationLog $log): string
+    {
+        $orderNumber = (string) data_get($log->payload, 'order_number', $log->order?->order_number);
+
+        return match ($log->event) {
+            'order_received' => "Order confirmed - {$orderNumber}",
+            default => "Payment link for order {$orderNumber}",
+        };
     }
 
     private function amountText(mixed $value): string
@@ -231,7 +262,7 @@ class NotificationService
     /**
      * @return array{url: string, key: string, campaign: string, routeid: string, sender: string, pe_id: string, template_id: string}
      */
-    private function smsWaleConfig(): array
+    private function smsWaleConfig(string $event): array
     {
         return [
             'url' => $this->smsCredential('url', 'url'),
@@ -240,8 +271,16 @@ class NotificationService
             'routeid' => $this->smsCredential('routeid', 'routeid'),
             'sender' => $this->smsCredential('sender', 'sender'),
             'pe_id' => $this->smsCredential('pe_id', 'pe_id'),
-            'template_id' => $this->smsCredential('template_payment_link', 'templates.payment_link'),
+            'template_id' => $this->smsTemplateId($event),
         ];
+    }
+
+    private function smsTemplateId(string $event): string
+    {
+        return match ($event) {
+            'order_received' => $this->smsCredential('template_order_received', 'templates.order_received'),
+            default => $this->smsCredential('template_payment_link', 'templates.payment_link'),
+        };
     }
 
     private function smsCredential(string $settingKey, string $configKey): string

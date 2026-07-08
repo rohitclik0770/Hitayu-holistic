@@ -217,6 +217,12 @@ return [
                     'value' => env('SMSWALA_TEMPLATE_PAYMENT_LINK', '1707178331727099971'),
                     'required' => false,
                 ],
+                'template_order_received' => [
+                    'label' => 'Order Received Template ID',
+                    'env' => 'SMSWALA_TEMPLATE_ORDER_RECEIVED',
+                    'value' => env('SMSWALA_TEMPLATE_ORDER_RECEIVED', '1707178340970658634'),
+                    'required' => false,
+                ],
             ],
         ],
         'notifications' => [
@@ -243,6 +249,26 @@ return [
                     'label' => 'Payment Links By Email',
                     'description' => 'Send payment links through email when customer email is available.',
                     'default' => (bool) env('PAYMENT_LINK_EMAIL_ENABLED', true),
+                ],
+                'order_received_enabled' => [
+                    'label' => 'Send Order Received Confirmation',
+                    'description' => 'Notify customers once their payment is captured and the order is confirmed.',
+                    'default' => (bool) env('ORDER_RECEIVED_NOTIFICATIONS_ENABLED', true),
+                ],
+                'order_received_sms_enabled' => [
+                    'label' => 'Order Received By SMS',
+                    'description' => 'Send the order confirmation through SMS Wale when customer phone is available.',
+                    'default' => (bool) env('ORDER_RECEIVED_SMS_ENABLED', true),
+                ],
+                'order_received_whatsapp_enabled' => [
+                    'label' => 'Order Received By WhatsApp',
+                    'description' => 'Send the order confirmation through WhatsApp when customer phone is available.',
+                    'default' => (bool) env('ORDER_RECEIVED_WHATSAPP_ENABLED', true),
+                ],
+                'order_received_email_enabled' => [
+                    'label' => 'Order Received By Email',
+                    'description' => 'Send the order confirmation through email when customer email is available.',
+                    'default' => (bool) env('ORDER_RECEIVED_EMAIL_ENABLED', true),
                 ],
             ],
             'choices' => [
