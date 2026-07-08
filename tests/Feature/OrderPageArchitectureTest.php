@@ -586,6 +586,53 @@ class OrderPageArchitectureTest extends TestCase
         $this->assertSame('+919812345678', $customer->refresh()->alternate_phone);
     }
 
+    public function test_operator_can_continue_a_different_order_than_the_one_linked_to_the_call(): void
+    {
+        $user = $this->crmAdminUser();
+        $customer = Customer::create([
+            'name' => 'Repeat Buyer',
+            'phone' => '+919876500000',
+        ]);
+        $linkedOrder = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'order_number' => 'LINKED-IVR-2001',
+            'source' => 'shopify',
+            'grand_total' => 500,
+            'subtotal' => 500,
+        ]);
+        $otherOrder = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'order_number' => 'OTHER-IVR-2002',
+            'source' => 'shopify',
+            'grand_total' => 700,
+            'subtotal' => 700,
+        ]);
+        $call = IvrCall::create([
+            'customer_id' => $customer->id,
+            'order_id' => $linkedOrder->id,
+            'assigned_to' => $user->id,
+            'provider' => 'ivr',
+            'call_reference' => 'linked-call-choose-other-order',
+            'direction' => 'outbound',
+            'customer_number' => '+919876500000',
+            'status' => 'queued',
+            'started_at' => now(),
+        ]);
+
+        app(IvrCallService::class)->recordAction($call, $user, [
+            'action' => 'follow_up',
+            'order_mode' => 'existing',
+            'order_id' => $otherOrder->id,
+            'customer_id' => $customer->id,
+            'lead_type' => 'inquiry',
+            'followup_at' => now()->addDay(),
+            'remarks' => 'Customer called back about their other order.',
+        ]);
+
+        $this->assertSame($otherOrder->id, $call->refresh()->order_id);
+        $this->assertNotSame($linkedOrder->id, $call->order_id);
+    }
+
     public function test_partial_payment_respects_configured_minimum_percentage(): void
     {
         $user = $this->crmAdminUser();
@@ -593,8 +640,8 @@ class OrderPageArchitectureTest extends TestCase
             'provider_key' => 'order_commercials',
             'provider_name' => 'Order Commercials',
             'provider_icon' => 'ti ti-receipt-rupee',
-            'setting_key' => 'partial_payment_minimum_percent',
-            'label' => 'Minimum Partial Payment',
+            'setting_key' => 'partial_payment_minimum_below_4000_percent',
+            'label' => 'Minimum Partial Payment Below Rs. 4000',
             'value' => '50',
             'is_required' => false,
             'is_active' => true,

@@ -1794,7 +1794,8 @@
             $address = $order?->shippingAddress ?: $customer?->addresses?->first();
             $firstItem = $order?->items?->first();
             $defaultAction = $canCreateOrderOutcome && $firstItem ? 'pay_now' : ($canFollowUpOutcome ? 'follow_up' : ($canCancelOutcome ? 'cancel' : ''));
-            $initialItems = $order?->items?->map(fn ($item) => [
+            $modalCustomerOrders = $customer?->orders?->sortByDesc(fn ($o) => $o->ordered_at)->values() ?? collect();
+            $itemsForOrder = fn ($o) => $o?->items?->map(fn ($item) => [
                 'product_id' => $item->product_id,
                 'product_variant_id' => $item->product_variant_id,
                 'quantity' => $item->quantity,
@@ -1802,6 +1803,9 @@
                 'discount' => (float) data_get($item->raw_payload, 'discount_percent', 0),
                 'sku' => $item->sku,
             ])->values()->all() ?: [];
+            $orderItemsByOrderId = $modalCustomerOrders->mapWithKeys(fn ($o) => [(string) $o->id => $itemsForOrder($o)])->all();
+            $orderItemsByOrderId['new'] = [];
+            $defaultOrderId = $order?->id ?? $modalCustomerOrders->first()?->id;
             $modalCustomerInitials = $customer?->name
                 ? collect(preg_split('/\s+/', trim($customer->name)))->filter()->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->take(2)->implode('')
                 : '?';
@@ -1884,20 +1888,22 @@
                                 </div>
                             </div>
 
-                            @if ($order)
+                            @if ($modalCustomerOrders->isNotEmpty())
                                 <div class="ivr-form-section ivr-form-section--order">
                                     <div class="ivr-section-title">
                                         <h6 class="ivr-step-title"><span>3</span><i class="ti ti-arrows-shuffle ivr-step-icon"></i>Order Choice</h6>
                                     </div>
                                     <div class="ivr-action-grid">
-                                        <label class="ivr-action-card">
-                                            <input type="radio" name="order_mode" class="form-check-input ivr-order-mode-radio" value="existing" checked>
-                                            <span class="ivr-action-card-icon"><i class="ti ti-refresh"></i></span>
-                                            <span>
-                                                <strong>Continue {{ $order->order_number }}</strong>
-                                                <small>Review and update the order already linked with this call.</small>
-                                            </span>
-                                        </label>
+                                        @foreach ($modalCustomerOrders as $customerOrder)
+                                            <label class="ivr-action-card">
+                                                <input type="radio" name="order_mode" class="form-check-input ivr-order-mode-radio" value="existing" data-order-id="{{ $customerOrder->id }}" @checked($defaultOrderId === $customerOrder->id)>
+                                                <span class="ivr-action-card-icon"><i class="ti ti-refresh"></i></span>
+                                                <span>
+                                                    <strong>Continue {{ $customerOrder->order_number }}</strong>
+                                                    <small>Rs. {{ number_format((float) $customerOrder->grand_total, 2) }} &middot; {{ $customerOrder->ordered_at?->format('d M Y') }}</small>
+                                                </span>
+                                            </label>
+                                        @endforeach
                                         <label class="ivr-action-card">
                                             <input type="radio" name="order_mode" class="form-check-input ivr-order-mode-radio" value="new">
                                             <span class="ivr-action-card-icon"><i class="ti ti-plus"></i></span>
@@ -1907,6 +1913,7 @@
                                             </span>
                                         </label>
                                     </div>
+                                    <input type="hidden" name="order_id" class="ivr-order-id-input" value="{{ $defaultOrderId }}">
                                 </div>
                             @else
                                 <input type="hidden" name="order_mode" value="new">
@@ -1914,13 +1921,13 @@
 
                             <div class="ivr-form-section ivr-form-section--products ivr-product-panel d-none">
                                 <div class="ivr-section-title">
-                                    <h6 class="ivr-step-title"><span>{{ $order ? 4 : 3 }}</span><i class="ti ti-shopping-cart ivr-step-icon"></i>Products To Buy</h6>
+                                    <h6 class="ivr-step-title"><span>{{ $modalCustomerOrders->isNotEmpty() ? 4 : 3 }}</span><i class="ti ti-shopping-cart ivr-step-icon"></i>Products To Buy</h6>
                                     <button type="button" class="btn btn-sm btn-outline-primary ivr-add-product">
                                         <i class="ti ti-plus me-1"></i>Add Product
                                     </button>
                                 </div>
                                 <div class="ivr-product-rows" data-next-index="0">
-                                    <script type="application/json" class="ivr-initial-items">@json($initialItems)</script>
+                                    <script type="application/json" class="ivr-initial-items" data-default-order-id="{{ $defaultOrderId }}">@json($orderItemsByOrderId)</script>
                                 </div>
                                 <div class="ivr-order-summary-strip">
                                     <span class="chip"><i class="ti ti-sum"></i>Subtotal Rs. <span class="ivr-order-subtotal">0.00</span></span>
@@ -2050,7 +2057,8 @@
 
     @php
         $ivrCommercialRules = [
-            'partialMinimumPercent' => app(\App\Services\OrderCommercialRulesService::class)->minimumPartialPercent(),
+            'partialMinimumBelow4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'partial_payment_minimum_below_4000_percent', '0'),
+            'partialMinimumAbove4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'partial_payment_minimum_above_4000_percent', '0'),
             'discountBelow4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'discount_below_4000_percent', '0'),
             'discountAbove4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'discount_above_4000_percent', '0'),
         ];
@@ -2207,7 +2215,9 @@
                 }
 
                 const total = Number.parseFloat(form.querySelector('.ivr-order-total')?.textContent || amountInput.value || '0');
-                const percent = Number.parseFloat(commercialRules.partialMinimumPercent || 0);
+                const percent = total < 4000
+                    ? Number.parseFloat(commercialRules.partialMinimumBelow4000Percent || 0)
+                    : Number.parseFloat(commercialRules.partialMinimumAbove4000Percent || 0);
                 const minimumAmount = total * Math.max(0, Math.min(100, percent)) / 100;
 
                 amountInput.min = action === 'partial_payment' && minimumAmount > 0 ? money(minimumAmount) : '1';
@@ -2401,7 +2411,7 @@
                         '</div>' +
                         '<div class="col-lg-2 col-md-3">' +
                             '<label class="form-label">Unit Price</label>' +
-                            '<input type="number" name="product_items[' + index + '][unit_price]" class="form-control ivr-unit-price-input" value="' + money(values.unit_price || 0) + '" min="0" step="0.01">' +
+                            '<input type="number" name="product_items[' + index + '][unit_price]" class="form-control ivr-unit-price-input" value="' + money(values.unit_price || 0) + '" min="0" step="0.01" readonly>' +
                         '</div>' +
                         '<div class="col-lg-2 col-md-3">' +
                             '<label class="form-label">Tax</label>' +
@@ -2559,7 +2569,9 @@
                 });
 
                 const initialScript = productRows.querySelector('.ivr-initial-items');
-                const initialItems = initialScript ? JSON.parse(initialScript.textContent || '[]') : [];
+                const itemsByOrderId = initialScript ? JSON.parse(initialScript.textContent || '{}') : {};
+                const defaultOrderId = initialScript?.dataset.defaultOrderId || '';
+                const orderIdInput = form.querySelector('.ivr-order-id-input');
 
                 function resetProductRows(items = []) {
                     productRows.innerHTML = '';
@@ -2572,7 +2584,7 @@
                     }
                 }
 
-                resetProductRows(initialItems);
+                resetProductRows(itemsByOrderId[defaultOrderId] || []);
 
                 orderModeRadios.forEach((radio) => {
                     radio.addEventListener('change', () => {
@@ -2580,7 +2592,13 @@
                             return;
                         }
 
-                        resetProductRows(radio.value === 'existing' ? initialItems : []);
+                        const orderId = radio.value === 'existing' ? (radio.dataset.orderId || '') : '';
+
+                        if (orderIdInput) {
+                            orderIdInput.value = orderId;
+                        }
+
+                        resetProductRows(radio.value === 'existing' ? (itemsByOrderId[orderId] || []) : []);
                     });
                 });
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Services\OrderCommercialRulesService;
 use Illuminate\Foundation\Http\FormRequest;
@@ -25,6 +26,7 @@ class RecordIvrCallActionRequest extends FormRequest
             'customer_phone' => ['nullable', 'string', 'max:30'],
             'customer_alternate_phone' => ['nullable', 'string', 'max:30'],
             'order_mode' => ['nullable', Rule::in(['existing', 'new'])],
+            'order_id' => ['nullable', 'integer', 'exists:orders,id'],
             'lead_type' => ['required', Rule::in(['inquiry', 'product_buying'])],
             'product_id' => ['nullable', 'integer', 'exists:products,id'],
             'product_variant_id' => ['nullable', 'integer', 'exists:product_variants,id'],
@@ -63,8 +65,8 @@ class RecordIvrCallActionRequest extends FormRequest
                 $validator->errors()->add('amount', 'Enter the partial payment amount.');
             }
 
-            if ($this->input('action') === 'partial_payment' && $this->filled('amount') && $this->route('ivrCall')?->order) {
-                $message = app(OrderCommercialRulesService::class)->validatePartialAmount($this->route('ivrCall')->order, (float) $this->input('amount'));
+            if ($this->input('action') === 'partial_payment' && $this->filled('amount') && $this->resolvedOrder()) {
+                $message = app(OrderCommercialRulesService::class)->validatePartialAmount($this->resolvedOrder(), (float) $this->input('amount'));
 
                 if ($message !== null) {
                     $validator->errors()->add('amount', $message);
@@ -126,6 +128,21 @@ class RecordIvrCallActionRequest extends FormRequest
                 }
             }
         });
+    }
+
+    private function resolvedOrder(): ?Order
+    {
+        $call = $this->route('ivrCall');
+
+        if (($this->input('order_mode') ?? 'existing') === 'new') {
+            return null;
+        }
+
+        if ($this->filled('order_id')) {
+            return Order::query()->where('customer_id', $call?->customer_id)->find($this->input('order_id')) ?: $call?->order;
+        }
+
+        return $call?->order;
     }
 
     /**

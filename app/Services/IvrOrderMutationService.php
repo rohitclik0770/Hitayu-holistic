@@ -28,7 +28,7 @@ class IvrOrderMutationService
      */
     public function createOrUpdate(IvrCall $call, Customer $customer, array $data, bool $createWhenMissing): ?Order
     {
-        $order = ($data['order_mode'] ?? 'existing') === 'new' ? null : $call->order;
+        $order = $this->resolveSelectedOrder($call, $customer, $data);
 
         if (! $order instanceof Order && ! $createWhenMissing) {
             return null;
@@ -46,6 +46,22 @@ class IvrOrderMutationService
         ]);
 
         return $order->fresh(['items', 'customer', 'shippingAddress']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function resolveSelectedOrder(IvrCall $call, Customer $customer, array $data): ?Order
+    {
+        if (($data['order_mode'] ?? 'existing') === 'new') {
+            return null;
+        }
+
+        if (! empty($data['order_id'])) {
+            return Order::query()->where('customer_id', $customer->id)->find($data['order_id']) ?: $call->order;
+        }
+
+        return $call->order;
     }
 
     public function markCod(Order $order, string $remarks): Order

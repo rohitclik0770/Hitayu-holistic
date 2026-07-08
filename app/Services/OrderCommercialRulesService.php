@@ -8,7 +8,9 @@ class OrderCommercialRulesService
 {
     public const PROVIDER_KEY = 'order_commercials';
 
-    public const PARTIAL_MINIMUM_PERCENT_KEY = 'partial_payment_minimum_percent';
+    public const PARTIAL_MINIMUM_BELOW_4000_PERCENT_KEY = 'partial_payment_minimum_below_4000_percent';
+
+    public const PARTIAL_MINIMUM_ABOVE_4000_PERCENT_KEY = 'partial_payment_minimum_above_4000_percent';
 
     public const DISCOUNT_BELOW_4000_PERCENT_KEY = 'discount_below_4000_percent';
 
@@ -18,14 +20,18 @@ class OrderCommercialRulesService
         private readonly IntegrationSettingsService $integrationSettingsService,
     ) {}
 
-    public function minimumPartialPercent(): float
+    public function minimumPartialPercent(float $subtotal): float
     {
-        return $this->percentageSetting(self::PARTIAL_MINIMUM_PERCENT_KEY);
+        return $subtotal < 4000
+            ? $this->percentageSetting(self::PARTIAL_MINIMUM_BELOW_4000_PERCENT_KEY)
+            : $this->percentageSetting(self::PARTIAL_MINIMUM_ABOVE_4000_PERCENT_KEY);
     }
 
     public function minimumPartialAmount(Order $order): float
     {
-        return $this->percentageAmount((float) $order->grand_total, $this->minimumPartialPercent());
+        $total = (float) $order->grand_total;
+
+        return $this->percentageAmount($total, $this->minimumPartialPercent($total));
     }
 
     public function validatePartialAmount(Order $order, float $amount): ?string
@@ -41,7 +47,7 @@ class OrderCommercialRulesService
         if ($minimum > 0 && $amount + 0.01 < $minimum) {
             return sprintf(
                 'Partial payment amount must be at least %.2f%% of the order total (INR %s).',
-                $this->minimumPartialPercent(),
+                $this->minimumPartialPercent($total),
                 number_format($minimum, 2),
             );
         }

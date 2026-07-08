@@ -316,10 +316,20 @@ return [
             'description' => 'Order payment and discount controls for CRM and IVR workflows.',
             'icon' => 'ti ti-receipt-rupee',
             'values' => [
-                'partial_payment_minimum_percent' => [
-                    'label' => 'Minimum Partial Payment',
-                    'description' => 'Minimum percentage of order total required for partial payment.',
-                    'default' => env('ORDER_PARTIAL_PAYMENT_MINIMUM_PERCENT', 0),
+                'partial_payment_minimum_below_4000_percent' => [
+                    'label' => 'Minimum Partial Payment Below Rs. 4000',
+                    'description' => 'Minimum percentage of order total required for partial payment on CRM/IVR orders below Rs. 4000.',
+                    'default' => env('ORDER_PARTIAL_PAYMENT_MINIMUM_BELOW_4000_PERCENT', 0),
+                    'type' => 'number',
+                    'min' => 0,
+                    'max' => 100,
+                    'step' => '0.01',
+                    'suffix' => '%',
+                ],
+                'partial_payment_minimum_above_4000_percent' => [
+                    'label' => 'Minimum Partial Payment Rs. 4000 And Above',
+                    'description' => 'Minimum percentage of order total required for partial payment on CRM/IVR orders at or above Rs. 4000.',
+                    'default' => env('ORDER_PARTIAL_PAYMENT_MINIMUM_ABOVE_4000_PERCENT', 0),
                     'type' => 'number',
                     'min' => 0,
                     'max' => 100,
