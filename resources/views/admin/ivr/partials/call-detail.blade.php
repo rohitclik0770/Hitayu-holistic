@@ -11,6 +11,15 @@
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="shipment-tab-{{ $id }}" data-bs-toggle="tab" data-bs-target="#shipment-pane-{{ $id }}" type="button" role="tab" aria-controls="shipment-pane-{{ $id }}" aria-selected="false">Shipment</button>
         </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="history-tab-{{ $id }}" data-bs-toggle="tab" data-bs-target="#history-pane-{{ $id }}" type="button" role="tab" aria-controls="history-pane-{{ $id }}" aria-selected="false">
+                History
+                @php $history = $callHistory ?? collect(); @endphp
+                @if($history->isNotEmpty())
+                    <span class="badge bg-secondary ms-1">{{ $history->count() }}</span>
+                @endif
+            </button>
+        </li>
     </ul>
 
     <div class="tab-content p-3" id="ivrCallTabsContent-{{ $id }}">
@@ -224,6 +233,56 @@
                 </div>
             </div>
         </div>
+
+        <div class="tab-pane fade" id="history-pane-{{ $id }}" role="tabpanel" aria-labelledby="history-tab-{{ $id }}">
+            <div class="card border-0">
+                <div class="card-body">
+                    <h6 class="mb-3">Call History <small class="text-muted">— all calls from this customer</small></h6>
+                    @php $history = $callHistory ?? collect(); @endphp
+                    @if($history->isEmpty())
+                        <div class="text-muted small">No call history found for this customer number.</div>
+                    @else
+                        <ul class="list-group">
+                            @foreach($history as $h)
+                                @php
+                                    $hStatus = strtoupper($h->status ?: 'received');
+                                    $hBadge = match(strtolower($hStatus)) {
+                                        'answered' => 'bg-success',
+                                        'missed' => 'bg-danger',
+                                        'failed' => 'bg-warning text-dark',
+                                        default => 'bg-secondary'
+                                    };
+                                    $isCurrent = $h->id === $call->id;
+                                @endphp
+                                <li class="list-group-item {{ $isCurrent ? 'border-start border-3 border-success' : '' }}">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <strong>{{ $h->started_at?->format('d M Y, h:i A') ?: '-' }}</strong>
+                                            @if($isCurrent)
+                                                <span class="badge bg-success ms-1">Current</span>
+                                            @endif
+                                            <div class="text-muted small">
+                                                Ref: {{ $h->call_reference ?: '-' }} &middot;
+                                                Duration: {{ $h->duration_seconds ? $h->duration_seconds.'s' : '-' }} &middot;
+                                                Executive: {{ $h->assignee?->name ?? 'Unassigned' }}
+                                            </div>
+                                        </div>
+                                        <div class="text-end">
+                                            <span class="badge {{ $hBadge }}">{{ $hStatus }}</span>
+                                            @if(! $isCurrent)
+                                                <div class="mt-2">
+                                                    <a href="{{ route('ivr.call.detail', ['ivrCall' => $h->id]) }}" class="btn btn-sm btn-outline-info history-call-link">View</a>
+                                                </div>
+                                            @endif
+                                        </div>
+                                    </div>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -254,6 +313,20 @@
                     if(!el) return;
                     copyText(el.textContent);
                     btn.classList.add('btn-success'); setTimeout(function(){ btn.classList.remove('btn-success'); }, 900);
+                });
+            });
+
+            document.querySelectorAll('#ivrCallTabsContent-{{ $id }} .history-call-link').forEach(function(link){
+                link.addEventListener('click', function(e){
+                    var modalBody = document.getElementById('ivrCallModalBody');
+                    if(!modalBody) return; // full page view: let the browser navigate normally
+                    e.preventDefault();
+                    var url = link.getAttribute('href');
+                    modalBody.innerHTML = '<div class="text-center py-5">Loading call details…</div>';
+                    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                        .then(function(res){ if(!res.ok) throw new Error('Failed'); return res.json(); })
+                        .then(function(data){ modalBody.innerHTML = data.html || '<div class="text-muted small">No details available.</div>'; })
+                        .catch(function(){ modalBody.innerHTML = '<div class="text-danger small">Unable to load details.</div>'; });
                 });
             });
         })();

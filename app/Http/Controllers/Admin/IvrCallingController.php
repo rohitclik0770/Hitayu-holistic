@@ -331,12 +331,42 @@ class IvrCallingController extends Controller
             ->with(['customer', 'order.items.product', 'order.items.productVariant', 'assignee', 'fallbackFrom', 'actions.user', 'order.shipment.trackingEvents'])
             ->findOrFail($ivrCall->id);
 
+        $callHistory = $this->customerCallHistory($call);
+
         if ($request->ajax() || $request->wantsJson()) {
-            $html = view('admin.ivr.partials.call-detail', ['call' => $call])->render();
+            $html = view('admin.ivr.partials.call-detail', ['call' => $call, 'callHistory' => $callHistory])->render();
 
             return response()->json(['html' => $html]);
         }
 
-        return view('admin.ivr.detail', ['call' => $call]);
+        return view('admin.ivr.detail', ['call' => $call, 'callHistory' => $callHistory]);
+    }
+
+    /**
+     * @return Collection<int, IvrCall>
+     */
+    private function customerCallHistory(IvrCall $call): Collection
+    {
+        if (! $call->customer_number) {
+            return collect();
+        }
+
+        // Match calls by the last 10 digits of the customer number so different
+        // formats (+91, spaces, dashes) of the same number are treated as one customer.
+        $normalized = preg_replace('/\D/', '', $call->customer_number) ?? '';
+        $last10 = substr($normalized, -10);
+
+        if ($last10 === '') {
+            return collect();
+        }
+
+        $phoneExpr = "SUBSTR(REPLACE(REPLACE(REPLACE(COALESCE(customer_number, ''), '+', ''), '-', ''), ' ', ''), -10)";
+
+        return IvrCall::query()
+            ->with(['assignee'])
+            ->whereRaw("{$phoneExpr} = ?", [$last10])
+            ->orderByDesc('started_at')
+            ->orderByDesc('id')
+            ->get();
     }
 }
