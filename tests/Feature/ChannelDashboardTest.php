@@ -129,6 +129,57 @@ class ChannelDashboardTest extends TestCase
             ->assertSee('Recent Calls');
     }
 
+    public function test_ivr_dashboard_ajax_poll_returns_rendered_content_partial(): void
+    {
+        $user = $this->crmAdminUser();
+        $agent = User::factory()->create(['name' => 'Call Agent']);
+        IvrAgentProfile::create([
+            'user_id' => $agent->id,
+            'executive_number' => '9876543210',
+            'is_available' => true,
+        ]);
+        IvrCall::create([
+            'call_reference' => 'CALL-1',
+            'assigned_to' => $agent->id,
+            'status' => 'answered',
+            'started_at' => now(),
+            'duration_seconds' => 90,
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('ivr.dashboard'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertJsonStructure(['html']);
+
+        $this->assertStringContainsString('Call Agent', $response->json('html'));
+        $this->assertStringContainsString('90s', $response->json('html'));
+    }
+
+    public function test_ivr_calling_queue_ajax_poll_returns_summary_without_full_page(): void
+    {
+        $user = $this->crmAdminUser();
+        $agent = User::factory()->create(['name' => 'Queue Agent']);
+        IvrAgentProfile::create([
+            'user_id' => $agent->id,
+            'executive_number' => '9876543211',
+            'is_available' => true,
+        ]);
+        IvrCall::create([
+            'call_reference' => 'CALL-QUEUE-1',
+            'status' => 'received',
+            'started_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertJsonStructure(['summary', 'summary_html']);
+
+        $this->assertSame(1, $response->json('summary.queue_calls'));
+        $this->assertStringContainsString('Queue Calls', $response->json('summary_html'));
+        $this->assertStringNotContainsString('ivrFilterForm', $response->json('summary_html'));
+    }
+
     /**
      * @param  array<string, mixed>  $attributes
      */

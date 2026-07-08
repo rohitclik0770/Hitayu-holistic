@@ -27,12 +27,23 @@ use InvalidArgumentException;
 
 class IvrCallingController extends Controller
 {
-    public function index(Request $request, StaffDataScopeService $staffDataScope, IvrCallPageOptionsService $pageOptions): View
+    public function index(Request $request, StaffDataScopeService $staffDataScope, IvrCallPageOptionsService $pageOptions): View|JsonResponse
     {
         abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
 
         $executiveUsers = $this->ivrStaffUsers($staffDataScope);
         $filters = $this->filters($request);
+
+        // Polling for live updates only needs the summary counts, not the full
+        // (relation-heavy) call list, so short-circuit here to keep each poll cheap.
+        if ($request->ajax()) {
+            $summary = $this->queueSummary($filters, $staffDataScope, $executiveUsers->pluck('id'));
+
+            return response()->json([
+                'summary' => $summary,
+                'summary_html' => view('admin.ivr.partials.queue-summary-cards', ['summary' => $summary])->render(),
+            ]);
+        }
 
         // Fetch only the latest call per customer number so we don't list multiple rows
         // for the same phone number. We first compute the latest ids per customer_number
