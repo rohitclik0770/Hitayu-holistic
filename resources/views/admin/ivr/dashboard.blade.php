@@ -15,13 +15,11 @@
     </div>
 
     <script>
-        // The dashboard is pure display (no forms/modals bound to it), so it's safe
-        // to swap the whole content area in place on each poll for live updates.
+        // The dashboard is pure display (no forms/modals bound to it), so on any
+        // change it just reloads the page rather than patching the DOM in place.
         (function () {
-            const container = document.getElementById('ivrDashboardContent');
-            if (!container) return;
-
             const pollUrl = window.location.href;
+            let lastHtml = null;
             let polling = false;
             let pollTimer = null;
 
@@ -34,9 +32,14 @@
                 })
                     .then((response) => (response.ok ? response.json() : null))
                     .then((data) => {
-                        if (data && data.html) {
-                            container.innerHTML = data.html;
+                        if (!data || !data.html) return;
+
+                        if (lastHtml !== null && data.html !== lastHtml) {
+                            window.location.reload();
+                            return;
                         }
+
+                        lastHtml = data.html;
                     })
                     .catch(() => {})
                     .finally(() => {
