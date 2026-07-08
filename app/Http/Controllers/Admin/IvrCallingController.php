@@ -139,15 +139,17 @@ class IvrCallingController extends Controller
     private function applyCallStatusFilter(Builder $query, string $status): Builder
     {
         return match ($status) {
-            // Queue calls: assigned to an executive, not yet handled, and not in a terminal
-            // provider status such as missed/no-answer/busy/failed. These represent calls
-            // that are currently ringing for an executive and may be forwarded.
-            'queue_calls' => $query->whereNotNull('assigned_to')
+            // Queue calls: not yet assigned to any executive in the CRM and still live
+            // (no end time and no terminal provider status yet). Once a call is picked
+            // up by an executive, ends, or reaches a terminal status, it belongs in
+            // history instead — never both.
+            'queue_calls' => $query->whereNull('assigned_to')
                 ->whereNull('handled_at')
-                ->whereNotIn('status', ['missed', 'no-answer', 'busy', 'failed']),
+                ->whereNull('ended_at')
+                ->whereNotIn('status', $this->terminalCallStatuses()),
             'assigned_calls' => $query->whereNotNull('assigned_to')->whereNull('handled_at'),
-            'missed' => $query->whereIn('status', ['missed', 'no-answer', 'busy', 'failed']),
-            'answered' => $query->whereIn('status', ['answered', 'completed', 'connected']),
+            'missed' => $query->whereIn('status', $this->missedCallStatuses()),
+            'answered' => $query->whereIn('status', $this->answeredCallStatuses()),
             'payment_pending' => $query->whereHas('order', fn (Builder $order): Builder => $order->where('payment_status', PaymentStatus::Pending->value)),
             'payment_done' => $query->whereHas('order', fn (Builder $order): Builder => $order->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])),
             'paid_partially' => $query->whereHas('order', function (Builder $q): Builder {
@@ -163,11 +165,43 @@ class IvrCallingController extends Controller
                     ->orWhereHas('order', fn (Builder $order): Builder => $order->where('status', OrderStatus::Cancelled->value));
             }),
             'handled' => $query->whereNotNull('handled_at'),
+            // History is the complement of queue_calls: every call is either still
+            // waiting unassigned in the live queue, or it belongs in history (assigned,
+            // handled, ended, or reached a terminal provider status). A call is never in
+            // both buckets at once, and reference number keeps repeat webhook events tied
+            // to the same row so it moves cleanly from one bucket to the other.
             'history' => $query->where(function (Builder $query): Builder {
-                return $query->whereNotNull('assigned_to')->orWhereNotNull('handled_at');
+                return $query->whereNotNull('assigned_to')
+                    ->orWhereNotNull('handled_at')
+                    ->orWhereNotNull('ended_at')
+                    ->orWhereIn('status', $this->terminalCallStatuses());
             }),
             default => $query,
         };
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function missedCallStatuses(): array
+    {
+        return ['missed', 'no-answer', 'busy', 'failed'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function answeredCallStatuses(): array
+    {
+        return ['answered', 'completed', 'connected'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function terminalCallStatuses(): array
+    {
+        return [...$this->missedCallStatuses(), ...$this->answeredCallStatuses()];
     }
 
     /**
@@ -185,10 +219,10 @@ class IvrCallingController extends Controller
             ->count();
 
         return [
-            'queue_calls' => (clone $calls)->whereNotNull('assigned_to')->whereNull('handled_at')->whereNotIn('status', ['missed', 'no-answer', 'busy', 'failed'])->count(),
+            'queue_calls' => (clone $calls)->whereNull('assigned_to')->whereNull('handled_at')->whereNull('ended_at')->whereNotIn('status', $this->terminalCallStatuses())->count(),
             'assigned_calls' => (clone $calls)->whereNotNull('assigned_to')->whereNull('handled_at')->count(),
-            'missed' => (clone $calls)->whereIn('status', ['missed', 'no-answer', 'busy', 'failed'])->count(),
-            'answered' => (clone $calls)->whereIn('status', ['answered', 'completed', 'connected'])->count(),
+            'missed' => (clone $calls)->whereIn('status', $this->missedCallStatuses())->count(),
+            'answered' => (clone $calls)->whereIn('status', $this->answeredCallStatuses())->count(),
             'handled' => (clone $calls)->whereNotNull('handled_at')->count(),
             'not_handled' => (clone $calls)->whereNotNull('assigned_to')->whereNull('handled_at')->count(),
             'payment_pending' => (clone $calls)->whereHas('order', fn (Builder $order): Builder => $order->where('payment_status', PaymentStatus::Pending->value))->count(),
