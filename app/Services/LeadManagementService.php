@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Customer;
+use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Lead;
 use App\Models\LeadAssignment;
@@ -60,8 +61,15 @@ class LeadManagementService
                 'ivr_call_id' => $call->id,
             ]);
 
-            if (! $lead->assigned_to) {
-                $this->assignRoundRobin($lead, null, 'IVR lead auto-assigned.');
+            // Ownership of an IVR lead always follows the executive number the webhook
+            // reports (EXENO), even for missed/unanswered calls — regardless of whether
+            // that agent was available/at capacity for live call routing. If the number
+            // isn't mapped to any agent, the lead is left unassigned rather than falling
+            // back to round robin, so it doesn't land with the wrong person.
+            $executiveUser = $this->resolveUserByExecutiveNumber($call->executive_number);
+
+            if ($executiveUser && (int) $lead->assigned_to !== $executiveUser->id) {
+                $this->assignTo($lead, $executiveUser, null, 'IVR lead assigned to executive number '.$call->executive_number.'.', 'ivr_executive_number');
             }
 
             return $lead->fresh($this->detailRelations());
@@ -240,6 +248,28 @@ class LeadManagementService
                 'tags' => array_values(array_unique(array_filter([...(array) ($data['tags'] ?? []), 'lead']))),
             ],
         );
+    }
+
+    private function resolveUserByExecutiveNumber(?string $executiveNumber): ?User
+    {
+        $digits = $this->phoneDigits($executiveNumber);
+
+        if ($digits === '') {
+            return null;
+        }
+
+        return IvrAgentProfile::query()
+            ->with('user')
+            ->get()
+            ->first(fn (IvrAgentProfile $profile): bool => $this->phoneDigits($profile->executive_number) === $digits)
+            ?->user;
+    }
+
+    private function phoneDigits(?string $value): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value) ?: '';
+
+        return strlen($digits) > 10 ? substr($digits, -10) : $digits;
     }
 
     private function assignTo(Lead $lead, User $assignee, ?User $actor = null, ?string $remarks = null, string $type = 'manual'): LeadAssignment
