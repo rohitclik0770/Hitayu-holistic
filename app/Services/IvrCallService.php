@@ -46,16 +46,21 @@ class IvrCallService
             $customer = $this->resolveCustomer($customerNumber);
             $order = $customer ? $this->latestRelevantOrder($customer) : $existing?->order;
 
-            // Only re-run assignment resolution when the executive actually changes (or
-            // this is a brand-new call). Re-resolving on every repeat event for the same
-            // executive would count the call's own existing assignment against that
-            // agent's open-call capacity and could bounce it to a different agent.
             $executiveChanged = ! $existing
                 || $this->phoneDigits($executiveNumber) !== $this->phoneDigits($existing->executive_number);
 
-            $assignment = $executiveChanged
-                ? $this->resolveAssignee($executiveNumber, $existing?->id)
-                : ['assignee' => $existing->assignee, 'fallback_from' => $existing->fallbackFrom, 'profile' => null];
+            // If an earlier event fell back to a stand-in agent because the true EXENO
+            // owner was busy/unavailable, re-check on every repeat event whether that
+            // owner has since freed up and move the call to them. Once the call is
+            // already sitting with its true owner (no fallback recorded), skip
+            // re-resolving so pings that change nothing can't bounce it between stand-ins.
+            $stillOnFallback = $existing && ! $executiveChanged && $existing->fallback_from !== null;
+
+            $assignment = match (true) {
+                $executiveChanged => $this->resolveAssignee($executiveNumber, $existing?->id),
+                $stillOnFallback => $this->upgradeToRequestedAgent($executiveNumber, $existing),
+                default => ['assignee' => $existing->assignee, 'fallback_from' => $existing->fallbackFrom, 'profile' => null],
+            };
 
             $customerId = $customer ? $customer->id : ($existing ? $existing->customer_id : null);
             $orderId = $order ? $order->id : ($existing ? $existing->order_id : null);
@@ -67,10 +72,11 @@ class IvrCallService
             $endedAt = $data['ended_at'] ?? ($existing ? $existing->ended_at : null);
             $durationSeconds = $data['duration_seconds'] ?? ($existing ? $existing->duration_seconds : null);
             $recordingFile = $data['recording_file'] ?? ($existing ? $existing->recording_file : null);
+            $reassigned = ! $existing || $assignedTo !== $existing->assigned_to;
             $assignedAt = match (true) {
-                ! $assignment['assignee'] => null,
-                $executiveChanged => now(),
-                default => ($existing ? $existing->assigned_at : null),
+                ! $assignedTo => null,
+                $reassigned => now(),
+                default => $existing->assigned_at,
             };
 
             $attributes = [
@@ -96,7 +102,7 @@ class IvrCallService
                 ? IvrCall::updateOrCreate(['call_reference' => $data['call_reference']], $attributes)
                 : IvrCall::create($attributes + ['call_reference' => 'ivr-'.Str::uuid()->toString()]);
 
-            if ($executiveChanged && $assignment['profile']) {
+            if ($reassigned && $assignment['profile']) {
                 $assignment['profile']->update(['last_assigned_at' => now()]);
             }
 
@@ -290,7 +296,7 @@ class IvrCallService
     /**
      * @return array{assignee: User|null, fallback_from: User|null, profile: IvrAgentProfile|null}
      */
-    private function resolveAssignee(?string $executiveNumber, ?int $excludingCallId = null): array
+    private function resolveAssignee(?string $executiveNumber, ?int $excludingCallId = null, bool $allowFallback = true): array
     {
         $requestedProfile = $executiveNumber
             ? IvrAgentProfile::query()
@@ -301,6 +307,10 @@ class IvrCallService
 
         if ($requestedProfile?->is_available && $this->hasOpenCapacity($requestedProfile, $excludingCallId)) {
             return ['assignee' => $requestedProfile->user, 'fallback_from' => null, 'profile' => $requestedProfile];
+        }
+
+        if (! $allowFallback) {
+            return ['assignee' => null, 'fallback_from' => $requestedProfile?->user, 'profile' => null];
         }
 
         $fallbackProfile = IvrAgentProfile::query()
@@ -317,6 +327,25 @@ class IvrCallService
             'fallback_from' => $requestedProfile?->user,
             'profile' => $fallbackProfile,
         ];
+    }
+
+    /**
+     * Checks whether the true EXENO owner has since become available/free of
+     * capacity and, if so, moves the call to them. Never falls further back to a
+     * different stand-in — that would bounce the call between agents on every
+     * repeat webhook event even though nothing actually changed.
+     *
+     * @return array{assignee: User|null, fallback_from: User|null, profile: IvrAgentProfile|null}
+     */
+    private function upgradeToRequestedAgent(?string $executiveNumber, IvrCall $existing): array
+    {
+        $resolved = $this->resolveAssignee($executiveNumber, $existing->id, allowFallback: false);
+
+        if ($resolved['assignee']) {
+            return $resolved;
+        }
+
+        return ['assignee' => $existing->assignee, 'fallback_from' => $existing->fallbackFrom, 'profile' => null];
     }
 
     private function hasOpenCapacity(IvrAgentProfile $profile, ?int $excludingCallId = null): bool
