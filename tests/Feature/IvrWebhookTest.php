@@ -84,6 +84,21 @@ class IvrWebhookTest extends TestCase
         $this->assertSame($body, $log->raw_body);
     }
 
+    public function test_public_ivr_webhook_builds_full_recording_url_from_file_name(): void
+    {
+        $this->getJson('/webhook?'.http_build_query([
+            'mobileno' => '9810244068',
+            'RFN' => 'CALL-REF-REC-NAME',
+            'STAT' => 'answered',
+            'REC' => '20260624100000-9810244068.mp3',
+        ]))->assertOk();
+
+        $this->assertDatabaseHas('ivr_calls', [
+            'call_reference' => 'CALL-REF-REC-NAME',
+            'recording_file' => 'https://ivrbox.com/multidtmf-recordings/answered/20260624100000-9810244068.mp3',
+        ]);
+    }
+
     public function test_public_ivr_webhook_prefers_caller_number_when_mobileno_is_did(): void
     {
         $user = User::factory()->create();

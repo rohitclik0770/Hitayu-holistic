@@ -197,8 +197,27 @@ class IvrCallService
             'duration_seconds' => $this->intFrom($this->stringFrom($payload, ['DURATION', 'duration', 'CallDuration'])),
             'call_reference' => $this->stringFrom($payload, ['RFN', 'rfn', 'CallSid', 'call_sid', 'reference']),
             'status' => $this->normalizeStatus($this->stringFrom($payload, ['STAT', 'stat', 'CallStatus', 'status'])),
-            'recording_file' => $this->stringFrom($payload, ['REC', 'rec', 'RecordingUrl', 'recording_url']),
+            'recording_file' => $this->recordingUrlFrom($this->stringFrom($payload, ['REC', 'rec', 'RecordingUrl', 'recording_url'])),
         ];
+    }
+
+    /**
+     * The provider's REC field only carries the recording file name, not a full
+     * URL, so it must be prefixed with the provider's recording base URL to be
+     * playable/downloadable. Values that already look like a full URL (e.g. from
+     * providers that do send an absolute RecordingUrl) are passed through as-is.
+     */
+    private function recordingUrlFrom(?string $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (Str::startsWith($value, ['http://', 'https://'])) {
+            return $value;
+        }
+
+        return rtrim((string) config('services.ivr.recording_base_url'), '/').'/'.ltrim($value, '/');
     }
 
     /**
