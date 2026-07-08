@@ -1221,10 +1221,10 @@
                                             class="ti ti-headset fs-16 me-2"></i><span>IVR Calling</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        <li><a class="{{ $ivrCurrentStatus === 'queue_calls' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue') }}">Calling Queue</a></li>
-                                        <li><a class="{{ $ivrCurrentStatus === 'answered' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', ['status' => 'answered']) }}">Call answered</a></li>
-                                        <li><a class="{{ $ivrCurrentStatus === 'handled' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', ['status' => 'handled']) }}">Call History</a></li>
-                                        <li><a class="{{ $ivrCurrentStatus === 'follow_up' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', ['status' => 'follow_up']) }}">Follow up</a></li>
+                                        <li><a class="{{ $ivrCurrentStatus === 'queue_calls' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'queue_calls', 'assigned_to' => request()->query('assigned_to')])) }}">Calling Queue</a></li>
+                                        <li><a class="{{ $ivrCurrentStatus === 'answered' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'answered', 'assigned_to' => request()->query('assigned_to')])) }}">Call answered</a></li>
+                                        <li><a class="{{ $ivrCurrentStatus === 'history' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'history', 'assigned_to' => request()->query('assigned_to')])) }}">Call History</a></li>
+                                        <li><a class="{{ $ivrCurrentStatus === 'follow_up' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'follow_up', 'assigned_to' => request()->query('assigned_to')])) }}">Follow up</a></li>
                                     </ul>
                                 </li>
                                 @endif

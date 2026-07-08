@@ -95,6 +95,48 @@
             background: #fff5f3;
         }
 
+        /* Modal tweaks for the IVR call details */
+        .ivr-modal .modal-content {
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(2,6,23,0.16);
+            overflow: hidden;
+        }
+        /* Theme header: use same green gradient as primary action buttons */
+        .ivr-modal .modal-header {
+            background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+            border-bottom: none;
+            color: #ffffff;
+            align-items: center;
+            gap: 12px;
+            padding: 18px 20px;
+        }
+        .ivr-modal .modal-header .modal-title { color: #ffffff; font-weight:700; }
+        .ivr-modal .modal-header .btn-close {
+            width: 38px; height: 38px; border-radius: 50%;
+            background: rgba(255,255,255,0.12); border: none; padding: 6px;
+            box-shadow: 0 2px 6px rgba(2,6,23,0.12);
+            filter: none;
+        }
+        .ivr-modal .modal-body { background: #fbfcff; padding: 18px; }
+
+        /* Tab styling inside call detail partial */
+        .ivr-detail-modal .nav-tabs { border-bottom: none; padding-left: 6px; }
+        .ivr-detail-modal .nav-tabs .nav-link {
+            border: none; color: #334155; background: #ffffff; margin-right: 6px;
+            padding: 8px 14px; border-radius: 8px; font-weight:600;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+        .ivr-detail-modal .nav-tabs .nav-link:hover {
+            background: rgba(34,197,94,0.10);
+            color: #14532d;
+        }
+        .ivr-detail-modal .nav-tabs .nav-link.active {
+            background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+            color: #ffffff; border: none;
+            box-shadow: 0 8px 24px rgba(34,197,94,0.12);
+        }
+        .ivr-detail-modal .tab-content { background: transparent; }
+
         .ivr-form-section {
             border: 1px solid #e9edf5;
             border-radius: 8px;
@@ -919,9 +961,11 @@
             ['Missed', $summary['missed'] ?? 0, 'Filtered calls', 'ti ti-phone-off', 'bg-danger'],
             ['Answered', $summary['answered'] ?? 0, 'Filtered calls', 'ti ti-phone-check', 'bg-success'],
             ['Handled', $summary['handled'] ?? 0, 'Filtered calls', 'ti ti-circle-check', 'bg-info'],
+            ['Not handled', $summary['not_handled'] ?? 0, 'Assigned but not handled', 'ti ti-alert-circle', 'bg-warning'],
             ['Payment pending', $summary['payment_pending'] ?? 0, 'Orders unpaid', 'ti ti-hourglass-low', 'bg-warning'],
             ['Payment Done', $summary['payment_done'] ?? 0, 'Paid / partial', 'ti ti-circle-check-filled', 'bg-success'],
             ['Pay Later', $summary['pay_later'] ?? 0, 'COD actions', 'ti ti-clock-dollar', 'bg-warning'],
+            ['Paid Partially', $summary['paid_partially'] ?? 0, 'Partially paid orders', 'ti ti-wallet', 'bg-info'],
             ['Payment Link generated', $summary['payment_link_generated'] ?? 0, 'Pay now / partial', 'ti ti-credit-card', 'bg-primary'],
             ['Follow up', $summary['follow_up'] ?? 0, 'Follow-up actions', 'ti ti-calendar-time', 'bg-secondary'],
             ['Cancelled', $summary['cancelled'] ?? 0, 'Cancelled calls', 'ti ti-circle-x', 'bg-danger'],
@@ -956,13 +1000,14 @@
                         @else
                             <option value="" @selected($filters['status'] === '')>All Calls</option>
                         @endif
-                        <option value="queue_calls" @selected($filters['status'] === 'queue_calls')>Queue Calls</option>
                         <option value="missed" @selected($filters['status'] === 'missed')>Missed</option>
                         <option value="answered" @selected($filters['status'] === 'answered')>Answered</option>
                         <option value="handled" @selected($filters['status'] === 'handled')>Handled</option>
+                        <option value="history" @selected($filters['status'] === 'history')>Call History</option>
                         <option value="payment_pending" @selected($filters['status'] === 'payment_pending')>Payment pending</option>
                         <option value="payment_done" @selected($filters['status'] === 'payment_done')>Payment Done</option>
                         <option value="pay_later" @selected($filters['status'] === 'pay_later')>Pay Later</option>
+                        <option value="paid_partially" @selected($filters['status'] === 'paid_partially')>Paid Partially</option>
                         <option value="payment_link_generated" @selected($filters['status'] === 'payment_link_generated')>Payment Link generated</option>
                         <option value="follow_up" @selected($filters['status'] === 'follow_up')>Follow up</option>
                         <option value="cancelled" @selected($filters['status'] === 'cancelled')>Cancelled</option>
@@ -1067,7 +1112,7 @@
                 $isReturningCustomer = $customerOrders->count() > 0;
             @endphp
             <div class="col-12">
-                <div class="card mb-0 ivr-call-card border-start border-4 border-{{ $statusColor }}">
+                <div class="card mb-0 ivr-call-card border-start border-4 border-{{ $statusColor }}" data-call-id="{{ $call->id }}">
                     <div class="card-body">
                         <div class="row g-3 align-items-start">
                             <div class="col-xl-3 col-md-6">
@@ -1436,13 +1481,13 @@
                     <h5 class="modal-title">IVR Executives</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <form method="POST" action="{{ route('ivr.agents.store') }}">
+                <form id="ivrAgentForm" method="POST" action="{{ route('ivr.agents.store') }}">
                     @csrf
                     <div class="modal-body">
                         <div class="row g-3 mb-3">
                             <div class="col-md-4">
                                 <label class="form-label">User</label>
-                                <select name="user_id" class="form-select" required>
+                                <select id="ivrAgentUser" name="user_id" class="form-select" required>
                                     @foreach ($users as $user)
                                         <option value="{{ $user->id }}">{{ $user->name }}</option>
                                     @endforeach
@@ -1450,19 +1495,19 @@
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">Executive Number</label>
-                                <input type="text" name="executive_number" class="form-control" placeholder="+91...">
+                                <input id="ivrAgentExecutiveNumber" type="text" name="executive_number" class="form-control" placeholder="+91...">
                             </div>
                             <div class="col-md-2">
                                 <label class="form-label">Priority</label>
-                                <input type="number" name="priority" class="form-control" value="100" min="1" max="999" required>
+                                <input id="ivrAgentPriority" type="number" name="priority" class="form-control" value="100" min="1" max="999" required>
                             </div>
                             <div class="col-md-2">
                                 <label class="form-label">Max Open</label>
-                                <input type="number" name="max_open_calls" class="form-control" value="10" min="1" max="100" required>
+                                <input id="ivrAgentMaxOpen" type="number" name="max_open_calls" class="form-control" value="10" min="1" max="100" required>
                             </div>
                             <div class="col-md-1 d-flex align-items-end">
                                 <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="is_available" value="1" checked>
+                                    <input id="ivrAgentIsAvailable" class="form-check-input" type="checkbox" name="is_available" value="1" checked>
                                     <label class="form-check-label">On</label>
                                 </div>
                             </div>
@@ -1477,20 +1522,24 @@
                                         <th>Priority</th>
                                         <th>Max Open</th>
                                         <th>Status</th>
+                                        <th>Action</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @forelse ($agents as $agent)
-                                        <tr>
+                                        <tr data-user-id="{{ $agent->user_id }}" data-executive-number="{{ $agent->executive_number }}" data-priority="{{ $agent->priority }}" data-max-open="{{ $agent->max_open_calls }}" data-available="{{ $agent->is_available ? 1 : 0 }}">
                                             <td>{{ $agent->user?->name }}</td>
                                             <td>{{ $agent->executive_number ?: '-' }}</td>
                                             <td>{{ $agent->priority }}</td>
                                             <td>{{ $agent->max_open_calls }}</td>
                                             <td><span class="badge bg-{{ $agent->is_available ? 'success' : 'secondary' }}">{{ $agent->is_available ? 'Available' : 'Offline' }}</span></td>
+                                            <td>
+                                                <button type="button" class="btn btn-sm btn-outline-primary ivr-agent-edit-btn">Edit</button>
+                                            </td>
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="5" class="text-center text-muted">No IVR executives configured.</td>
+                                            <td colspan="6" class="text-center text-muted">No IVR executives configured.</td>
                                         </tr>
                                     @endforelse
                                 </tbody>
@@ -2314,5 +2363,122 @@
                 });
             });
         });
+
+        // Click-to-open detailed modal for IVR call cards
+        (function () {
+            const modalHtml = `
+                <div class="modal fade" id="ivrCallModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-xl modal-dialog-centered ivr-modal">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">Call details</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body p-3" id="ivrCallModalBody" style="max-height:70vh; overflow:auto;"></div>
+                        </div>
+                    </div>
+                </div>`;
+
+            document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+            const ivrModalEl = document.getElementById('ivrCallModal');
+
+            const detailUrlTemplate = '{{ url('/admin/ivr/call/{call}/detail') }}';
+
+            async function openCallModal(card, e) {
+                // avoid opening when clicking control elements
+                if (e && e.target && e.target.closest && e.target.closest('a,button,input,select,textarea')) return;
+
+                const callId = card.dataset.callId;
+                const url = detailUrlTemplate.replace('{call}', encodeURIComponent(callId));
+                const body = document.getElementById('ivrCallModalBody');
+
+                body.innerHTML = '<div class="text-center py-5">Loading call details…</div>';
+
+                try {
+                    const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                    if (!res.ok) throw new Error('Failed to load');
+                    const data = await res.json();
+                    body.innerHTML = data.html || '<div class="text-muted small">No details available.</div>';
+                } catch (err) {
+                    body.innerHTML = '<div class="text-danger small">Unable to load details.</div>';
+                }
+
+                const modal = new bootstrap.Modal(ivrModalEl);
+                modal.show();
+            }
+
+            document.querySelectorAll('.ivr-call-card').forEach((card) => {
+                card.style.cursor = 'pointer';
+                card.addEventListener('click', function (e) {
+                    // do not open modal when clicking on interactive controls
+                    if (e.target.closest('[data-bs-toggle]') || e.target.closest('.no-modal')) return;
+                    if (e.target.closest('a,button,input,select,textarea')) return;
+                    openCallModal(card, e);
+                });
+            });
+        })();
+
+        (function () {
+            const agentModal = document.getElementById('ivrAgentModal');
+            const agentForm = document.getElementById('ivrAgentForm');
+            const userSelect = document.getElementById('ivrAgentUser');
+            const executiveInput = document.getElementById('ivrAgentExecutiveNumber');
+            const priorityInput = document.getElementById('ivrAgentPriority');
+            const maxOpenInput = document.getElementById('ivrAgentMaxOpen');
+            const availableInput = document.getElementById('ivrAgentIsAvailable');
+            const submitButton = agentForm?.querySelector('button[type="submit"]');
+
+            function resetAgentForm() {
+                agentForm.reset();
+                priorityInput.value = 100;
+                maxOpenInput.value = 10;
+                availableInput.checked = true;
+                if (submitButton) {
+                    submitButton.textContent = 'Save Executive';
+                }
+            }
+
+            document.querySelectorAll('.ivr-agent-edit-btn').forEach((button) => {
+                button.addEventListener('click', function () {
+                    const row = button.closest('tr');
+                    if (!row) return;
+
+                    const userId = row.dataset.userId;
+                    const executiveNumber = row.dataset.executiveNumber ?? '';
+                    const priority = row.dataset.priority ?? '100';
+                    const maxOpen = row.dataset.maxOpen ?? '10';
+                    const available = row.dataset.available === '1';
+
+                    if (userSelect) {
+                        userSelect.value = userId;
+                    }
+                    if (executiveInput) {
+                        executiveInput.value = executiveNumber;
+                    }
+                    if (priorityInput) {
+                        priorityInput.value = priority;
+                    }
+                    if (maxOpenInput) {
+                        maxOpenInput.value = maxOpen;
+                    }
+                    if (availableInput) {
+                        availableInput.checked = available;
+                    }
+                    if (submitButton) {
+                        submitButton.textContent = 'Update Executive';
+                    }
+
+                    if (agentModal) {
+                        const modal = new bootstrap.Modal(agentModal);
+                        modal.show();
+                    }
+                });
+            });
+
+            if (agentModal) {
+                agentModal.addEventListener('hidden.bs.modal', resetAgentForm);
+            }
+        })();
     </script>
 @endsection

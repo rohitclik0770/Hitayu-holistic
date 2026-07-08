@@ -31,25 +31,64 @@ class IvrCallService
         $data = $this->normalizePayload($payload);
 
         return DB::transaction(function () use ($data, $payload): IvrCall {
-            $customer = $this->resolveCustomer($data['customer_number']);
-            $order = $customer ? $this->latestRelevantOrder($customer) : null;
-            $assignment = $this->resolveAssignee($data['executive_number']);
+            $existing = $data['call_reference']
+                ? IvrCall::query()->where('call_reference', $data['call_reference'])->lockForUpdate()->first()
+                : null;
+
+            // The IVR provider fires this webhook multiple times per call (allocation,
+            // re-route, completion), and each event only carries the fields relevant to
+            // that stage. Fall back to the already-stored value for anything missing
+            // from this particular payload so a later/earlier event can't null out data
+            // an earlier/later one already captured.
+            $customerNumber = $data['customer_number'] ?? $existing?->customer_number;
+            $executiveNumber = $data['executive_number'] ?? $existing?->executive_number;
+
+            $customer = $this->resolveCustomer($customerNumber);
+            $order = $customer ? $this->latestRelevantOrder($customer) : $existing?->order;
+
+            // Only re-run assignment resolution when the executive actually changes (or
+            // this is a brand-new call). Re-resolving on every repeat event for the same
+            // executive would count the call's own existing assignment against that
+            // agent's open-call capacity and could bounce it to a different agent.
+            $executiveChanged = ! $existing
+                || $this->phoneDigits($executiveNumber) !== $this->phoneDigits($existing->executive_number);
+
+            $assignment = $executiveChanged
+                ? $this->resolveAssignee($executiveNumber, $existing?->id)
+                : ['assignee' => $existing->assignee, 'fallback_from' => $existing->fallbackFrom, 'profile' => null];
+
+            $customerId = $customer ? $customer->id : ($existing ? $existing->customer_id : null);
+            $orderId = $order ? $order->id : ($existing ? $existing->order_id : null);
+            $assignedTo = $assignment['assignee'] ? $assignment['assignee']->id : null;
+            $fallbackFrom = $assignment['fallback_from'] ? $assignment['fallback_from']->id : null;
+            $virtualNumber = $data['virtual_number'] ?? ($existing ? $existing->virtual_number : null);
+            $status = $data['status'] ?? ($existing ? $existing->status : null) ?? 'received';
+            $startedAt = $data['started_at'] ?? ($existing ? $existing->started_at : null);
+            $endedAt = $data['ended_at'] ?? ($existing ? $existing->ended_at : null);
+            $durationSeconds = $data['duration_seconds'] ?? ($existing ? $existing->duration_seconds : null);
+            $recordingFile = $data['recording_file'] ?? ($existing ? $existing->recording_file : null);
+            $assignedAt = match (true) {
+                ! $assignment['assignee'] => null,
+                $executiveChanged => now(),
+                default => ($existing ? $existing->assigned_at : null),
+            };
+
             $attributes = [
-                'customer_id' => $customer?->id,
-                'order_id' => $order?->id,
-                'assigned_to' => $assignment['assignee']?->id,
-                'fallback_from' => $assignment['fallback_from']?->id,
+                'customer_id' => $customerId,
+                'order_id' => $orderId,
+                'assigned_to' => $assignedTo,
+                'fallback_from' => $fallbackFrom,
                 'provider' => (string) config('services.ivr.provider', 'ivr'),
                 'direction' => 'inbound',
-                'customer_number' => $data['customer_number'],
-                'virtual_number' => $data['virtual_number'],
-                'executive_number' => $data['executive_number'],
-                'status' => $data['status'],
-                'started_at' => $data['started_at'],
-                'ended_at' => $data['ended_at'],
-                'duration_seconds' => $data['duration_seconds'],
-                'recording_file' => $data['recording_file'],
-                'assigned_at' => $assignment['assignee'] ? now() : null,
+                'customer_number' => $customerNumber,
+                'virtual_number' => $virtualNumber,
+                'executive_number' => $executiveNumber,
+                'status' => $status,
+                'started_at' => $startedAt,
+                'ended_at' => $endedAt,
+                'duration_seconds' => $durationSeconds,
+                'recording_file' => $recordingFile,
+                'assigned_at' => $assignedAt,
                 'raw_payload' => $payload,
             ];
 
@@ -57,7 +96,7 @@ class IvrCallService
                 ? IvrCall::updateOrCreate(['call_reference' => $data['call_reference']], $attributes)
                 : IvrCall::create($attributes + ['call_reference' => 'ivr-'.Str::uuid()->toString()]);
 
-            if ($assignment['profile']) {
+            if ($executiveChanged && $assignment['profile']) {
                 $assignment['profile']->update(['last_assigned_at' => now()]);
             }
 
@@ -151,7 +190,7 @@ class IvrCallService
             'ended_at' => $this->dateFrom($this->stringFrom($payload, ['END', 'end', 'CallEndTime', 'ended_at'])),
             'duration_seconds' => $this->intFrom($this->stringFrom($payload, ['DURATION', 'duration', 'CallDuration'])),
             'call_reference' => $this->stringFrom($payload, ['RFN', 'rfn', 'CallSid', 'call_sid', 'reference']),
-            'status' => $this->stringFrom($payload, ['STAT', 'stat', 'CallStatus', 'status']) ?: 'received',
+            'status' => $this->stringFrom($payload, ['STAT', 'stat', 'CallStatus', 'status']),
             'recording_file' => $this->stringFrom($payload, ['REC', 'rec', 'RecordingUrl', 'recording_url']),
         ];
     }
@@ -251,7 +290,7 @@ class IvrCallService
     /**
      * @return array{assignee: User|null, fallback_from: User|null, profile: IvrAgentProfile|null}
      */
-    private function resolveAssignee(?string $executiveNumber): array
+    private function resolveAssignee(?string $executiveNumber, ?int $excludingCallId = null): array
     {
         $requestedProfile = $executiveNumber
             ? IvrAgentProfile::query()
@@ -260,7 +299,7 @@ class IvrCallService
                 ->first(fn (IvrAgentProfile $profile): bool => $this->phoneDigits($profile->executive_number) === $this->phoneDigits($executiveNumber))
             : null;
 
-        if ($requestedProfile?->is_available && $this->hasOpenCapacity($requestedProfile)) {
+        if ($requestedProfile?->is_available && $this->hasOpenCapacity($requestedProfile, $excludingCallId)) {
             return ['assignee' => $requestedProfile->user, 'fallback_from' => null, 'profile' => $requestedProfile];
         }
 
@@ -271,7 +310,7 @@ class IvrCallService
             ->orderByRaw('last_assigned_at is null desc')
             ->orderBy('last_assigned_at')
             ->get()
-            ->first(fn (IvrAgentProfile $profile): bool => $this->hasOpenCapacity($profile));
+            ->first(fn (IvrAgentProfile $profile): bool => $this->hasOpenCapacity($profile, $excludingCallId));
 
         return [
             'assignee' => $fallbackProfile?->user,
@@ -280,11 +319,12 @@ class IvrCallService
         ];
     }
 
-    private function hasOpenCapacity(IvrAgentProfile $profile): bool
+    private function hasOpenCapacity(IvrAgentProfile $profile, ?int $excludingCallId = null): bool
     {
         $openCalls = IvrCall::query()
             ->where('assigned_to', $profile->user_id)
             ->whereNull('handled_at')
+            ->when($excludingCallId, fn ($query) => $query->where('id', '!=', $excludingCallId))
             ->count();
 
         return $openCalls < $profile->max_open_calls;
