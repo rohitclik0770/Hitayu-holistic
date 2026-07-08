@@ -1183,6 +1183,7 @@
                         <option value="missed" @selected($filters['status'] === 'missed')>Missed</option>
                         <option value="answered" @selected($filters['status'] === 'answered')>Answered</option>
                         <option value="handled" @selected($filters['status'] === 'handled')>Handled</option>
+                        <option value="assigned_calls" @selected($filters['status'] === 'assigned_calls')>Not handled</option>
                         <option value="history" @selected($filters['status'] === 'history')>Call History</option>
                         <option value="payment_pending" @selected($filters['status'] === 'payment_pending')>Payment pending</option>
                         <option value="payment_done" @selected($filters['status'] === 'payment_done')>Payment Done</option>

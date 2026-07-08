@@ -180,6 +180,75 @@ class ChannelDashboardTest extends TestCase
         $this->assertStringNotContainsString('ivrFilterForm', $response->json('summary_html'));
     }
 
+    public function test_ivr_calling_queue_not_handled_filter_matches_the_not_handled_summary_count(): void
+    {
+        $user = $this->crmAdminUser();
+        $agent = User::factory()->create(['name' => 'Not Handled Agent']);
+
+        IvrCall::create([
+            'call_reference' => 'CALL-ASSIGNED-NOT-HANDLED',
+            'status' => 'answered',
+            'assigned_to' => $agent->id,
+            'handled_at' => null,
+            'customer_number' => '+919810244068',
+            'started_at' => now(),
+        ]);
+        IvrCall::create([
+            'call_reference' => 'CALL-UNASSIGNED-QUEUE',
+            'status' => 'received',
+            'assigned_to' => null,
+            'handled_at' => null,
+            'customer_number' => '+919810244069',
+            'started_at' => now(),
+        ]);
+        IvrCall::create([
+            'call_reference' => 'CALL-ASSIGNED-HANDLED',
+            'status' => 'answered',
+            'assigned_to' => $agent->id,
+            'handled_at' => now(),
+            'customer_number' => '+919810244070',
+            'started_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue', ['status' => 'assigned_calls']))
+            ->assertOk()
+            ->assertSee('CALL-ASSIGNED-NOT-HANDLED')
+            ->assertDontSee('CALL-UNASSIGNED-QUEUE')
+            ->assertDontSee('CALL-ASSIGNED-HANDLED');
+
+        $summary = $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->json('summary');
+
+        $this->assertSame(1, $summary['not_handled']);
+    }
+
+    /**
+     * The sidebar's "Calling Queue", "Call answered", "Call History" and "Follow
+     * up" links all resolve to this same route/controller/view, differing only by
+     * the `status` query param — so the live-update AJAX contract must hold for
+     * every one of them, not just the default queue_calls tab.
+     */
+    public function test_ivr_calling_queue_ajax_poll_works_for_every_sidebar_status_tab(): void
+    {
+        $user = $this->crmAdminUser();
+        IvrCall::create([
+            'call_reference' => 'CALL-STATUS-TAB-1',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'handled_at' => now(),
+            'started_at' => now(),
+        ]);
+
+        foreach (['answered', 'history', 'follow_up'] as $status) {
+            $this->actingAs($user)
+                ->get(route('ecommerce.calling-queue', ['status' => $status]), ['X-Requested-With' => 'XMLHttpRequest'])
+                ->assertOk()
+                ->assertJsonStructure(['summary', 'summary_html']);
+        }
+    }
+
     /**
      * @param  array<string, mixed>  $attributes
      */
