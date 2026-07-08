@@ -38,20 +38,24 @@ class IvrCallingController extends Controller
         // using the filtered base query, then load those calls with relations.
         $baseQuery = $this->filteredCallsQuery($filters, $staffDataScope);
 
-        // Normalize phone formatting by removing +, spaces and dashes, then
-        // group by the last 10 digits so different formats of the same number
-        // are treated as the same customer number.
-        $phoneExpr = "SUBSTR(REPLACE(REPLACE(REPLACE(COALESCE(customer_number, ''), '+', ''), '-', ''), ' ', ''), -10)";
+        $callsQuery = $baseQuery->with(['customer.orders.items', 'customer.addresses', 'order.items.product', 'order.items.productVariant', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user']);
 
-        $latestIds = (clone $baseQuery)
-            ->selectRaw('MAX(id) as id')
-            ->groupBy(DB::raw($phoneExpr))
-            ->pluck('id')
-            ->all();
+        if ($filters['status'] !== 'handled') {
+            // Normalize phone formatting by removing +, spaces and dashes, then
+            // group by the last 10 digits so different formats of the same number
+            // are treated as the same customer number.
+            $phoneExpr = "SUBSTR(REPLACE(REPLACE(REPLACE(COALESCE(customer_number, ''), '+', ''), '-', ''), ' ', ''), -10)";
 
-        $calls = IvrCall::query()
-            ->with(['customer.orders.items', 'customer.addresses', 'order.items.product', 'order.items.productVariant', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user'])
-            ->when(count($latestIds) > 0, fn (Builder $q) => $q->whereIn('id', $latestIds), fn (Builder $q) => $q->whereRaw('0 = 1'))
+            $latestIds = (clone $baseQuery)
+                ->selectRaw('MAX(id) as id')
+                ->groupBy(DB::raw($phoneExpr))
+                ->pluck('id')
+                ->all();
+
+            $callsQuery->whereIn('id', $latestIds ?: ['0']);
+        }
+
+        $calls = $callsQuery
             ->orderByDesc('started_at')
             ->orderByDesc('id')
             ->paginate(20)
@@ -86,9 +90,12 @@ class IvrCallingController extends Controller
         $allowedStatuses = [
             '',
             'queue_calls',
+            'assigned_calls',
             'missed',
             'answered',
             'handled',
+            'history',
+            'paid_partially',
             'payment_pending',
             'payment_done',
             'pay_later',
@@ -132,12 +139,21 @@ class IvrCallingController extends Controller
     private function applyCallStatusFilter(Builder $query, string $status): Builder
     {
         return match ($status) {
-            'queue_calls' => $query->whereNull('handled_at'),
+            // Queue calls: assigned to an executive, not yet handled, and not in a terminal
+            // provider status such as missed/no-answer/busy/failed. These represent calls
+            // that are currently ringing for an executive and may be forwarded.
+            'queue_calls' => $query->whereNotNull('assigned_to')
+                ->whereNull('handled_at')
+                ->whereNotIn('status', ['missed', 'no-answer', 'busy', 'failed']),
+            'assigned_calls' => $query->whereNotNull('assigned_to')->whereNull('handled_at'),
             'missed' => $query->whereIn('status', ['missed', 'no-answer', 'busy', 'failed']),
             'answered' => $query->whereIn('status', ['answered', 'completed', 'connected']),
-            'handled' => $query->whereNotNull('handled_at'),
             'payment_pending' => $query->whereHas('order', fn (Builder $order): Builder => $order->where('payment_status', PaymentStatus::Pending->value)),
             'payment_done' => $query->whereHas('order', fn (Builder $order): Builder => $order->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])),
+            'paid_partially' => $query->whereHas('order', function (Builder $q): Builder {
+                return $q->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])
+                    ->whereRaw('(SELECT IFNULL(SUM(amount), 0) FROM payments WHERE payments.order_id = orders.id) < orders.grand_total');
+            }),
             'pay_later' => $query->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'pay_later')),
             'payment_link_generated' => $query->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', ['pay_now', 'partial_payment'])->whereNotNull('payment_link_id')),
             'follow_up' => $query->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'follow_up')),
@@ -145,6 +161,10 @@ class IvrCallingController extends Controller
                 $query
                     ->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'cancel'))
                     ->orWhereHas('order', fn (Builder $order): Builder => $order->where('status', OrderStatus::Cancelled->value));
+            }),
+            'handled' => $query->whereNotNull('handled_at'),
+            'history' => $query->where(function (Builder $query): Builder {
+                return $query->whereNotNull('assigned_to')->orWhereNotNull('handled_at');
             }),
             default => $query,
         };
@@ -165,13 +185,17 @@ class IvrCallingController extends Controller
             ->count();
 
         return [
-            'queue_calls' => (clone $calls)->whereNull('handled_at')->count(),
+            'queue_calls' => (clone $calls)->whereNotNull('assigned_to')->whereNull('handled_at')->whereNotIn('status', ['missed', 'no-answer', 'busy', 'failed'])->count(),
+            'assigned_calls' => (clone $calls)->whereNotNull('assigned_to')->whereNull('handled_at')->count(),
             'missed' => (clone $calls)->whereIn('status', ['missed', 'no-answer', 'busy', 'failed'])->count(),
             'answered' => (clone $calls)->whereIn('status', ['answered', 'completed', 'connected'])->count(),
             'handled' => (clone $calls)->whereNotNull('handled_at')->count(),
+            'not_handled' => (clone $calls)->whereNotNull('assigned_to')->whereNull('handled_at')->count(),
             'payment_pending' => (clone $calls)->whereHas('order', fn (Builder $order): Builder => $order->where('payment_status', PaymentStatus::Pending->value))->count(),
-            'payment_done' => (clone $calls)->whereHas('order', fn (Builder $order): Builder => $order->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value]))->count(),
             'pay_later' => $actionCount('pay_later'),
+            'paid_partially' => (clone $calls)->whereHas('order', fn (Builder $q): Builder => $q->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])
+                ->whereRaw('(SELECT IFNULL(SUM(amount), 0) FROM payments WHERE payments.order_id = orders.id) < orders.grand_total')
+            )->count(),
             'payment_link_generated' => (clone $calls)->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', ['pay_now', 'partial_payment'])->whereNotNull('payment_link_id'))->count(),
             'follow_up' => $actionCount('follow_up'),
             'cancelled' => (clone $calls)->where(function (Builder $query): void {
@@ -263,5 +287,22 @@ class IvrCallingController extends Controller
         }
 
         return $value;
+    }
+
+    public function callDetail(Request $request, IvrCall $ivrCall)
+    {
+        abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
+
+        $call = IvrCall::query()
+            ->with(['customer', 'order.items.product', 'order.items.productVariant', 'assignee', 'fallbackFrom', 'actions.user', 'order.shipment.trackingEvents'])
+            ->findOrFail($ivrCall->id);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            $html = view('admin.ivr.partials.call-detail', ['call' => $call])->render();
+
+            return response()->json(['html' => $html]);
+        }
+
+        return view('admin.ivr.detail', ['call' => $call]);
     }
 }
