@@ -79,6 +79,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::post('/ivr/availability', [IvrCallingController::class, 'toggleAvailability'])->name('ivr.availability');
     Route::post('/ivr/calls/{ivrCall}/actions', [IvrCallingController::class, 'recordAction'])->name('ivr.calls.actions.store');
     Route::get('/admin/ivr/call/{ivrCall}/detail', [IvrCallingController::class, 'callDetail'])->name('ivr.call.detail');
+    Route::get('/admin/ivr/search-suggestions', [IvrCallingController::class, 'searchSuggestions'])->name('ivr.search-suggestions');
     Route::get('/leads', [LeadController::class, 'index'])->middleware('permission:leads.view')->name('leads.index');
     Route::get('/leads/segment/{segment}', [LeadController::class, 'index'])->middleware('permission:leads.view')->name('leads.segment');
     Route::post('/leads', [LeadController::class, 'store'])->middleware('permission:leads.create')->name('leads.store');

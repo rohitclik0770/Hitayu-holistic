@@ -650,6 +650,141 @@
             min-width: 0;
         }
 
+        .ivr-filter-field--search {
+            grid-column: 1 / -1;
+            margin-bottom: 4px;
+        }
+
+        .ivr-search-box {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .ivr-search-box .ivr-search-icon {
+            position: absolute;
+            left: 14px;
+            font-size: 17px;
+            color: #94a3b8;
+            pointer-events: none;
+        }
+
+        .ivr-search-input {
+            padding-left: 40px;
+            padding-right: 36px;
+            min-height: 46px;
+            border-radius: 8px;
+            border-color: #e2e8f0;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .ivr-search-input:focus {
+            border-color: #16a34a;
+            box-shadow: 0 0 0 0.2rem rgba(22, 163, 74, 0.12);
+        }
+
+        .ivr-search-clear {
+            position: absolute;
+            right: 12px;
+            border: none;
+            background: transparent;
+            color: #94a3b8;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            font-size: 12px;
+        }
+
+        .ivr-search-clear:hover {
+            color: #475569;
+            background: #f1f5f9;
+        }
+
+        .ivr-search-spinner {
+            position: absolute;
+            right: 14px;
+            color: #16a34a;
+        }
+
+        .ivr-search-suggestions {
+            display: none;
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            right: 0;
+            z-index: 1050;
+            background: #ffffff;
+            border: 1px solid #e5ebf3;
+            border-radius: 10px;
+            box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+            max-height: 340px;
+            overflow-y: auto;
+            padding: 6px;
+        }
+
+        .ivr-search-suggestions.show {
+            display: block;
+        }
+
+        .ivr-search-suggestion {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 9px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            color: #0f172a;
+        }
+
+        .ivr-search-suggestion:hover,
+        .ivr-search-suggestion.is-active {
+            background: #f0fdf4;
+        }
+
+        .ivr-search-suggestion .ivr-search-suggestion-name {
+            font-weight: 700;
+            font-size: 13.5px;
+        }
+
+        .ivr-search-suggestion .ivr-search-suggestion-meta {
+            font-size: 12px;
+            color: #64748b;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 8px;
+        }
+
+        .ivr-search-suggestion .ivr-search-suggestion-meta span {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .ivr-search-suggestion-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: rgba(22, 163, 74, 0.1);
+            color: #16a34a;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 14px;
+        }
+
+        .ivr-search-empty,
+        .ivr-search-hint {
+            padding: 14px 10px;
+            text-align: center;
+            color: #94a3b8;
+            font-size: 12.5px;
+        }
+
         .ivr-filter-actions {
             display: flex;
             align-items: center;
@@ -831,6 +966,58 @@
             border-style: dashed;
         }
 
+        .ivr-order-history-item {
+            border-top: 1px solid #f1f5f9 !important;
+        }
+
+        .ivr-order-history-item:first-child {
+            border-top: none !important;
+        }
+
+        .ivr-order-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .ivr-order-meta-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #475569;
+            background: #f8fafc;
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 999px;
+            padding: 3px 10px;
+        }
+
+        .ivr-order-meta-pill i {
+            font-size: 12px;
+            color: #64748b;
+        }
+
+        .ivr-order-meta-pill strong {
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .ivr-order-meta-pill--link {
+            color: #1d4ed8;
+            background: rgba(29, 78, 216, 0.06);
+            border-color: rgba(29, 78, 216, 0.18);
+        }
+
+        .ivr-order-meta-pill--link i {
+            color: #1d4ed8;
+        }
+
+        .ivr-order-meta-sep {
+            color: #94a3b8;
+        }
+
         .call-action-modal .modal-content {
             border: none;
             border-radius: 16px;
@@ -991,7 +1178,27 @@
 
     <div class="card mb-3 ivr-filter-card">
         <div class="card-body">
-            <form method="GET" action="{{ route('ecommerce.calling-queue') }}" class="ivr-filter-form">
+            <form method="GET" action="{{ route('ecommerce.calling-queue') }}" class="ivr-filter-form" id="ivrFilterForm">
+                <div class="ivr-filter-field ivr-filter-field--search">
+                    <label class="form-label">Search</label>
+                    <div class="ivr-search-box">
+                        <i class="ti ti-search ivr-search-icon"></i>
+                        <input
+                            type="text"
+                            name="search"
+                            id="ivrGlobalSearch"
+                            class="form-control ivr-search-input"
+                            placeholder="Search by customer name, phone, order ref or call ref…"
+                            autocomplete="off"
+                            value="{{ $filters['search'] ?? '' }}"
+                        >
+                        <button type="button" class="ivr-search-clear {{ ($filters['search'] ?? '') === '' ? 'd-none' : '' }}" aria-label="Clear search">
+                            <i class="ti ti-x"></i>
+                        </button>
+                        <div class="ivr-search-spinner d-none"><span class="spinner-border spinner-border-sm"></span></div>
+                        <div class="ivr-search-suggestions" id="ivrSearchSuggestions"></div>
+                    </div>
+                </div>
                 <div class="ivr-filter-field">
                     <label class="form-label">Status</label>
                     <select name="status" class="form-select">
@@ -1289,7 +1496,14 @@
                                             @else
                                                 <ul class="list-group list-group-flush">
                                                     @foreach($recentOrders as $recentOrder)
-                                                        <li class="list-group-item px-0 py-2 border-0">
+                                                        @php
+                                                            $linkAction = $recentOrder->actions
+                                                                ->whereIn('action', ['pay_now', 'partial_payment'])
+                                                                ->whereNotNull('payment_link_id')
+                                                                ->sortByDesc('created_at')
+                                                                ->first();
+                                                        @endphp
+                                                        <li class="list-group-item px-0 py-3 border-0 ivr-order-history-item">
                                                             <a href="{{ route('orders.show', $recentOrder) }}" class="d-flex justify-content-between align-items-start text-decoration-none text-body">
                                                                 <div>
                                                                     <div class="fw-semibold">{{ $recentOrder->order_number }}</div>
@@ -1300,6 +1514,20 @@
                                                                     <div class="text-muted small mt-1">{{ str($recentOrder->status instanceof \BackedEnum ? $recentOrder->status->value : ($recentOrder->status ?: 'pending'))->replace('_', ' ')->title() }}</div>
                                                                 </div>
                                                             </a>
+                                                            <div class="ivr-order-meta">
+                                                                <span class="ivr-order-meta-pill">
+                                                                    <i class="ti ti-headset"></i>
+                                                                    Handled by <strong>{{ $recentOrder->assignee?->name ?? 'Unassigned' }}</strong>
+                                                                </span>
+                                                                @if($linkAction)
+                                                                    <span class="ivr-order-meta-pill ivr-order-meta-pill--link">
+                                                                        <i class="ti ti-link"></i>
+                                                                        Link by <strong>{{ $linkAction->user?->name ?? 'System' }}</strong>
+                                                                        <span class="ivr-order-meta-sep">&middot;</span>
+                                                                        {{ $linkAction->created_at?->format('d M Y, h:i A') ?: '-' }}
+                                                                    </span>
+                                                                @endif
+                                                            </div>
                                                         </li>
                                                     @endforeach
                                                 </ul>
@@ -2363,6 +2591,145 @@
                 });
             });
         });
+
+        // Global search box with live suggestions for the IVR queue filter bar
+        (function () {
+            const input = document.getElementById('ivrGlobalSearch');
+            if (!input) return;
+
+            const form = document.getElementById('ivrFilterForm');
+            const box = input.closest('.ivr-search-box');
+            const suggestionsEl = document.getElementById('ivrSearchSuggestions');
+            const clearBtn = box.querySelector('.ivr-search-clear');
+            const spinner = box.querySelector('.ivr-search-spinner');
+            const suggestUrl = '{{ route('ivr.search-suggestions') }}';
+
+            let debounceTimer = null;
+            let activeController = null;
+            let activeIndex = -1;
+            let currentResults = [];
+
+            function escapeHtml(str) {
+                return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+                }[c]));
+            }
+
+            function closeSuggestions() {
+                suggestionsEl.classList.remove('show');
+                suggestionsEl.innerHTML = '';
+                activeIndex = -1;
+                currentResults = [];
+            }
+
+            function renderResults(results) {
+                currentResults = results;
+                activeIndex = -1;
+
+                if (!results.length) {
+                    suggestionsEl.innerHTML = '<div class="ivr-search-empty">No matching customers or orders found.</div>';
+                    suggestionsEl.classList.add('show');
+                    return;
+                }
+
+                suggestionsEl.innerHTML = results.map((r, i) => `
+                    <div class="ivr-search-suggestion" data-index="${i}" data-value="${escapeHtml(r.value)}">
+                        <span class="ivr-search-suggestion-icon"><i class="ti ti-user"></i></span>
+                        <div class="flex-grow-1 min-w-0">
+                            <div class="ivr-search-suggestion-name">${escapeHtml(r.name)}</div>
+                            <div class="ivr-search-suggestion-meta">
+                                ${r.phone ? `<span><i class="ti ti-phone fs-12"></i>${escapeHtml(r.phone)}</span>` : ''}
+                                ${r.order ? `<span><i class="ti ti-receipt fs-12"></i>${escapeHtml(r.order)}</span>` : ''}
+                                ${r.reference ? `<span><i class="ti ti-hash fs-12"></i>${escapeHtml(r.reference)}</span>` : ''}
+                            </div>
+                        </div>
+                        <i class="ti ti-arrow-up-right fs-14 text-muted"></i>
+                    </div>
+                `).join('');
+                suggestionsEl.classList.add('show');
+            }
+
+            function highlight(index) {
+                suggestionsEl.querySelectorAll('.ivr-search-suggestion').forEach((el) => el.classList.remove('is-active'));
+                if (index < 0 || index >= currentResults.length) return;
+                const el = suggestionsEl.querySelector(`.ivr-search-suggestion[data-index="${index}"]`);
+                el?.classList.add('is-active');
+                el?.scrollIntoView({ block: 'nearest' });
+            }
+
+            function selectResult(value) {
+                input.value = value;
+                closeSuggestions();
+                clearBtn.classList.remove('d-none');
+                form.submit();
+            }
+
+            function fetchSuggestions(term) {
+                if (activeController) activeController.abort();
+                activeController = new AbortController();
+                spinner.classList.remove('d-none');
+
+                fetch(`${suggestUrl}?q=${encodeURIComponent(term)}`, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: activeController.signal,
+                })
+                    .then((res) => res.ok ? res.json() : Promise.reject())
+                    .then((data) => renderResults(data.results || []))
+                    .catch((err) => { if (err?.name !== 'AbortError') closeSuggestions(); })
+                    .finally(() => spinner.classList.add('d-none'));
+            }
+
+            input.addEventListener('input', () => {
+                const term = input.value.trim();
+                clearBtn.classList.toggle('d-none', term === '');
+                clearTimeout(debounceTimer);
+
+                if (term.length < 2) {
+                    closeSuggestions();
+                    return;
+                }
+
+                debounceTimer = setTimeout(() => fetchSuggestions(term), 250);
+            });
+
+            input.addEventListener('keydown', (e) => {
+                if (!suggestionsEl.classList.contains('show') || !currentResults.length) {
+                    if (e.key === 'Enter') return; // allow normal form submit
+                }
+
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    activeIndex = Math.min(activeIndex + 1, currentResults.length - 1);
+                    highlight(activeIndex);
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    activeIndex = Math.max(activeIndex - 1, 0);
+                    highlight(activeIndex);
+                } else if (e.key === 'Enter' && activeIndex >= 0) {
+                    e.preventDefault();
+                    selectResult(currentResults[activeIndex].value);
+                } else if (e.key === 'Escape') {
+                    closeSuggestions();
+                }
+            });
+
+            suggestionsEl.addEventListener('click', (e) => {
+                const item = e.target.closest('.ivr-search-suggestion');
+                if (!item) return;
+                selectResult(item.dataset.value);
+            });
+
+            clearBtn.addEventListener('click', () => {
+                input.value = '';
+                clearBtn.classList.add('d-none');
+                closeSuggestions();
+                form.submit();
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!box.contains(e.target)) closeSuggestions();
+            });
+        })();
 
         // Click-to-open detailed modal for IVR call cards
         (function () {

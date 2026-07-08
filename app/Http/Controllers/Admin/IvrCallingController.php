@@ -15,6 +15,7 @@ use App\Services\IvrCallPageOptionsService;
 use App\Services\IvrCallService;
 use App\Services\StaffDataScopeService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -38,7 +39,20 @@ class IvrCallingController extends Controller
         // using the filtered base query, then load those calls with relations.
         $baseQuery = $this->filteredCallsQuery($filters, $staffDataScope);
 
-        $callsQuery = $baseQuery->with(['customer.orders.items', 'customer.addresses', 'order.items.product', 'order.items.productVariant', 'order.shippingAddress', 'assignee', 'fallbackFrom', 'actions.paymentLink', 'actions.user']);
+        $callsQuery = $baseQuery->with([
+            'customer.orders.items',
+            'customer.orders.assignee',
+            'customer.orders.actions.user',
+            'customer.orders.actions.paymentLink',
+            'customer.addresses',
+            'order.items.product',
+            'order.items.productVariant',
+            'order.shippingAddress',
+            'assignee',
+            'fallbackFrom',
+            'actions.paymentLink',
+            'actions.user',
+        ]);
 
         if ($filters['status'] !== 'handled') {
             // Normalize phone formatting by removing +, spaces and dashes, then
@@ -77,7 +91,7 @@ class IvrCallingController extends Controller
     }
 
     /**
-     * @return array{status: string, assigned_to: string, date_from: string, date_to: string}
+     * @return array{status: string, assigned_to: string, date_from: string, date_to: string, search: string}
      */
     private function filters(Request $request): array
     {
@@ -113,11 +127,12 @@ class IvrCallingController extends Controller
             'assigned_to' => $request->string('assigned_to')->toString(),
             'date_from' => $this->dateFilterValue($request->string('date_from')->toString()),
             'date_to' => $this->dateFilterValue($request->string('date_to')->toString()),
+            'search' => trim($request->string('search')->toString()),
         ];
     }
 
     /**
-     * @param  array{status: string, assigned_to: string, date_from: string, date_to: string}  $filters
+     * @param  array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}  $filters
      * @return Builder<IvrCall>
      */
     private function filteredCallsQuery(array $filters, StaffDataScopeService $staffDataScope): Builder
@@ -129,7 +144,31 @@ class IvrCallingController extends Controller
             ->when($filters['assigned_to'] !== '' && $visibleUserIds->contains((int) $filters['assigned_to']), fn (Builder $query): Builder => $query->where('assigned_to', (int) $filters['assigned_to']))
             ->when($filters['date_from'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '>=', $filters['date_from']))
             ->when($filters['date_to'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '<=', $filters['date_to']))
-            ->when($filters['status'] !== '', fn (Builder $query): Builder => $this->applyCallStatusFilter($query, $filters['status']));
+            ->when($filters['status'] !== '', fn (Builder $query): Builder => $this->applyCallStatusFilter($query, $filters['status']))
+            ->when(($filters['search'] ?? '') !== '', fn (Builder $query): Builder => $this->applySearchFilter($query, $filters['search']));
+    }
+
+    /**
+     * @param  Builder<IvrCall>  $query
+     * @return Builder<IvrCall>
+     */
+    private function applySearchFilter(Builder $query, string $term): Builder
+    {
+        $digits = preg_replace('/\D/', '', $term) ?? '';
+
+        return $query->where(function (Builder $query) use ($term, $digits): Builder {
+            $query->where('call_reference', 'like', "%{$term}%")
+                ->orWhere('executive_number', 'like', "%{$term}%")
+                ->orWhereHas('customer', fn (Builder $c): Builder => $c->where('name', 'like', "%{$term}%")
+                    ->orWhere('email', 'like', "%{$term}%"))
+                ->orWhereHas('order', fn (Builder $o): Builder => $o->where('order_number', 'like', "%{$term}%"));
+
+            if ($digits !== '') {
+                $query->orWhere('customer_number', 'like', "%{$digits}%");
+            }
+
+            return $query;
+        });
     }
 
     /**
@@ -368,5 +407,53 @@ class IvrCallingController extends Controller
             ->orderByDesc('started_at')
             ->orderByDesc('id')
             ->get();
+    }
+
+    public function searchSuggestions(Request $request, StaffDataScopeService $staffDataScope): JsonResponse
+    {
+        abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
+
+        $term = trim((string) $request->query('q', ''));
+
+        if (mb_strlen($term) < 2) {
+            return response()->json(['results' => []]);
+        }
+
+        $filters = $this->filters($request);
+        unset($filters['search']);
+
+        $calls = $this->filteredCallsQuery(['status' => ''] + $filters, $staffDataScope)
+            ->with('customer', 'order')
+            ->tap(fn (Builder $query): Builder => $this->applySearchFilter($query, $term))
+            ->orderByDesc('started_at')
+            ->limit(30)
+            ->get();
+
+        $seen = [];
+        $results = [];
+
+        foreach ($calls as $call) {
+            $key = $call->customer_number ?: 'call-'.$call->id;
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $seen[$key] = true;
+
+            $results[] = [
+                'name' => $call->customer?->name ?: 'Unknown customer',
+                'phone' => $call->customer_number,
+                'order' => $call->order?->order_number,
+                'reference' => $call->call_reference,
+                'value' => $call->customer_number ?: (string) $call->call_reference,
+            ];
+
+            if (count($results) >= 8) {
+                break;
+            }
+        }
+
+        return response()->json(['results' => $results]);
     }
 }

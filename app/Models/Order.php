@@ -119,6 +119,14 @@ class Order extends Model
     }
 
     /**
+     * @return HasMany<IvrCallAction, $this>
+     */
+    public function actions(): HasMany
+    {
+        return $this->hasMany(IvrCallAction::class);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function assignee(): BelongsTo
