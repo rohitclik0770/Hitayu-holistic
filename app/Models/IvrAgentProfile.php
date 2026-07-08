@@ -10,6 +10,13 @@ class IvrAgentProfile extends Model
 {
     protected $guarded = [];
 
+    // Round-robin fallback assignment orders agents by last_assigned_at to pick
+    // whoever waited longest. Eloquent's default date format is whole-second, so
+    // agents assigned within the same second would tie and rotation would stop
+    // being fair under bursty call volume. Microsecond precision here matches the
+    // TIMESTAMP(6) column added for last_assigned_at.
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
     protected function casts(): array
     {
         return [
