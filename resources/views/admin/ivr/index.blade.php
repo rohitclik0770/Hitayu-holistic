@@ -1142,11 +1142,7 @@
     </style>
 
     <div id="ivrQueueUpdateBanner" class="alert alert-primary d-none align-items-center justify-content-between gap-2 py-2 mb-3" role="alert">
-        <span><i class="ti ti-bell-ringing me-1"></i>New call activity is available.</span>
-        <div class="d-flex gap-2">
-            <button type="button" class="btn btn-sm btn-primary" id="ivrQueueUpdateRefresh">Refresh</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="ivrQueueUpdateDismiss">Dismiss</button>
-        </div>
+        <span><i class="ti ti-bell-ringing me-1"></i>New call activity found — reloading…</span>
     </div>
 
     <div id="ivrQueueSummary">
@@ -2845,24 +2841,41 @@
     </script>
 
     <script>
-        // Live updates: the interactive call cards below (payment modals, forms,
-        // filters) are not safe to swap out from under the user automatically, so
-        // this only refreshes the summary stat cards in place and surfaces a
-        // dismissible banner when the underlying data has changed, letting the
-        // user opt into a full page reload instead of losing in-progress input.
+        // Live updates: the summary cards refresh in place on every poll. When the
+        // underlying counts change, the page reloads itself to pick up the new/updated
+        // call cards — but only once no modal is open and no form field is focused, so
+        // an in-progress pay-now/cancel/follow-up action is never interrupted. If busy,
+        // the reload is deferred and retried on the next poll instead of being dropped.
         (function () {
             const summaryContainer = document.getElementById('ivrQueueSummary');
             const banner = document.getElementById('ivrQueueUpdateBanner');
-            const refreshButton = document.getElementById('ivrQueueUpdateRefresh');
-            const dismissButton = document.getElementById('ivrQueueUpdateDismiss');
 
             if (!summaryContainer) return;
 
             const pollUrl = window.location.href;
             let lastSummary = null;
-            let dismissedSummary = null;
+            let reloadPending = false;
             let polling = false;
             let pollTimer = null;
+
+            function userIsBusy() {
+                if (document.querySelector('.modal.show')) return true;
+
+                const active = document.activeElement;
+
+                return !!active && /^(input|textarea|select)$/i.test(active.tagName);
+            }
+
+            function attemptReload() {
+                if (userIsBusy()) return;
+
+                if (banner) {
+                    banner.classList.remove('d-none');
+                    banner.classList.add('d-flex');
+                }
+
+                window.location.reload();
+            }
 
             function poll() {
                 if (polling || document.hidden) return;
@@ -2878,30 +2891,17 @@
                         summaryContainer.innerHTML = data.summary_html;
 
                         const snapshot = JSON.stringify(data.summary);
-                        if (lastSummary !== null && snapshot !== lastSummary && snapshot !== dismissedSummary && banner) {
-                            banner.classList.remove('d-none');
-                            banner.classList.add('d-flex');
+                        if (lastSummary !== null && snapshot !== lastSummary) {
+                            reloadPending = true;
                         }
                         lastSummary = snapshot;
+
+                        if (reloadPending) attemptReload();
                     })
                     .catch(() => {})
                     .finally(() => {
                         polling = false;
                     });
-            }
-
-            if (refreshButton) {
-                refreshButton.addEventListener('click', () => window.location.reload());
-            }
-
-            if (dismissButton) {
-                dismissButton.addEventListener('click', () => {
-                    dismissedSummary = lastSummary;
-                    if (banner) {
-                        banner.classList.add('d-none');
-                        banner.classList.remove('d-flex');
-                    }
-                });
             }
 
             document.addEventListener('visibilitychange', () => {
