@@ -140,7 +140,7 @@ class SupportTicketService
      * Ticket counts per support staff member, used by the support dashboard's
      * workload panel (mirrors the IVR dashboard's executive performance table).
      *
-     * @return Collection<int, array{profile: SupportStaff, open_count: int, resolved_count: int}>
+     * @return Collection<int, array{profile: SupportStaff, open_count: int<0, max>, resolved_count: int<0, max>}>
      */
     public function staffWorkload(): Collection
     {
