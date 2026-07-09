@@ -59,6 +59,9 @@ class IvrCallQueueFilterService
         $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
 
         return IvrCall::query()
+            // Calls classified as support interactions belong exclusively in
+            // Support Tickets, not in the sales IVR calling queue or its counts.
+            ->whereDoesntHave('supportTicket')
             ->when(! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
             ->when($filters['assigned_to'] !== '' && $visibleUserIds->contains((int) $filters['assigned_to']), fn (Builder $query): Builder => $query->where('assigned_to', (int) $filters['assigned_to']))
             ->when($filters['date_from'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '>=', $filters['date_from']))

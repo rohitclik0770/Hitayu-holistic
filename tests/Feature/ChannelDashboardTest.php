@@ -7,6 +7,7 @@ use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
 use App\Models\Role;
+use App\Models\SupportTicket;
 use App\Models\User;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -180,6 +181,45 @@ class ChannelDashboardTest extends TestCase
         $this->assertStringContainsString('Answered', $response->json('summary_html'));
         $this->assertStringNotContainsString('Queue Calls', $response->json('summary_html'));
         $this->assertStringNotContainsString('ivrFilterForm', $response->json('summary_html'));
+    }
+
+    public function test_support_ticket_calls_are_excluded_from_ivr_calling_queue_and_summary(): void
+    {
+        $user = $this->crmAdminUser();
+        $salesCall = IvrCall::create([
+            'call_reference' => 'SALES-CALL-VISIBLE',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'started_at' => now(),
+        ]);
+        $supportCall = IvrCall::create([
+            'call_reference' => 'SUPPORT-CALL-HIDDEN',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'started_at' => now(),
+        ]);
+
+        SupportTicket::create([
+            'ticket_number' => 'TCKT-QUEUE-EXCLUSION',
+            'ivr_call_id' => $supportCall->id,
+            'assigned_to' => $user->id,
+            'source' => 'ivr',
+            'source_reference' => $supportCall->call_reference,
+            'status' => 'open',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'))
+            ->assertOk()
+            ->assertSee($salesCall->call_reference)
+            ->assertDontSee($supportCall->call_reference);
+
+        $summary = $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->json('summary');
+
+        $this->assertSame(1, $summary['answered']);
     }
 
     public function test_ivr_calls_not_handled_filter_matches_the_not_handled_summary_count(): void

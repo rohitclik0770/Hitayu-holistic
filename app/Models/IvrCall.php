@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class IvrCall extends Model
 {
@@ -59,5 +60,13 @@ class IvrCall extends Model
     public function actions(): HasMany
     {
         return $this->hasMany(IvrCallAction::class);
+    }
+
+    /**
+     * @return HasOne<SupportTicket, $this>
+     */
+    public function supportTicket(): HasOne
+    {
+        return $this->hasOne(SupportTicket::class)->withTrashed();
     }
 }
