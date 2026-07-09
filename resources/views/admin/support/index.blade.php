@@ -200,7 +200,7 @@
             </div>
         </div>
     </div>
-    @endif
+    @else
 
     <h5 class="mb-3">All Tickets</h5>
 
@@ -323,6 +323,7 @@
             </div>
         </div>
     </div>
+    @endif
 @endsection
 
 @section('modals')
