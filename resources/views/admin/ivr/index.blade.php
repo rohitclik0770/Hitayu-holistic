@@ -865,6 +865,35 @@
             box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08);
         }
 
+        .ivr-call-card.ivr-call-card--ongoing {
+            border: 2px solid #f59e0b !important;
+            background: linear-gradient(90deg, rgba(245, 158, 11, 0.07), #ffffff 14%);
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.10);
+        }
+
+        .ivr-ongoing-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            color: #92400e;
+            background: #fef3c7;
+            border: 1px solid #fcd34d;
+        }
+
+        .ivr-ongoing-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #f59e0b;
+            box-shadow: 0 0 0 rgba(245, 158, 11, 0.5);
+            animation: ivr-ongoing-pulse 1.5s infinite;
+        }
+
+        @keyframes ivr-ongoing-pulse {
+            70% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+
         .ivr-avatar {
             width: 44px;
             height: 44px;
@@ -1262,6 +1291,8 @@
                     default => [str($paymentStatusValue ?: 'pending')->replace('_', ' ')->title()->toString(), 'secondary'],
                 };
                 $isHandled = (bool) $call->handled_at;
+                $callStatusValue = $call->status instanceof \BackedEnum ? $call->status->value : $call->status;
+                $isOngoing = $callStatusValue === 'answered' && ! $call->ended_at;
                 $statusColor = $isHandled ? 'success' : ($call->assigned_to ? 'primary' : 'warning');
                 $orderItems = $order?->items ?? collect();
                 $orderItemCount = $orderItems->count();
@@ -1289,17 +1320,20 @@
                 $isReturningCustomer = $customerOrders->count() > 0;
             @endphp
             <div class="col-12">
-                <div class="card mb-0 ivr-call-card border-start border-4 border-{{ $statusColor }}" data-call-id="{{ $call->id }}">
+                <div class="card mb-0 ivr-call-card {{ $isOngoing ? 'ivr-call-card--ongoing' : 'border-start border-4 border-'.$statusColor }}" data-call-id="{{ $call->id }}">
                     <div class="card-body">
                         <div class="row g-3 align-items-start">
                             <div class="col-xl-3 col-md-6">
                                 <div class="d-flex align-items-center gap-2 mb-2">
                                     <span class="badge bg-{{ $statusColor }}">{{ $isHandled ? 'Handled' : ($call->assigned_to ? 'Assigned' : 'Unassigned') }}</span>
+                                    @if ($isOngoing)
+                                        <span class="badge ivr-ongoing-badge"><span class="ivr-ongoing-dot"></span>Ongoing</span>
+                                    @endif
                                     <span class="text-muted small">{{ $displayedCallTime?->format('d M Y, h:i A') }}</span>
                                 </div>
                                 <h5 class="mb-1">{{ $call->customer_number ?: 'Unknown Number' }}</h5>
                                 <div class="text-muted small">Ref: {{ $call->call_reference ?: '-' }}</div>
-                                <div class="text-muted small">Status: {{ str($call->status instanceof \BackedEnum ? $call->status->value : ($call->status ?: 'received'))->replace('_', ' ')->title() }}</div>
+                                <div class="text-muted small">Status: {{ str($callStatusValue ?: 'received')->replace('_', ' ')->title() }}</div>
                             </div>
 
                             <div class="col-xl-3 col-md-6">
