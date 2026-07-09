@@ -13,10 +13,11 @@ use Illuminate\Support\Facades\Notification as NotificationFacade;
 class CallStatusNotificationService
 {
     /**
-     * Notifies the call's assigned executive and everyone above them in the
-     * reporting chain when a call reaches a terminal answered/missed status.
-     * No-op for calls without an assignee, since there is no one to notify or
-     * escalate from.
+     * Notifies the call's assigned executive, everyone above them in the
+     * reporting chain, and every admin/superadmin (who get full visibility
+     * regardless of hierarchy, same as StaffDataScopeService::canViewAll())
+     * when a call reaches a terminal answered/missed status. No-op for calls
+     * without an assignee, since there is no one to notify or escalate from.
      */
     public function notify(IvrCall $call): void
     {
@@ -52,8 +53,19 @@ class CallStatusNotificationService
     {
         return collect([$assignee])
             ->merge($assignee->managerChain())
+            ->merge($this->admins())
             ->unique('id')
             ->filter(fn (User $user): bool => $user->is_active)
             ->values();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    private function admins(): Collection
+    {
+        return User::query()
+            ->whereHas('roles', fn ($query) => $query->whereIn('name', ['admin', 'superadmin']))
+            ->get();
     }
 }
