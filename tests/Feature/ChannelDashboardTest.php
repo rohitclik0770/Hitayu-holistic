@@ -155,18 +155,19 @@ class ChannelDashboardTest extends TestCase
         $this->assertStringContainsString('90s', $response->json('html'));
     }
 
-    public function test_ivr_calling_queue_ajax_poll_returns_summary_without_full_page(): void
+    public function test_ivr_calls_ajax_poll_returns_summary_without_full_page(): void
     {
         $user = $this->crmAdminUser();
-        $agent = User::factory()->create(['name' => 'Queue Agent']);
+        $agent = User::factory()->create(['name' => 'Call Agent']);
         IvrAgentProfile::create([
             'user_id' => $agent->id,
             'executive_number' => '9876543211',
             'is_available' => true,
         ]);
         IvrCall::create([
-            'call_reference' => 'CALL-QUEUE-1',
-            'status' => 'received',
+            'call_reference' => 'CALL-ANSWERED-1',
+            'assigned_to' => $agent->id,
+            'status' => 'answered',
             'started_at' => now(),
         ]);
 
@@ -175,12 +176,13 @@ class ChannelDashboardTest extends TestCase
             ->assertOk()
             ->assertJsonStructure(['summary', 'summary_html']);
 
-        $this->assertSame(1, $response->json('summary.queue_calls'));
-        $this->assertStringContainsString('Queue Calls', $response->json('summary_html'));
+        $this->assertSame(1, $response->json('summary.answered'));
+        $this->assertStringContainsString('Answered', $response->json('summary_html'));
+        $this->assertStringNotContainsString('Queue Calls', $response->json('summary_html'));
         $this->assertStringNotContainsString('ivrFilterForm', $response->json('summary_html'));
     }
 
-    public function test_ivr_calling_queue_not_handled_filter_matches_the_not_handled_summary_count(): void
+    public function test_ivr_calls_not_handled_filter_matches_the_not_handled_summary_count(): void
     {
         $user = $this->crmAdminUser();
         $agent = User::factory()->create(['name' => 'Not Handled Agent']);
@@ -225,12 +227,11 @@ class ChannelDashboardTest extends TestCase
     }
 
     /**
-     * The sidebar's "Calling Queue", "Call answered", "Call History" and "Follow
-     * up" links all resolve to this same route/controller/view, differing only by
-     * the `status` query param — so the live-update AJAX contract must hold for
-     * every one of them, not just the default queue_calls tab.
+     * The sidebar's "Call answered", "Call History" and "Follow up" links all
+     * resolve to this same route/controller/view, differing only by the `status`
+     * query param, so the live-update AJAX contract must hold for each tab.
      */
-    public function test_ivr_calling_queue_ajax_poll_works_for_every_sidebar_status_tab(): void
+    public function test_ivr_calls_ajax_poll_works_for_every_sidebar_status_tab(): void
     {
         $user = $this->crmAdminUser();
         IvrCall::create([

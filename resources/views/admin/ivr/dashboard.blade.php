@@ -4,7 +4,7 @@
 @section('page-subtitle', '')
 
 @section('page-actions')
-    <a href="{{ route('ecommerce.calling-queue') }}" class="btn btn-primary"><i class="ti ti-headset me-1"></i>Open Calling Queue</a>
+    <a href="{{ route('ecommerce.calling-queue') }}" class="btn btn-primary"><i class="ti ti-headset me-1"></i>View Calls</a>
 @endsection
 
 @section('content')

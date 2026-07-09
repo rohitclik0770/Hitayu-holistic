@@ -14,12 +14,11 @@
         <div class="col-xl-7">
             <div class="row g-3">
                 @foreach ([
-                    ['Queue Calls', 'open_calls', 'ti ti-phone-ringing'],
                     ['Handled Today', 'handled_today', 'ti ti-phone-check'],
                     ['Available Executives', 'available_agents', 'ti ti-user-check'],
                     ['Avg. Duration', 'average_duration', 'ti ti-clock'],
                 ] as [$label, $key, $icon])
-                    <div class="col-6 col-lg-3">
+                    <div class="col-6 col-lg-4">
                         <div class="card channel-stat h-100">
                             <div class="card-body">
                                 <div class="channel-stat-icon"><i class="{{ $icon }}"></i></div>
@@ -123,7 +122,6 @@
                                 <span class="badge {{ $agent->is_available ? 'bg-success-transparent text-success' : 'bg-secondary-transparent text-secondary' }}">
                                     {{ $agent->is_available ? 'Available' : 'Offline' }}
                                 </span>
-                                <div class="small text-muted mt-1">{{ $agent->open_calls_count }} Queue calls</div>
                             </div>
                         </div>
                     @empty
@@ -137,7 +135,7 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h5 class="mb-0">Recent Calls</h5>
-                        <a href="{{ route('ecommerce.calling-queue') }}">View queue</a>
+                        <a href="{{ route('ecommerce.calling-queue') }}">View calls</a>
                     </div>
                     <div class="table-responsive">
                         <table class="table channel-table align-middle mb-0">

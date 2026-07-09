@@ -119,7 +119,7 @@ class OrderController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'IVR call queued for '.$call->assignee?->name.'.');
+        return back()->with('success', 'IVR call assigned to '.$call->assignee?->name.'.');
     }
 
     public function assign(Order $order, AssignOrderRequest $request, OrderActionService $orderActionService, StaffDataScopeService $staffDataScope): RedirectResponse

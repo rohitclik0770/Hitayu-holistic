@@ -1,6 +1,6 @@
 @extends('admin.layouts.app')
 
-@section('page-title', 'IVR Calling Queue')
+@section('page-title', 'IVR Calls')
 @section('page-subtitle', '')
 
 @section('page-actions')
@@ -1175,11 +1175,7 @@
                 <div class="ivr-filter-field">
                     <label class="form-label">Status</label>
                     <select name="status" class="form-select">
-                        @if (request()->routeIs('ecommerce.calling-queue'))
-                            <option value="queue_calls" @selected($filters['status'] === '' || $filters['status'] === 'queue_calls')>Queue Calls</option>
-                        @else
-                            <option value="" @selected($filters['status'] === '')>All Calls</option>
-                        @endif
+                        <option value="" @selected($filters['status'] === '')>All Calls</option>
                         <option value="missed" @selected($filters['status'] === 'missed')>Missed</option>
                         <option value="answered" @selected($filters['status'] === 'answered')>Answered</option>
                         <option value="handled" @selected($filters['status'] === 'handled')>Handled</option>
@@ -2584,7 +2580,7 @@
             });
         });
 
-        // Global search box with live suggestions for the IVR queue filter bar
+        // Global search box with live suggestions for the IVR call filter bar
         (function () {
             const input = document.getElementById('ivrGlobalSearch');
             if (!input) return;

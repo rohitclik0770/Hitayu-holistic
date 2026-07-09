@@ -27,7 +27,6 @@ class IvrCallQueueFilterService
         $status = (string) $status;
         $allowedStatuses = [
             '',
-            'queue_calls',
             'assigned_calls',
             'missed',
             'answered',
@@ -41,10 +40,6 @@ class IvrCallQueueFilterService
             'follow_up',
             'cancelled',
         ];
-
-        if ($status === '' && $request->routeIs('ecommerce.calling-queue')) {
-            $status = 'queue_calls';
-        }
 
         return [
             'status' => in_array($status, $allowedStatuses, true) ? $status : '',
@@ -102,14 +97,6 @@ class IvrCallQueueFilterService
     private function applyCallStatusFilter(Builder $query, string $status): Builder
     {
         return match ($status) {
-            // Queue calls: not yet assigned to any executive in the CRM and still live
-            // (no end time and no terminal provider status yet). Once a call is picked
-            // up by an executive, ends, or reaches a terminal status, it belongs in
-            // history instead — never both.
-            'queue_calls' => $query->whereNull('assigned_to')
-                ->whereNull('handled_at')
-                ->whereNull('ended_at')
-                ->whereNotIn('status', $this->terminalCallStatuses()),
             'assigned_calls' => $query->whereNotNull('assigned_to')->whereNull('handled_at'),
             'missed' => $query->whereIn('status', $this->missedCallStatuses()),
             'answered' => $query->whereIn('status', $this->answeredCallStatuses()),
@@ -128,11 +115,6 @@ class IvrCallQueueFilterService
                     ->orWhereHas('order', fn (Builder $order): Builder => $order->where('status', OrderStatus::Cancelled->value));
             }),
             'handled' => $query->whereNotNull('handled_at'),
-            // History is the complement of queue_calls: every call is either still
-            // waiting unassigned in the live queue, or it belongs in history (assigned,
-            // handled, ended, or reached a terminal provider status). A call is never in
-            // both buckets at once, and reference number keeps repeat webhook events tied
-            // to the same row so it moves cleanly from one bucket to the other.
             'history' => $query->where(function (Builder $query): Builder {
                 return $query->whereNotNull('assigned_to')
                     ->orWhereNotNull('handled_at')
@@ -183,7 +165,6 @@ class IvrCallQueueFilterService
             ->count();
 
         return [
-            'queue_calls' => (clone $calls)->whereNull('assigned_to')->whereNull('handled_at')->whereNull('ended_at')->whereNotIn('status', $this->terminalCallStatuses())->count(),
             'assigned_calls' => (clone $calls)->whereNotNull('assigned_to')->whereNull('handled_at')->count(),
             'missed' => (clone $calls)->whereIn('status', $this->missedCallStatuses())->count(),
             'answered' => (clone $calls)->whereIn('status', $this->answeredCallStatuses())->count(),

@@ -1,7 +1,6 @@
 @php
     $summary = $summary ?? [];
     $summaryCards = [
-        ['Queue Calls', $summary['queue_calls'] ?? 0, 'Open calls', 'ti ti-phone-call', 'bg-primary'],
         ['Missed', $summary['missed'] ?? 0, 'Filtered calls', 'ti ti-phone-off', 'bg-danger'],
         ['Answered', $summary['answered'] ?? 0, 'Filtered calls', 'ti ti-phone-check', 'bg-success'],
         ['Handled', $summary['handled'] ?? 0, 'Filtered calls', 'ti ti-circle-check', 'bg-info'],

@@ -81,7 +81,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         Route::get('/settings', [ErpModuleController::class, 'settings'])->middleware('permission:settings.integrations.view,settings.integrations')->name('settings');
         Route::get('/logs', [ErpModuleController::class, 'logs'])->middleware('permission:logs.view')->name('logs');
     });
-    Route::get('/ecommerce.calling-queue', [IvrCallingController::class, 'index'])->defaults('status', 'queue_calls')->name('ecommerce.calling-queue');
+    Route::get('/ecommerce.calling-queue', [IvrCallingController::class, 'index'])->name('ecommerce.calling-queue');
     Route::get('/ecommerce.create-order-pay-now', [IvrCallingController::class, 'index'])->defaults('action', 'pay_now')->name('ecommerce.create-order-pay-now');
     Route::get('/ecommerce.create-order-pay-later', [IvrCallingController::class, 'index'])->defaults('action', 'pay_later')->name('ecommerce.create-order-pay-later');
     Route::get('/ecommerce.follow-up-reminder', [IvrCallingController::class, 'index'])->defaults('action', 'follow_up')->name('ecommerce.follow-up-reminder');

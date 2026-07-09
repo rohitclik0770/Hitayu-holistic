@@ -23,12 +23,6 @@ class IvrDashboardService
             'metrics' => [
                 'today_calls' => (clone $todayCalls)->count(),
                 'answered' => (clone $todayCalls)->whereIn('status', ['answered', 'completed', 'connected'])->count(),
-                'open_calls' => $this->calls()
-                    ->whereNull('assigned_to')
-                    ->whereNull('handled_at')
-                    ->whereNull('ended_at')
-                    ->whereNotIn('status', $this->terminalCallStatuses())
-                    ->count(),
                 'handled_today' => $this->calls()->whereDate('handled_at', today())->count(),
                 'missed' => (clone $todayCalls)->whereIn('status', ['missed', 'no-answer', 'busy', 'failed'])->count(),
                 'average_duration' => (int) ((clone $todayCalls)->avg('duration_seconds') ?? 0),
@@ -95,16 +89,5 @@ class IvrDashboardService
     {
         return IvrCall::query()
             ->when(! $this->staffDataScope->canViewAll(), fn (Builder $query): Builder => $query->whereIn('assigned_to', $this->staffDataScope->visibleUserIds()));
-    }
-
-    /**
-     * Matches the "queue_calls" bucket definition used by the IVR calling queue
-     * page so the dashboard's Queue Calls count agrees with it.
-     *
-     * @return list<string>
-     */
-    private function terminalCallStatuses(): array
-    {
-        return ['missed', 'no-answer', 'busy', 'failed', 'answered', 'completed', 'connected'];
     }
 }
