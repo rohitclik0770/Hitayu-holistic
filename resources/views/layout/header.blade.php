@@ -1653,6 +1653,7 @@
                 const empty = '<div class="text-center text-muted small py-3 call-notif-empty">No notifications yet</div>';
                 let lastUnreadCount = null;
                 let audioCtx = null;
+                const seenNotificationIds = new Set();
 
                 // Browsers block audio until a user gesture has occurred on the
                 // page, so lazily create/resume a single shared AudioContext on
@@ -1720,17 +1721,43 @@
                     }).join(''));
                 }
 
+                function popupToast(notification) {
+                    if (typeof toastr === 'undefined') {
+                        return;
+                    }
+
+                    const title = notification.event === 'call_missed' ? 'Missed Call' : 'Call Answered';
+
+                    toastr.info(notification.message || 'New call notification', title, {
+                        timeOut: 8000,
+                        extendedTimeOut: 4000,
+                        closeButton: true,
+                        tapToDismiss: false,
+                        onclick: function () {
+                            if (notification.url) {
+                                window.location.href = notification.url;
+                            }
+                        },
+                    });
+                }
+
                 function refresh() {
                     $.getJSON('{{ route('staff-notifications.unread') }}', function (data) {
                         const count = data.unread_count || 0;
+                        const notifications = data.notifications || [];
 
-                        // Skip the chime on the very first load (count may already
-                        // be >0 from before this page opened) — only ring when it
-                        // has genuinely gone up since the last check.
+                        // Skip popups/chime on the very first load (these may already
+                        // be unread from before this page opened) — only alert for
+                        // ones that have genuinely arrived since the last check.
                         if (lastUnreadCount !== null && count > lastUnreadCount) {
                             playChime();
+
+                            notifications
+                                .filter(function (n) { return !n.read && !seenNotificationIds.has(n.id); })
+                                .forEach(popupToast);
                         }
 
+                        notifications.forEach(function (n) { seenNotificationIds.add(n.id); });
                         lastUnreadCount = count;
 
                         if (count > 0) {
@@ -1738,7 +1765,7 @@
                         } else {
                             badge.addClass('d-none');
                         }
-                        render(data.notifications || []);
+                        render(notifications);
                     });
                 }
 
