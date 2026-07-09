@@ -10,6 +10,7 @@ use App\Models\SupportTicketFollowup;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class SupportTicketService
@@ -139,9 +140,9 @@ class SupportTicketService
      * Ticket counts per support staff member, used by the support dashboard's
      * workload panel (mirrors the IVR dashboard's executive performance table).
      *
-     * @return \Illuminate\Support\Collection<int, array{profile: SupportStaff, open_count: int, resolved_count: int}>
+     * @return Collection<int, array{profile: SupportStaff, open_count: int, resolved_count: int}>
      */
-    public function staffWorkload(): \Illuminate\Support\Collection
+    public function staffWorkload(): Collection
     {
         return SupportStaff::query()
             ->with('user')
@@ -155,9 +156,9 @@ class SupportTicketService
     }
 
     /**
-     * @return \Illuminate\Support\Collection<int, SupportTicket>
+     * @return Collection<int, SupportTicket>
      */
-    public function recentTickets(int $limit = 6): \Illuminate\Support\Collection
+    public function recentTickets(int $limit = 6): Collection
     {
         return $this->scopedTicketQuery()->with(['assignee'])->latest()->take($limit)->get();
     }
