@@ -122,7 +122,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse ($tickets as $ticket)
+                        @foreach ($tickets as $ticket)
                             @php
                                 $overdue = $ticket->followup_at && $ticket->followup_at->isPast() && ! in_array($ticket->status, ['resolved', 'closed'], true);
                             @endphp
@@ -141,11 +141,7 @@
                                     <a href="{{ route('support.show', $ticket) }}" class="btn btn-sm btn-outline-primary">Open</a>
                                 </td>
                             </tr>
-                        @empty
-                            <tr>
-                                <td colspan="11" class="text-center text-muted py-4">No support tickets available.</td>
-                            </tr>
-                        @endforelse
+                        @endforeach
                     </tbody>
                 </table>
             </div>
