@@ -39,6 +39,7 @@
         }
     </style>
 
+    @if ($segment === 'all')
     <div class="row g-4 mb-4">
         <div class="col-xl-5">
             <div class="card channel-hero h-100" style="--channel-start:#9dc83e;--channel-end:#1f7148">
@@ -199,6 +200,7 @@
             </div>
         </div>
     </div>
+    @endif
 
     <h5 class="mb-3">All Tickets</h5>
 
