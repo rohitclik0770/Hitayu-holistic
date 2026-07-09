@@ -41,7 +41,7 @@
 
     <div class="row g-4 mb-4">
         <div class="col-xl-5">
-            <div class="card channel-hero h-100" style="--channel-start:#f97316;--channel-end:#dc2626">
+            <div class="card channel-hero h-100" style="--channel-start:#9dc83e;--channel-end:#1f7148">
                 <div class="card-body d-flex align-items-center gap-4">
                     <div class="channel-hero-icon"><i class="ti ti-lifebuoy"></i></div>
                     <div>
