@@ -1651,6 +1651,49 @@
                 const badge = $('.call-notif-badge');
                 const list = $('.call-notif-list');
                 const empty = '<div class="text-center text-muted small py-3 call-notif-empty">No notifications yet</div>';
+                let lastUnreadCount = null;
+                let audioCtx = null;
+
+                // Browsers block audio until a user gesture has occurred on the
+                // page, so lazily create/resume a single shared AudioContext on
+                // first interaction rather than trying to play on page load.
+                function unlockAudio() {
+                    if (!audioCtx) {
+                        const Ctx = window.AudioContext || window.webkitAudioContext;
+                        if (Ctx) {
+                            audioCtx = new Ctx();
+                        }
+                    } else if (audioCtx.state === 'suspended') {
+                        audioCtx.resume();
+                    }
+                }
+
+                document.addEventListener('click', unlockAudio, { once: true });
+                document.addEventListener('keydown', unlockAudio, { once: true });
+
+                function playChime() {
+                    if (!audioCtx || audioCtx.state === 'suspended') {
+                        return;
+                    }
+
+                    const now = audioCtx.currentTime;
+
+                    [880, 1108].forEach(function (freq, i) {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        const start = now + i * 0.12;
+
+                        osc.type = 'sine';
+                        osc.frequency.value = freq;
+                        gain.gain.setValueAtTime(0, start);
+                        gain.gain.linearRampToValueAtTime(0.2, start + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
+
+                        osc.connect(gain).connect(audioCtx.destination);
+                        osc.start(start);
+                        osc.stop(start + 0.32);
+                    });
+                }
 
                 function escapeHtml(value) {
                     return $('<div>').text(value || '').html();
@@ -1679,8 +1722,19 @@
 
                 function refresh() {
                     $.getJSON('{{ route('staff-notifications.unread') }}', function (data) {
-                        if (data.unread_count > 0) {
-                            badge.text(data.unread_count > 99 ? '99+' : data.unread_count).removeClass('d-none');
+                        const count = data.unread_count || 0;
+
+                        // Skip the chime on the very first load (count may already
+                        // be >0 from before this page opened) — only ring when it
+                        // has genuinely gone up since the last check.
+                        if (lastUnreadCount !== null && count > lastUnreadCount) {
+                            playChime();
+                        }
+
+                        lastUnreadCount = count;
+
+                        if (count > 0) {
+                            badge.text(count > 99 ? '99+' : count).removeClass('d-none');
                         } else {
                             badge.addClass('d-none');
                         }
