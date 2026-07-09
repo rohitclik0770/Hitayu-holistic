@@ -63,6 +63,12 @@ class CrmPermissionSeeder extends Seeder
             'leads.followups.manage' => ['Leads', 'Manage follow-ups'],
             'masters.lead_statuses' => ['Masters', 'Manage lead statuses'],
             'employee.attendance' => ['Employee', 'Punch attendance and view own attendance history'],
+            'support.view' => ['Support', 'View support tickets'],
+            'support.create' => ['Support', 'Create support tickets'],
+            'support.edit' => ['Support', 'Edit support tickets'],
+            'support.assign' => ['Support', 'Assign support tickets'],
+            'support.resolve' => ['Support', 'Resolve or close support tickets'],
+            'support.staff.manage' => ['Support', 'Manage support staff and IVR numbers'],
         ];
 
         $adminRoles = collect([

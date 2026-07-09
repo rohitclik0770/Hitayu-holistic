@@ -704,6 +704,8 @@
         $canCreateLeads = user_can('leads.create');
         $canViewIvrLeads = user_can(['leads.ivr.view', 'leads.view']);
         $ivrCurrentStatus = request()->routeIs('ecommerce.calling-queue') ? (request()->query('status') ?: 'queue_calls') : null;
+        $canViewSupport = user_can(['support.view']);
+        $canManageSupportStaff = user_can('support.staff.manage');
         $canViewShopifyLeads = user_can(['leads.shopify.view', 'leads.view']);
         $canManageLeadStatuses = user_can('masters.lead_statuses');
         $canViewOrders = user_can('orders.view');
@@ -1020,9 +1022,9 @@
                         </a>
                     </li>
 
-                    @if ($canManageSettings)
+                    @if ($canViewSupport)
                         <li class="nav-item nav-item-box">
-                            <a href="{{ route('settings') }}"><i class="ti ti-settings"></i></a>
+                            <a href="{{ route('support.index') }}" title="Support"><i class="ti ti-lifebuoy"></i></a>
                         </li>
                     @endif
                     <li class="nav-item dropdown has-arrow main-drop profile-nav">
@@ -1246,6 +1248,24 @@
                                         <li><a class="{{ $ivrCurrentStatus === 'answered' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'answered', 'assigned_to' => request()->query('assigned_to')])) }}">Call answered</a></li>
                                         <li><a class="{{ $ivrCurrentStatus === 'history' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'history', 'assigned_to' => request()->query('assigned_to')])) }}">Call History</a></li>
                                         <li><a class="{{ $ivrCurrentStatus === 'follow_up' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'follow_up', 'assigned_to' => request()->query('assigned_to')])) }}">Follow up</a></li>
+                                    </ul>
+                                </li>
+                                @endif
+                                @if ($canViewSupport)
+                                <li class="submenu" data-section="support">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-lifebuoy fs-16 me-2"></i><span>Support</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        <li><a href="{{ route('support.index') }}">All Tickets</a></li>
+                                        <li><a href="{{ route('support.segment', 'open') }}">Open Tickets</a></li>
+                                        <li><a href="{{ route('support.segment', 'in-progress') }}">In Progress</a></li>
+                                        <li><a href="{{ route('support.segment', 'follow-ups') }}">Follow-ups</a></li>
+                                        <li><a href="{{ route('support.segment', 'ivr') }}">IVR Tickets</a></li>
+                                        <li><a href="{{ route('support.segment', 'resolved') }}">Resolved</a></li>
+                                        @if ($canManageSupportStaff)
+                                        <li><a href="{{ route('support.staff.index') }}">Support Staff</a></li>
+                                        @endif
                                     </ul>
                                 </li>
                                 @endif

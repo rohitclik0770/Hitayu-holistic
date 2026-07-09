@@ -114,6 +114,14 @@ class User extends Authenticatable
     }
 
     /**
+     * @return HasOne<SupportStaff, $this>
+     */
+    public function supportStaffProfile(): HasOne
+    {
+        return $this->hasOne(SupportStaff::class);
+    }
+
+    /**
      * @return HasMany<Order, $this>
      */
     public function assignedOrders(): HasMany
