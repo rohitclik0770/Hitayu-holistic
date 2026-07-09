@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\IvrAgentProfile;
+use App\Models\Lead;
 use App\Models\User;
 use App\Models\WebhookLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,6 +12,68 @@ use Tests\TestCase;
 class IvrWebhookTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_answered_event_without_status_creates_lead_immediately_and_completion_event_only_enriches_it(): void
+    {
+        $firstResponse = $this->getJson('/webhook?'.http_build_query([
+            'mobileno' => '9810244068',
+            'VMN' => '01140000000',
+            'EXENO' => '9876543210',
+            'RFN' => 'CALL-TWO-STAGE-1',
+        ]))->assertOk();
+
+        $leadId = $firstResponse->json('lead_id');
+
+        $this->assertNotNull($leadId);
+        $this->assertDatabaseHas('ivr_calls', [
+            'call_reference' => 'CALL-TWO-STAGE-1',
+            'customer_number' => '+919810244068',
+            'status' => 'answered',
+            'recording_file' => null,
+        ]);
+        $this->assertDatabaseHas('leads', [
+            'id' => $leadId,
+            'source_reference' => 'CALL-TWO-STAGE-1',
+            'status' => 'new',
+        ]);
+
+        Lead::query()->findOrFail($leadId)->update([
+            'status' => 'follow_up',
+            'last_remark' => 'Agent scheduled a follow-up.',
+        ]);
+
+        $secondResponse = $this->getJson('/webhook?'.http_build_query([
+            'mobileno' => '9810244068',
+            'VMN' => '01140000000',
+            'Time' => '2026-07-09 10:00:00',
+            'END' => '2026-07-09 10:02:05',
+            'DURATION' => '125',
+            'EXENO' => '9876543210',
+            'STAT' => 'ANSWERED',
+            'REC' => 'CALL-TWO-STAGE-1.mp3',
+            'RFN' => 'CALL-TWO-STAGE-1',
+        ]))->assertOk();
+
+        $this->assertSame($leadId, $secondResponse->json('lead_id'));
+        $this->assertDatabaseCount('ivr_calls', 1);
+        $this->assertDatabaseCount('leads', 1);
+        $this->assertDatabaseHas('ivr_calls', [
+            'call_reference' => 'CALL-TWO-STAGE-1',
+            'customer_number' => '+919810244068',
+            'status' => 'answered',
+            'duration_seconds' => 125,
+            'recording_file' => 'https://ivrbox.com/multidtmf-recordings/answered/CALL-TWO-STAGE-1.mp3',
+        ]);
+        $this->assertDatabaseHas('leads', [
+            'id' => $leadId,
+            'status' => 'follow_up',
+        ]);
+
+        $lead = Lead::query()->findOrFail($leadId);
+        $this->assertSame('Agent scheduled a follow-up.', $lead->last_remark);
+        $this->assertSame('9876543210', data_get($lead->source_payload, 'EXENO'));
+        $this->assertSame('ANSWERED', data_get($lead->source_payload, 'STAT'));
+    }
 
     public function test_public_ivr_webhook_accepts_provider_query_parameters(): void
     {

@@ -44,16 +44,33 @@ class LeadManagementService
     public function createOrUpdateFromIvr(IvrCall $call): Lead
     {
         return DB::transaction(function () use ($call): Lead {
+            $existingLead = Lead::query()
+                ->where('source', 'ivr')
+                ->where(function (Builder $query) use ($call): void {
+                    $query->where('source_reference', $call->call_reference)
+                        ->orWhere('ivr_call_id', $call->id);
+                })
+                ->first();
+
             $data = [
                 'customer_name' => $call->customer?->name,
                 'phone' => $call->customer?->phone ?: $call->customer_number,
                 'email' => $call->customer?->email,
                 'source_reference' => $call->call_reference,
-                'status' => 'new',
-                'payment_status' => 'pending',
-                'last_remark' => trim('IVR call '.$call->status),
-                'source_payload' => $call->raw_payload,
+                'source_payload' => array_replace(
+                    is_array($existingLead?->source_payload) ? $existingLead->source_payload : [],
+                    is_array($call->raw_payload) ? $call->raw_payload : [],
+                ),
             ];
+
+            // The first (answered) webhook intentionally has no STAT. It must
+            // still create the lead immediately. Completion webhooks sharing
+            // the RFN enrich that lead without resetting an agent's workflow.
+            if (! $existingLead) {
+                $data['status'] = 'new';
+                $data['payment_status'] = 'pending';
+                $data['last_remark'] = trim('IVR call '.$call->status);
+            }
 
             $customer = $call->customer ?: $this->resolveCustomer($data);
             $lead = $this->upsertLead('ivr', $call->call_reference, $customer, $data + [

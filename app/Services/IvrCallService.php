@@ -67,7 +67,11 @@ class IvrCallService
             $assignedTo = $assignment['assignee'] ? $assignment['assignee']->id : null;
             $fallbackFrom = $assignment['fallback_from'] ? $assignment['fallback_from']->id : null;
             $virtualNumber = $data['virtual_number'] ?? ($existing ? $existing->virtual_number : null);
-            $status = $data['status'] ?? ($existing ? $existing->status : null) ?? 'received';
+            // The provider's first webhook is fired only after an agent answers
+            // the call, but that event intentionally does not contain STAT.
+            // Represent it as answered immediately so the live call appears in
+            // CRM while it is still ongoing.
+            $status = $data['status'] ?? ($existing ? $existing->status : null) ?? 'answered';
             $startedAt = $data['started_at'] ?? ($existing ? $existing->started_at : null);
             $endedAt = $data['ended_at'] ?? ($existing ? $existing->ended_at : null);
             $durationSeconds = $data['duration_seconds'] ?? ($existing ? $existing->duration_seconds : null);
@@ -95,7 +99,13 @@ class IvrCallService
                 'duration_seconds' => $durationSeconds,
                 'recording_file' => $recordingFile,
                 'assigned_at' => $assignedAt,
-                'raw_payload' => $payload,
+                // Each webhook only contains the fields available at that call
+                // stage. Keep the answered-event payload when the completion
+                // event arrives, while allowing the latter to enrich it.
+                'raw_payload' => array_replace(
+                    is_array($existing?->raw_payload) ? $existing->raw_payload : [],
+                    $payload,
+                ),
             ];
 
             $call = $data['call_reference']
