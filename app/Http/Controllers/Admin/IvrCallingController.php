@@ -118,11 +118,18 @@ class IvrCallingController extends Controller
         return back()->with('success', 'IVR executive updated successfully.');
     }
 
-    public function toggleAvailability(UpdateIvrAvailabilityRequest $request, IvrCallService $ivrCallService): RedirectResponse
+    public function toggleAvailability(UpdateIvrAvailabilityRequest $request, IvrCallService $ivrCallService): RedirectResponse|JsonResponse
     {
         $data = $request->validated();
 
-        $ivrCallService->setAgentAvailability(Auth::user(), (bool) $data['is_available'], $data['executive_number'] ?? null);
+        $profile = $ivrCallService->setAgentAvailability(Auth::user(), (bool) $data['is_available'], $data['executive_number'] ?? null);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'is_available' => $profile->is_available,
+                'executive_number' => $profile->executive_number,
+            ]);
+        }
 
         return back()->with('success', 'Your IVR availability has been updated.');
     }

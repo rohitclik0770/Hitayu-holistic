@@ -4,18 +4,62 @@
 @section('page-subtitle', '')
 
 @section('page-actions')
-    <form method="POST" action="{{ route('ivr.availability') }}" class="d-flex gap-2 align-items-center">
-        @csrf
-        @php
-            $myIvrProfile = auth()->user()?->ivrAgentProfile;
-            $available = (bool) ($myIvrProfile?->is_available ?? false);
-        @endphp
-        <input type="hidden" name="is_available" value="{{ $available ? 0 : 1 }}">
-        <input type="text" name="executive_number" class="form-control form-control-sm" placeholder="Your IVR number" value="{{ $myIvrProfile?->executive_number }}" style="width: 170px;">
-        <button type="submit" class="btn btn-{{ $available ? 'success' : 'outline-primary' }}">
-            <i class="ti ti-headset me-1"></i>{{ $available ? 'Available' : 'Go Available' }}
-        </button>
-    </form>
+    @php
+        $ivrAvailabilityUser = auth()->user();
+        $canToggleIvrAvailability = $ivrAvailabilityUser
+            && ($ivrAvailabilityUser->roles()->where('name', 'ivr_staff')->exists()
+                || $ivrAvailabilityUser->supportStaffProfile()->exists());
+    @endphp
+    @if ($canToggleIvrAvailability)
+        <form method="POST" action="{{ route('ivr.availability') }}" id="ivrAvailabilityForm" class="d-flex gap-2 align-items-center">
+            @csrf
+            @php
+                $myIvrProfile = $ivrAvailabilityUser->ivrAgentProfile;
+                $available = (bool) ($myIvrProfile?->is_available ?? false);
+            @endphp
+            <input type="hidden" name="is_available" value="{{ $available ? 0 : 1 }}">
+            <input type="text" name="executive_number" class="form-control form-control-sm" placeholder="Your IVR number" value="{{ $myIvrProfile?->executive_number }}" style="width: 170px;">
+            <button type="submit" class="btn btn-{{ $available ? 'success' : 'outline-primary' }}">
+                <i class="ti ti-headset me-1"></i>{{ $available ? 'Available' : 'Go Available' }}
+            </button>
+        </form>
+        <script>
+            (function () {
+                const form = document.getElementById('ivrAvailabilityForm');
+
+                if (!form) {
+                    return;
+                }
+
+                form.addEventListener('submit', function (event) {
+                    event.preventDefault();
+
+                    const availableInput = form.querySelector('input[name="is_available"]');
+                    const numberInput = form.querySelector('input[name="executive_number"]');
+                    const button = form.querySelector('button[type="submit"]');
+
+                    $.ajax({
+                        url: form.action,
+                        method: 'POST',
+                        dataType: 'json',
+                        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                        data: {
+                            is_available: availableInput.value,
+                            executive_number: numberInput.value,
+                        },
+                        success: function (data) {
+                            const available = !!data.is_available;
+
+                            availableInput.value = available ? 0 : 1;
+                            button.classList.toggle('btn-success', available);
+                            button.classList.toggle('btn-outline-primary', !available);
+                            button.innerHTML = '<i class="ti ti-headset me-1"></i>' + (available ? 'Available' : 'Go Available');
+                        },
+                    });
+                });
+            })();
+        </script>
+    @endif
 @endsection
 
 @section('content')
