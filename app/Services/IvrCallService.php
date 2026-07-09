@@ -21,6 +21,7 @@ class IvrCallService
         private readonly IvrOrderMutationService $ivrOrderMutationService,
         private readonly OrderCommercialRulesService $orderCommercialRulesService,
         private readonly IvrWebhookPayloadParser $payloadParser,
+        private readonly CallStatusNotificationService $callStatusNotificationService,
     ) {}
 
     /**
@@ -29,8 +30,9 @@ class IvrCallService
     public function receiveWebhook(array $payload): IvrCall
     {
         $data = $this->payloadParser->normalize($payload);
+        $statusChanged = false;
 
-        return DB::transaction(function () use ($data, $payload): IvrCall {
+        $call = DB::transaction(function () use ($data, $payload, &$statusChanged): IvrCall {
             $existing = $data['call_reference']
                 ? IvrCall::query()->where('call_reference', $data['call_reference'])->lockForUpdate()->first()
                 : null;
@@ -62,62 +64,80 @@ class IvrCallService
                 default => ['assignee' => $existing->assignee, 'fallback_from' => $existing->fallbackFrom, 'profile' => null],
             };
 
-            $customerId = $customer ? $customer->id : ($existing ? $existing->customer_id : null);
-            $orderId = $order ? $order->id : ($existing ? $existing->order_id : null);
-            $assignedTo = $assignment['assignee'] ? $assignment['assignee']->id : null;
-            $fallbackFrom = $assignment['fallback_from'] ? $assignment['fallback_from']->id : null;
-            $virtualNumber = $data['virtual_number'] ?? ($existing ? $existing->virtual_number : null);
-            // The provider's first webhook is fired only after an agent answers
-            // the call, but that event intentionally does not contain STAT.
-            // Represent it as answered immediately so the live call appears in
-            // CRM while it is still ongoing.
-            $status = $data['status'] ?? ($existing ? $existing->status : null) ?? 'answered';
-            $startedAt = $data['started_at'] ?? ($existing ? $existing->started_at : null);
-            $endedAt = $data['ended_at'] ?? ($existing ? $existing->ended_at : null);
-            $durationSeconds = $data['duration_seconds'] ?? ($existing ? $existing->duration_seconds : null);
-            $recordingFile = $data['recording_file'] ?? ($existing ? $existing->recording_file : null);
-            $reassigned = ! $existing || $assignedTo !== $existing->assigned_to;
-            $assignedAt = match (true) {
-                ! $assignedTo => null,
-                $reassigned => now(),
-                default => $existing->assigned_at,
-            };
-
-            $attributes = [
-                'customer_id' => $customerId,
-                'order_id' => $orderId,
-                'assigned_to' => $assignedTo,
-                'fallback_from' => $fallbackFrom,
-                'provider' => (string) config('services.ivr.provider', 'ivr'),
-                'direction' => 'inbound',
-                'customer_number' => $customerNumber,
-                'virtual_number' => $virtualNumber,
-                'executive_number' => $executiveNumber,
-                'status' => $status,
-                'started_at' => $startedAt,
-                'ended_at' => $endedAt,
-                'duration_seconds' => $durationSeconds,
-                'recording_file' => $recordingFile,
-                'assigned_at' => $assignedAt,
-                // Each webhook only contains the fields available at that call
-                // stage. Keep the answered-event payload when the completion
-                // event arrives, while allowing the latter to enrich it.
-                'raw_payload' => array_replace(
-                    is_array($existing?->raw_payload) ? $existing->raw_payload : [],
-                    $payload,
-                ),
-            ];
+            $attributes = $this->buildCallAttributes($data, $payload, $existing, $customer, $order, $assignment, $customerNumber, $executiveNumber);
 
             $call = $data['call_reference']
                 ? IvrCall::updateOrCreate(['call_reference' => $data['call_reference']], $attributes)
                 : IvrCall::create($attributes + ['call_reference' => 'ivr-'.Str::uuid()->toString()]);
 
+            $reassigned = ! $existing || $attributes['assigned_to'] !== $existing->assigned_to;
+
             if ($reassigned && $assignment['profile']) {
                 $assignment['profile']->update(['last_assigned_at' => now()]);
             }
 
+            // Eloquent's change tracking (wasChanged) is only synced on the
+            // update path, not on insert, so a brand-new call would never be
+            // reported as "changed" even though it has just gained its first
+            // status. Compare against the pre-write record instead.
+            $statusChanged = ! $existing || $existing->status !== $attributes['status'];
+
             return $call->fresh(['customer.orders.items', 'order.items', 'assignee', 'fallbackFrom', 'actions.paymentLink']);
         });
+
+        // Notified outside the transaction so the call row is guaranteed
+        // committed before recipients see it via the link in the notification.
+        if ($statusChanged) {
+            $this->callStatusNotificationService->notify($call);
+        }
+
+        return $call;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $payload
+     * @param  array{assignee: User|null, fallback_from: User|null, profile: IvrAgentProfile|null}  $assignment
+     * @return array<string, mixed>
+     */
+    private function buildCallAttributes(array $data, array $payload, ?IvrCall $existing, ?Customer $customer, ?Order $order, array $assignment, ?string $customerNumber, ?string $executiveNumber): array
+    {
+        $assignedTo = $assignment['assignee'] ? $assignment['assignee']->id : null;
+        // The provider's first webhook is fired only after an agent answers
+        // the call, but that event intentionally does not contain STAT.
+        // Represent it as answered immediately so the live call appears in
+        // CRM while it is still ongoing.
+        $status = $data['status'] ?? ($existing ? $existing->status : null) ?? 'answered';
+        $reassigned = ! $existing || $assignedTo !== $existing->assigned_to;
+
+        return [
+            'customer_id' => $customer ? $customer->id : ($existing ? $existing->customer_id : null),
+            'order_id' => $order ? $order->id : ($existing ? $existing->order_id : null),
+            'assigned_to' => $assignedTo,
+            'fallback_from' => $assignment['fallback_from'] ? $assignment['fallback_from']->id : null,
+            'provider' => (string) config('services.ivr.provider', 'ivr'),
+            'direction' => 'inbound',
+            'customer_number' => $customerNumber,
+            'virtual_number' => $data['virtual_number'] ?? ($existing ? $existing->virtual_number : null),
+            'executive_number' => $executiveNumber,
+            'status' => $status,
+            'started_at' => $data['started_at'] ?? ($existing ? $existing->started_at : null),
+            'ended_at' => $data['ended_at'] ?? ($existing ? $existing->ended_at : null),
+            'duration_seconds' => $data['duration_seconds'] ?? ($existing ? $existing->duration_seconds : null),
+            'recording_file' => $data['recording_file'] ?? ($existing ? $existing->recording_file : null),
+            'assigned_at' => match (true) {
+                ! $assignedTo => null,
+                $reassigned => now(),
+                default => $existing->assigned_at,
+            },
+            // Each webhook only contains the fields available at that call
+            // stage. Keep the answered-event payload when the completion
+            // event arrives, while allowing the latter to enrich it.
+            'raw_payload' => array_replace(
+                is_array($existing?->raw_payload) ? $existing->raw_payload : [],
+                $payload,
+            ),
+        ];
     }
 
     /**

@@ -1026,6 +1026,21 @@
                     </li>
                     <!-- /Flag -->
 
+                    <li class="nav-item dropdown has-arrow main-drop" id="callNotificationsDropdown">
+                        <a href="javascript:void(0);" class="nav-link position-relative" data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                            <i class="ti ti-bell"></i>
+                            <span class="badge bg-danger rounded-pill position-absolute call-notif-badge d-none" style="top: 2px; right: 2px; font-size: 10px;">0</span>
+                        </a>
+                        <div class="dropdown-menu dropdown-menu-end call-notif-panel" style="width: 340px; max-height: 420px; overflow-y: auto; padding: 0;">
+                            <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
+                                <span class="fw-semibold">Call Notifications</span>
+                                <a href="javascript:void(0);" class="small call-notif-mark-all">Mark all read</a>
+                            </div>
+                            <div class="call-notif-list list-group list-group-flush">
+                                <div class="text-center text-muted small py-3 call-notif-empty">No notifications yet</div>
+                            </div>
+                        </div>
+                    </li>
                     <li class="nav-item nav-item-box">
                         <a href="javascript:void(0);" id="btnFullscreen">
                             <i class="ti ti-maximize"></i>
@@ -1630,6 +1645,129 @@
                 })();
             });
         </script>
+
+        <script>
+            (function () {
+                const badge = $('.call-notif-badge');
+                const list = $('.call-notif-list');
+                const empty = '<div class="text-center text-muted small py-3 call-notif-empty">No notifications yet</div>';
+
+                function escapeHtml(value) {
+                    return $('<div>').text(value || '').html();
+                }
+
+                function render(notifications) {
+                    if (!notifications.length) {
+                        list.html(empty);
+                        return;
+                    }
+
+                    list.html(notifications.map(function (n) {
+                        const icon = n.event === 'call_missed' ? 'ti-phone-x text-danger' : 'ti-phone-check text-success';
+                        const unreadClass = n.read ? '' : 'bg-light';
+                        return '<a href="' + (n.url || 'javascript:void(0);') + '" class="list-group-item list-group-item-action call-notif-item ' + unreadClass + '" data-id="' + n.id + '">' +
+                            '<div class="d-flex align-items-start gap-2">' +
+                                '<i class="ti ' + icon + ' mt-1"></i>' +
+                                '<div class="flex-grow-1">' +
+                                    '<div class="small">' + escapeHtml(n.message) + '</div>' +
+                                    '<div class="text-muted" style="font-size: 11px;">' + escapeHtml(n.created_at) + '</div>' +
+                                '</div>' +
+                            '</div>' +
+                        '</a>';
+                    }).join(''));
+                }
+
+                function refresh() {
+                    $.getJSON('{{ route('staff-notifications.unread') }}', function (data) {
+                        if (data.unread_count > 0) {
+                            badge.text(data.unread_count > 99 ? '99+' : data.unread_count).removeClass('d-none');
+                        } else {
+                            badge.addClass('d-none');
+                        }
+                        render(data.notifications || []);
+                    });
+                }
+
+                list.on('click', '.call-notif-item', function () {
+                    const id = $(this).data('id');
+                    $.post('{{ url('/staff-notifications') }}/' + id + '/read', {
+                        _token: $('meta[name="csrf-token"]').attr('content')
+                    });
+                });
+
+                $('.call-notif-mark-all').on('click', function () {
+                    $.post('{{ route('staff-notifications.read-all') }}', {
+                        _token: $('meta[name="csrf-token"]').attr('content')
+                    }, function () {
+                        refresh();
+                    });
+                });
+
+                $('#callNotificationsDropdown').on('show.bs.dropdown', refresh);
+
+                window.refreshCallNotifications = refresh;
+
+                refresh();
+                setInterval(refresh, 30000);
+            })();
+        </script>
+
+        @if (config('services.firebase.vapid_key'))
+            <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+            <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js"></script>
+            <script>
+                (function () {
+                    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+                        return;
+                    }
+
+                    firebase.initializeApp({
+                        apiKey: @json(config('services.firebase.api_key')),
+                        authDomain: @json(config('services.firebase.auth_domain')),
+                        projectId: @json(config('services.firebase.project_id')),
+                        storageBucket: @json(config('services.firebase.storage_bucket')),
+                        messagingSenderId: @json(config('services.firebase.messaging_sender_id')),
+                        appId: @json(config('services.firebase.app_id')),
+                    });
+
+                    const messaging = firebase.messaging();
+                    const vapidKey = @json(config('services.firebase.vapid_key'));
+
+                    navigator.serviceWorker.register('/firebase-messaging-sw.js').then(function (registration) {
+                        function registerToken() {
+                            messaging.getToken({ vapidKey: vapidKey, serviceWorkerRegistration: registration })
+                                .then(function (token) {
+                                    if (!token) {
+                                        return;
+                                    }
+
+                                    $.post('{{ route('device-tokens.store') }}', {
+                                        _token: $('meta[name="csrf-token"]').attr('content'),
+                                        token: token,
+                                    });
+                                })
+                                .catch(function () {});
+                        }
+
+                        if (Notification.permission === 'granted') {
+                            registerToken();
+                        } else if (Notification.permission === 'default') {
+                            Notification.requestPermission().then(function (permission) {
+                                if (permission === 'granted') {
+                                    registerToken();
+                                }
+                            });
+                        }
+                    }).catch(function () {});
+
+                    messaging.onMessage(function () {
+                        if (typeof window.refreshCallNotifications === 'function') {
+                            window.refreshCallNotifications();
+                        }
+                    });
+                })();
+            </script>
+        @endif
 
         @if ($canUseAttendance)
             <div class="modal fade" id="attendancePunchModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">

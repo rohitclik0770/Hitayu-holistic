@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AttendanceController;
 use App\Http\Controllers\Admin\ChannelDashboardController;
 use App\Http\Controllers\Admin\CustomerController;
+use App\Http\Controllers\Admin\DeviceTokenController;
 use App\Http\Controllers\Admin\ErpModuleController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\IvrCallingController;
@@ -16,6 +17,7 @@ use App\Http\Controllers\Admin\SalesTeamController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\ShipmentController;
 use App\Http\Controllers\Admin\ShiprocketOrderController;
+use App\Http\Controllers\Admin\StaffNotificationController;
 use App\Http\Controllers\Admin\SupportStaffController;
 use App\Http\Controllers\Admin\SupportTicketController;
 use App\Http\Controllers\Admin\UserManagementController;
@@ -43,6 +45,10 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/shopify-dashboard', [ChannelDashboardController::class, 'shopify'])->middleware('permission:orders.view')->name('shopify.dashboard');
     Route::put('/user-active-section', [UserPreferenceController::class, 'updateActiveSection'])
         ->name('user.active-section');
+    Route::get('/staff-notifications/unread', [StaffNotificationController::class, 'unread'])->name('staff-notifications.unread');
+    Route::post('/staff-notifications/{notification}/read', [StaffNotificationController::class, 'markRead'])->name('staff-notifications.read');
+    Route::post('/staff-notifications/read-all', [StaffNotificationController::class, 'markAllRead'])->name('staff-notifications.read-all');
+    Route::post('/device-tokens', [DeviceTokenController::class, 'store'])->name('device-tokens.store');
 
     Route::prefix('admin')->name('erp.')->group(function (): void {
         Route::get('/dashboard', [ErpModuleController::class, 'dashboard'])->middleware('permission:dashboard.view')->name('dashboard');

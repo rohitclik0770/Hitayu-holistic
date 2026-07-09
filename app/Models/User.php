@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * @property int $id
@@ -98,11 +99,41 @@ class User extends Authenticatable
     }
 
     /**
+     * Walks reporting_manager_id upward from this user to the top of the
+     * hierarchy (direct manager, their manager, and so on). Guards against a
+     * cyclical reporting chain so a bad data entry can't loop forever.
+     *
+     * @return Collection<int, User>
+     */
+    public function managerChain(): Collection
+    {
+        $chain = collect();
+        $seen = collect([$this->id]);
+        $current = $this->reportingManager;
+
+        while ($current instanceof self && ! $seen->contains($current->id)) {
+            $chain->push($current);
+            $seen->push($current->id);
+            $current = $current->reportingManager;
+        }
+
+        return $chain;
+    }
+
+    /**
      * @return HasMany<UserPermission, $this>
      */
     public function permissionOverrides(): HasMany
     {
         return $this->hasMany(UserPermission::class);
+    }
+
+    /**
+     * @return HasMany<DeviceToken, $this>
+     */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DeviceToken::class);
     }
 
     /**

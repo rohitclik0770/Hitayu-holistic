@@ -133,7 +133,7 @@ class IvrCallQueueFilterService
      */
     private function missedCallStatuses(): array
     {
-        return ['missed', 'no-answer', 'busy', 'failed'];
+        return IvrCall::missedStatuses();
     }
 
     /**
@@ -141,7 +141,7 @@ class IvrCallQueueFilterService
      */
     private function answeredCallStatuses(): array
     {
-        return ['answered', 'completed', 'connected'];
+        return IvrCall::answeredStatuses();
     }
 
     /**

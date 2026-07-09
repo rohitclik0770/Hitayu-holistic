@@ -6,10 +6,36 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property string|null $status
+ * @property Carbon|null $started_at
+ * @property Carbon|null $ended_at
+ * @property Carbon|null $assigned_at
+ * @property Carbon|null $handled_at
+ * @property array|null $raw_payload
+ */
 class IvrCall extends Model
 {
     protected $guarded = [];
+
+    /**
+     * @return list<string>
+     */
+    public static function missedStatuses(): array
+    {
+        return ['missed', 'no-answer', 'busy', 'failed'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function answeredStatuses(): array
+    {
+        return ['answered', 'completed', 'connected'];
+    }
 
     protected function casts(): array
     {
