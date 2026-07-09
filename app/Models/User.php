@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -23,11 +24,13 @@ use Illuminate\Support\Carbon;
  * @property int|null $reporting_manager_id
  * @property int|null $failed_login_count
  * @property Carbon|null $locked_until
+ * @property bool $is_active
+ * @property int|null $deleted_by
  */
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftDeletes;
 
     /**
      * The attributes that are mass assignable.
@@ -66,6 +69,7 @@ class User extends Authenticatable
             'failed_login_count' => 'integer',
             'locked_until' => 'datetime',
             'last_login_at' => 'datetime',
+            'is_active' => 'boolean',
         ];
     }
 

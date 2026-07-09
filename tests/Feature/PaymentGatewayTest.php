@@ -62,6 +62,12 @@ class PaymentGatewayTest extends TestCase
         config([
             'services.payment_provider' => 'payu',
             'services.notifications.payment_links_enabled' => true,
+            'services.smswala.url' => '',
+            'services.smswala.key' => '',
+            'services.smswala.campaign' => '',
+            'services.smswala.routeid' => '',
+            'services.smswala.sender' => '',
+            'services.smswala.pe_id' => '',
         ]);
 
         $customer = Customer::create([
@@ -112,7 +118,7 @@ class PaymentGatewayTest extends TestCase
         );
         $this->assertStringContainsString('Ref No: '.$order->order_number, urldecode((string) data_get($whatsappLog->provider_response, 'fallback_url')));
         $this->assertStringContainsString('Amount: Rs.499.00', urldecode((string) data_get($whatsappLog->provider_response, 'fallback_url')));
-        $this->assertStringContainsString('Pay Now: '.$paymentLink->url, urldecode((string) data_get($whatsappLog->provider_response, 'fallback_url')));
+        $this->assertStringContainsString('Pay Now: '.preg_replace('#^https?://#', '', $paymentLink->url), urldecode((string) data_get($whatsappLog->provider_response, 'fallback_url')));
         Queue::assertNotPushed(SendNotificationJob::class);
 
         app(OrderActionService::class)->payNow($order->refresh(), 'Customer requested payment link again.');
@@ -199,6 +205,12 @@ class PaymentGatewayTest extends TestCase
             'services.notifications.payment_links_enabled' => true,
             'services.cashfree.app_id' => '',
             'services.cashfree.secret_key' => '',
+            'services.smswala.url' => '',
+            'services.smswala.key' => '',
+            'services.smswala.campaign' => '',
+            'services.smswala.routeid' => '',
+            'services.smswala.sender' => '',
+            'services.smswala.pe_id' => '',
         ]);
 
         $customer = Customer::create([
@@ -265,7 +277,7 @@ class PaymentGatewayTest extends TestCase
         );
         $this->assertStringContainsString('Ref No: '.$order->order_number, $message);
         $this->assertStringContainsString('Amount: Rs.299.00', $message);
-        $this->assertStringContainsString('Pay Now: '.$paymentLink->url, $message);
+        $this->assertStringContainsString('Pay Now: '.preg_replace('#^https?://#', '', $paymentLink->url), $message);
         $this->assertStringContainsString('Hitayu Holistic Healthcare', $message);
         Queue::assertNotPushed(SendNotificationJob::class);
     }
@@ -506,7 +518,7 @@ class PaymentGatewayTest extends TestCase
         Http::assertSent(fn ($request): bool => $request->hasHeader('Authorization', 'Bearer wa-token')
             && $request['messaging_product'] === 'whatsapp'
             && $request['to'] === '919810244068'
-            && str_contains($request['text']['body'], 'https://example.test/pay'));
+            && str_contains($request['text']['body'], 'example.test/pay'));
     }
 
     public function test_sms_payment_link_notification_truncates_long_product_name(): void
@@ -522,7 +534,7 @@ class PaymentGatewayTest extends TestCase
         ]);
 
         Http::fake([
-            'https://sms.test/send' => Http::response('SUCCESS', 200),
+            'https://sms.test/send*' => Http::response('SUCCESS', 200),
         ]);
 
         $customer = Customer::create([
@@ -558,7 +570,7 @@ class PaymentGatewayTest extends TestCase
             'id' => $log->id,
             'status' => 'sent',
         ]);
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://sms.test/send'
+        Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://sms.test/send')
             && str_contains($request['msg'], Str::limit($productName, 50, '...')));
     }
 

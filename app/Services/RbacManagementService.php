@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 class RbacManagementService
 {
@@ -19,9 +20,11 @@ class RbacManagementService
     {
         return [
             'roles' => Role::query()->withCount(['permissions', 'users'])->orderBy('label')->get(),
+            'trashedRoles' => Role::onlyTrashed()->orderBy('label')->get(),
             'permissions' => Permission::query()->orderBy('module')->orderBy('action')->get(),
             'groupedPermissions' => $this->permissionService->groupedPermissions(),
             'users' => User::query()->with(['roles', 'reportingManager', 'permissionOverrides.permission'])->orderBy('name')->get(),
+            'trashedUsers' => User::onlyTrashed()->orderBy('name')->get(),
             'managerOptions' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
         ];
     }
@@ -76,28 +79,6 @@ class RbacManagementService
     }
 
     /**
-     * @param  array{name: string, email: string, password: string}  $data
-     * @param  list<int>  $roleIds
-     */
-    public function createUser(array $data, array $roleIds, ?int $reportingManagerId = null): User
-    {
-        $user = User::create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => $data['password'],
-            'reporting_manager_id' => $reportingManagerId,
-        ]);
-
-        $user->roles()->sync($roleIds);
-
-        app(ActivityLogService::class)->record('created', $user, 'User created.', [
-            'new_data' => $user->fresh(['roles', 'reportingManager'])?->toArray(),
-        ]);
-
-        return $user;
-    }
-
-    /**
      * @param  list<int>  $permissionIds
      */
     public function syncRolePermissions(Role $role, array $permissionIds): void
@@ -105,17 +86,44 @@ class RbacManagementService
         $this->permissionService->syncRolePermissions($role, $permissionIds);
     }
 
-    /**
-     * @param  list<int>  $roleIds
-     * @param  array<int, bool>  $overrides
-     */
-    public function syncUserAccess(User $user, array $roleIds, array $overrides, ?int $reportingManagerId = null): void
+    public function deleteRole(Role $role): void
     {
-        $user->forceFill([
-            'reporting_manager_id' => $reportingManagerId === $user->id ? null : $reportingManagerId,
-        ])->save();
+        abort_if($role->is_system, 422, 'System roles cannot be deleted.');
+        abort_if($role->users()->exists(), 422, 'Reassign all users off this role before deleting it.');
 
-        $user->roles()->sync($roleIds);
-        $this->permissionService->syncUserOverrides($user, $overrides);
+        $old_data = $role->toArray();
+
+        $role->forceFill(['deleted_by' => auth()->id()])->save();
+        $role->delete();
+
+        app(ActivityLogService::class)->record('deleted', $role, 'Role deleted.', ['old_data' => $old_data]);
+    }
+
+    public function restoreRole(int $roleId): Role
+    {
+        $role = Role::withTrashed()->findOrFail($roleId);
+        $role->restore();
+
+        app(ActivityLogService::class)->record('restored', $role, 'Role restored.', ['new_data' => $role->fresh()?->toArray()]);
+
+        return $role;
+    }
+
+    public function cloneRole(Role $role, string $newLabel): Role
+    {
+        $clone = Role::create([
+            'name' => Str::of($newLabel)->trim()->slug('_')->toString(),
+            'label' => $newLabel,
+            'description' => $role->description,
+            'is_active' => true,
+        ]);
+
+        $clone->permissions()->sync($role->permissions->pluck('id'));
+
+        app(ActivityLogService::class)->record('created', $clone, 'Role cloned from '.$role->label.'.', [
+            'new_data' => $clone->fresh('permissions')?->toArray(),
+        ]);
+
+        return $clone;
     }
 }

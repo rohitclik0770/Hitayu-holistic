@@ -101,7 +101,7 @@ class IvrCallingController extends Controller
 
     public function storeAgent(StoreIvrAgentRequest $request): RedirectResponse
     {
-        abort_unless(user_can('users.permissions'), 403);
+        abort_unless(user_can(['ivr.agents.manage', 'users.permissions']), 403);
 
         $data = $request->validated();
 

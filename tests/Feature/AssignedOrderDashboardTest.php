@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderFollowup;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,9 +16,21 @@ class AssignedOrderDashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function grantOrdersView(User $user): void
+    {
+        $role = Role::create(['name' => 'orders_viewer_'.uniqid(), 'label' => 'Orders Viewer']);
+        $permission = Permission::firstOrCreate(
+            ['name' => 'orders.view'],
+            ['label' => 'View orders', 'module' => 'Orders', 'action' => 'view']
+        );
+        $role->permissions()->attach($permission);
+        $user->roles()->attach($role);
+    }
+
     public function test_assigned_orders_dashboard_replaces_staff_list_with_workflow_grid(): void
     {
         $user = User::factory()->create();
+        $this->grantOrdersView($user);
         $staff = User::factory()->create(['name' => 'Order Staff One']);
         $role = Role::create(['name' => 'sales_executive', 'label' => 'Sales Executive']);
         $staff->roles()->attach($role);
@@ -56,6 +69,7 @@ class AssignedOrderDashboardTest extends TestCase
     public function test_assigned_orders_dashboard_loads_rows_with_ajax_pagination(): void
     {
         $user = User::factory()->create();
+        $this->grantOrdersView($user);
         $staff = User::factory()->create(['name' => 'Order Staff Two']);
         $customer = Customer::create([
             'name' => 'Asha Buyer',

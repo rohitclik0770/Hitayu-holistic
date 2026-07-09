@@ -25,6 +25,14 @@ class AuthenticationService
             ]);
         }
 
+        if ($user && ! $user->is_active) {
+            $this->recordFailedAttempt($login_request, $user, 'Account is deactivated.');
+
+            throw ValidationException::withMessages([
+                'email' => 'This account has been deactivated. Please contact your administrator.',
+            ]);
+        }
+
         if (! Auth::attempt($credentials, $login_request->boolean('remember'))) {
             $this->recordFailedAttempt($login_request, $user, 'Invalid credentials.');
 

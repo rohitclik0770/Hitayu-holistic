@@ -40,7 +40,7 @@ class InventoryController extends Controller
 
     public function bootstrapCrmStock(BootstrapCrmStockRequest $request, InventoryStockService $stockService): RedirectResponse
     {
-        abort_unless(user_can(['inventory.current_stock', 'inventory.stock_ledger']), 403);
+        abort_unless(user_can(['inventory.manage', 'inventory.current_stock', 'inventory.stock_ledger']), 403);
 
         $quantity = (int) $request->validated('quantity');
         $referenceId = 'CRM-STOCK-'.$quantity.'-'.now()->format('YmdHis');
@@ -83,7 +83,7 @@ class InventoryController extends Controller
 
     public function syncWarehouses(Request $request, EcommerceChannelService $channelService, ShopifyAdminTokenService $tokenService, ShopifyWarehouseSyncService $syncService): RedirectResponse
     {
-        abort_unless(user_can(['inventory.warehouses', 'inventory.current_stock', 'settings.integrations']), 403);
+        abort_unless(user_can(['inventory.manage', 'inventory.warehouses', 'inventory.current_stock', 'settings.integrations']), 403);
 
         try {
             $tokenService->accessToken();

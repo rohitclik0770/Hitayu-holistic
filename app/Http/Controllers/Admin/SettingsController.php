@@ -15,7 +15,7 @@ class SettingsController extends Controller
 {
     public function integrations(IntegrationSettingsService $integrationSettingsService): View
     {
-        abort_unless(user_can('settings.integrations'), 403);
+        abort_unless(user_can(['settings.integrations.view', 'settings.integrations']), 403);
 
         return view('crm.settings.integrations', [
             'providers' => $integrationSettingsService->providers(),
@@ -26,7 +26,7 @@ class SettingsController extends Controller
         StoreIntegrationSettingRequest $request,
         IntegrationSettingsService $integrationSettingsService
     ): RedirectResponse {
-        abort_unless(user_can('settings.integrations'), 403);
+        abort_unless(user_can(['settings.integrations.manage', 'settings.integrations']), 403);
 
         $integrationSettingsService->createSetting($request->validated());
 
@@ -35,7 +35,7 @@ class SettingsController extends Controller
 
     public function updateIntegrationToggle(UpdateIntegrationToggleRequest $request, IntegrationSettingsService $integrationSettingsService): RedirectResponse
     {
-        abort_unless(user_can('settings.integrations'), 403);
+        abort_unless(user_can(['settings.integrations.manage', 'settings.integrations']), 403);
 
         $data = $request->validated();
 
@@ -50,7 +50,7 @@ class SettingsController extends Controller
 
     public function updateIntegrationChoice(UpdateIntegrationChoiceRequest $request, IntegrationSettingsService $integrationSettingsService): RedirectResponse
     {
-        abort_unless(user_can('settings.integrations'), 403);
+        abort_unless(user_can(['settings.integrations.manage', 'settings.integrations']), 403);
 
         $data = $request->validated();
 
@@ -65,7 +65,7 @@ class SettingsController extends Controller
 
     public function updateIntegrationValue(UpdateIntegrationValueRequest $request, IntegrationSettingsService $integrationSettingsService): RedirectResponse
     {
-        abort_unless(user_can('settings.integrations'), 403);
+        abort_unless(user_can(['settings.integrations.manage', 'settings.integrations']), 403);
 
         $data = $request->validated();
 

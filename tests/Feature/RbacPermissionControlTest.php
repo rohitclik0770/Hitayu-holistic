@@ -74,7 +74,7 @@ class RbacPermissionControlTest extends TestCase
         $this->actingAs($user)
             ->get(route('erp.rbac.index'))
             ->assertOk()
-            ->assertSee('Roles & Permissions');
+            ->assertSee('User Management');
     }
 
     public function test_authorized_user_can_create_user_with_roles(): void
@@ -164,5 +164,30 @@ class RbacPermissionControlTest extends TestCase
             'name' => 'sales_manager',
             'label' => 'Sales Manager',
         ]);
+    }
+
+    public function test_newly_gated_routes_reject_users_without_the_permission(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->get(route('erp.reports'))->assertForbidden();
+        $this->actingAs($user)->get(route('notifications.index'))->assertForbidden();
+    }
+
+    public function test_newly_gated_routes_allow_users_with_the_permission(): void
+    {
+        $user = User::factory()->create();
+        $role = Role::create(['name' => 'reports_role', 'label' => 'Reports Role']);
+        $permission = Permission::create([
+            'name' => 'reports.view',
+            'label' => 'View reports',
+            'module' => 'Reports',
+            'action' => 'view',
+        ]);
+
+        $role->permissions()->attach($permission);
+        $user->roles()->attach($role);
+
+        $this->actingAs($user)->get(route('erp.reports'))->assertOk();
     }
 }

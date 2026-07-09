@@ -15,20 +15,42 @@ class CrmPermissionSeeder extends Seeder
             'dashboard.view' => ['Dashboard', 'View CRM dashboard'],
             'orders.view' => ['Orders', 'View orders'],
             'orders.verify' => ['Orders', 'Verify orders'],
+            'orders.assign' => ['Orders', 'Assign orders to staff'],
             'shipments.view' => ['Shipments', 'View shipments'],
             'shipments.manage' => ['Shipments', 'Manage Shiprocket shipments'],
             'inventory.current_stock' => ['Inventory', 'View current stock'],
             'inventory.warehouses' => ['Inventory', 'View warehouses'],
             'inventory.stock_ledger' => ['Inventory', 'View stock activity'],
+            'inventory.manage' => ['Inventory', 'Bootstrap CRM stock and sync warehouses'],
+            'customers.view' => ['Customers', 'View customers'],
+            'products.view' => ['Products', 'View product catalog'],
+            'products.create' => ['Products', 'Create products'],
+            'products.edit' => ['Products', 'Edit products'],
+            'products.sync' => ['Products', 'Sync products with Shopify'],
+            'ivr.agents.manage' => ['Calling', 'Manage IVR agents'],
+            'team.view' => ['Team', 'View sales team'],
             'notifications.view' => ['Notifications', 'View notification logs'],
             'settings.integrations' => ['Settings', 'Manage integration settings'],
+            'settings.integrations.view' => ['Settings', 'View integration settings'],
+            'settings.integrations.manage' => ['Settings', 'Manage integration settings'],
+            'reports.view' => ['Reports', 'View reports'],
+            'logs.view' => ['Logs', 'View system logs'],
+            'payments.view' => ['Payments', 'View payments'],
+            'packing.view' => ['Packing', 'View packing module'],
             'roles.view' => ['Roles', 'View roles'],
             'roles.create' => ['Roles', 'Create roles'],
             'roles.edit' => ['Roles', 'Edit roles'],
+            'roles.delete' => ['Roles', 'Delete roles'],
+            'roles.clone' => ['Roles', 'Clone roles'],
             'permissions.view' => ['Permissions', 'View permissions'],
             'permissions.create' => ['Permissions', 'Create permissions'],
+            'permissions.edit' => ['Permissions', 'Edit permissions'],
             'permissions.assign' => ['Permissions', 'Assign permissions to roles'],
+            'users.view' => ['Users', 'View users'],
             'users.create' => ['Users', 'Create users'],
+            'users.edit' => ['Users', 'Edit user profiles'],
+            'users.deactivate' => ['Users', 'Activate or deactivate users'],
+            'users.delete' => ['Users', 'Delete or restore users'],
             'users.permissions' => ['Users', 'Manage user role and permission overrides'],
             'leads.view' => ['Leads', 'View leads'],
             'leads.create' => ['Leads', 'Create leads'],
@@ -72,6 +94,13 @@ class CrmPermissionSeeder extends Seeder
                 Role::all()->each(fn (Role $role) => $role->permissions()->syncWithoutDetaching($permissionIds->all()));
             });
 
+        // Newly split/added permissions must be backfilled onto roles that already had the
+        // capability implicitly (via a related permission) so nobody regresses on upgrade.
+        $this->grantToRolesHoldingAnyOf(['orders.view', 'leads.view'], 'customers.view');
+        $this->grantToRolesHoldingAnyOf(['orders.view', 'settings.integrations'], 'products.view');
+        $this->grantToRolesHoldingAnyOf(['settings.integrations'], 'settings.integrations.view');
+        $this->grantToRolesHoldingAnyOf(['settings.integrations'], 'settings.integrations.manage');
+
         foreach ([
             ['whatsapp', 'order_created', 'Order Created', 'Thank you for your order {{ order_number }}. Our team will verify it shortly.'],
             ['whatsapp', 'awb_assigned', 'Order Shipped', 'Your order {{ order_number }} has shipped via {{ courier }}. AWB: {{ awb }}.'],
@@ -83,5 +112,25 @@ class CrmPermissionSeeder extends Seeder
                 ['name' => $name, 'body' => $body, 'is_active' => true]
             );
         }
+    }
+
+    /**
+     * Grant $targetPermissionName to every role that currently holds at least one of
+     * $sourcePermissionNames, so a newly-split permission doesn't lock anyone out.
+     *
+     * @param  list<string>  $sourcePermissionNames
+     */
+    private function grantToRolesHoldingAnyOf(array $sourcePermissionNames, string $targetPermissionName): void
+    {
+        $target = Permission::query()->where('name', $targetPermissionName)->first();
+
+        if (! $target) {
+            return;
+        }
+
+        Role::query()
+            ->whereHas('permissions', fn ($query) => $query->whereIn('name', $sourcePermissionNames))
+            ->get()
+            ->each(fn (Role $role) => $role->permissions()->syncWithoutDetaching([$target->id]));
     }
 }

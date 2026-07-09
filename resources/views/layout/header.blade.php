@@ -347,14 +347,18 @@
         }
 
         .permission-card {
-            min-height: 30px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 40px;
             width: 100%;
             margin: 0;
-            padding: 5px 8px 5px 9px;
+            padding: 7px 10px;
             border: 1px solid rgba(15, 23, 42, 0.08);
-            border-radius: 6px;
+            border-radius: 8px;
             background: #f8fafc;
             color: #1e293b;
+            cursor: pointer;
             transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
         }
 
@@ -370,7 +374,21 @@
         .permission-card:hover {
             border-color: rgba(25, 135, 84, 0.35);
             background: #f3fbf6;
-            box-shadow: none;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+        }
+
+        .permission-card:has(.form-check-input:checked) {
+            border-color: rgba(25, 135, 84, 0.4);
+            background: #eefcf3;
+        }
+
+        .permission-card .form-check-input {
+            float: none;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            flex: 0 0 auto;
+            cursor: pointer;
         }
 
         .permission-card .form-check-input:checked {
@@ -378,22 +396,25 @@
             border-color: #198754;
         }
 
-        .permission-card .form-check-input {
-            margin-top: 0;
-            flex: 0 0 auto;
+        .permission-card .permission-card-text {
+            margin: 0;
+            min-width: 0;
         }
 
         .permission-card .fw-semibold {
-            font-size: 12px;
-            line-height: 1.2;
+            display: block;
+            font-size: 12.5px;
+            line-height: 1.25;
             font-weight: 600 !important;
+            color: #0f172a;
         }
 
         .permission-card small {
             display: block;
-            margin-top: 2px;
+            margin-top: 1px;
             font-size: 10.5px;
             line-height: 1.25;
+            color: #94a3b8;
         }
 
         .permission-group-title {
@@ -691,7 +712,7 @@
         $canManageShipments = user_can('shipments.manage');
         $canViewNotifications = user_can('notifications.view');
         $canManageIntegrations = user_can('settings.integrations');
-        $canViewRbac = user_can(['roles.view', 'permissions.view']);
+        $canViewRbac = user_can(['users.view', 'roles.view', 'permissions.view']);
         $canViewProducts = $canViewOrders || $canManageIntegrations;
         $canViewCustomers = $canViewOrders || $canViewLeads;
         $hasCrmMastersMenu = $canManageLeadStatuses || $canViewProducts || $canViewRbac || $canViewCustomers || $canManageIntegrations;

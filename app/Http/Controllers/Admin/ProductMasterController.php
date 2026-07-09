@@ -22,7 +22,7 @@ class ProductMasterController extends Controller
 {
     public function __invoke(Request $request, ProductMasterService $productMasterService): View
     {
-        abort_unless(user_can(['orders.view', 'settings.integrations']), 403);
+        abort_unless(user_can(['products.view', 'orders.view', 'settings.integrations']), 403);
 
         return view('admin.products.index', $productMasterService->data($request));
     }
@@ -56,7 +56,7 @@ class ProductMasterController extends Controller
         ShopifyAdminProductSyncService $syncService,
         ShiprocketProductCommercialBackfillService $shiprocketBackfillService
     ): RedirectResponse {
-        abort_unless(user_can('settings.integrations'), 403);
+        abort_unless(user_can(['products.sync', 'settings.integrations']), 403);
 
         try {
             $tokenService->accessToken();

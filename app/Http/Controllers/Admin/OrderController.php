@@ -125,7 +125,7 @@ class OrderController extends Controller
     public function assign(Order $order, AssignOrderRequest $request, OrderActionService $orderActionService, StaffDataScopeService $staffDataScope): RedirectResponse
     {
         $this->authorize('view', $order);
-        abort_unless(user_can('orders.verify'), 403);
+        abort_unless(user_can(['orders.assign', 'orders.verify']), 403);
         abort_unless($staffDataScope->visibleUserIds($request->user())->contains($request->assignedTo()), 403);
 
         try {
