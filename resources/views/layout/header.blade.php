@@ -754,14 +754,6 @@
                 'show_in_header' => true,
             ],
             [
-                'key' => 'support',
-                'label' => 'Support',
-                'icon' => 'ti ti-lifebuoy',
-                'url' => route('support.index'),
-                'enabled' => $canViewSupport,
-                'show_in_header' => true,
-            ],
-            [
                 'key' => 'orders',
                 'label' => 'Shopify orders',
                 'short_label' => 'orders',
@@ -784,6 +776,14 @@
                 'icon' => 'ti ti-building-warehouse',
                 'url' => route('erp.inventory.index', 'dashboard'),
                 'enabled' => $hasInventoryModule,
+                'show_in_header' => true,
+            ],
+             [
+                'key' => 'support',
+                'label' => 'Support',
+                'icon' => 'ti ti-lifebuoy',
+                'url' => route('support.index'),
+                'enabled' => $canViewSupport,
                 'show_in_header' => true,
             ],
             // [
