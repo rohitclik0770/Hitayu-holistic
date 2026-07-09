@@ -62,8 +62,21 @@ class CallMissedNotification extends Notification
         return sprintf(
             '%s missed a call from %s',
             $this->call->assignee->name ?? 'An executive',
-            $this->call->customer?->name ?: ($this->call->customer_number ?: 'unknown number'),
+            $this->customerLabel(),
         );
+    }
+
+    private function customerLabel(): string
+    {
+        $name = $this->call->customer?->name;
+        $number = $this->call->customer_number;
+
+        return match (true) {
+            $name && $number => "{$name} ({$number})",
+            (bool) $name => $name,
+            (bool) $number => $number,
+            default => 'unknown number',
+        };
     }
 
     private function url(): string
