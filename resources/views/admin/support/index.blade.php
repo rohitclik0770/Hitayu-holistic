@@ -17,16 +17,190 @@
 @endsection
 
 @section('content')
-    <div class="row">
-        <x-admin.stat-card label="Total Tickets" :value="$stats['total']" icon="ti ti-lifebuoy" color="primary" />
-        <x-admin.stat-card label="Open" :value="$stats['open']" icon="ti ti-sparkles" color="info" />
-        <x-admin.stat-card label="In Progress" :value="$stats['in_progress']" icon="ti ti-user-check" color="success" />
-        <x-admin.stat-card label="On Hold" :value="$stats['on_hold']" icon="ti ti-player-pause" color="warning" />
-        <x-admin.stat-card label="Today Follow-ups" :value="$stats['today_followups']" icon="ti ti-calendar-time" color="warning" />
-        <x-admin.stat-card label="Overdue" :value="$stats['overdue_followups']" icon="ti ti-alert-triangle" color="danger" />
-        <x-admin.stat-card label="Resolved" :value="$stats['resolved']" icon="ti ti-circle-check" color="success" />
-        <x-admin.stat-card label="Closed" :value="$stats['closed']" icon="ti ti-circle-x" color="danger" />
+    @include('admin.partials.channel-dashboard-styles')
+
+    <style>
+        .support-quicklink {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(15, 23, 42, .08);
+            color: #0f172a;
+        }
+
+        .support-quicklink:last-child {
+            border-bottom: 0;
+        }
+
+        .support-quicklink:hover {
+            color: var(--bs-primary);
+        }
+    </style>
+
+    <div class="row g-4 mb-4">
+        <div class="col-xl-5">
+            <div class="card channel-hero h-100" style="--channel-start:#f97316;--channel-end:#dc2626">
+                <div class="card-body d-flex align-items-center gap-4">
+                    <div class="channel-hero-icon"><i class="ti ti-lifebuoy"></i></div>
+                    <div>
+                        <p class="mb-1 opacity-75">Today's Ticket Activity</p>
+                        <h2 class="text-white mb-2">{{ number_format($stats['today_created']) }} new tickets</h2>
+                        <span>{{ number_format($stats['open']) }} open · {{ number_format($stats['resolved']) }} resolved</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-7">
+            <div class="row g-3">
+                @foreach ([
+                    ['Open', 'open', 'ti ti-sparkles'],
+                    ['In Progress', 'in_progress', 'ti ti-user-check'],
+                    ['On Hold', 'on_hold', 'ti ti-player-pause'],
+                    ['Overdue Follow-ups', 'overdue_followups', 'ti ti-alert-triangle'],
+                ] as [$label, $key, $icon])
+                    <div class="col-6 col-lg-3">
+                        <div class="card channel-stat h-100">
+                            <div class="card-body">
+                                <div class="channel-stat-icon"><i class="{{ $icon }}"></i></div>
+                                <h3>{{ number_format($stats[$key]) }}</h3>
+                                <span class="text-muted">{{ $label }}</span>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
     </div>
+
+    <div class="row g-4 mb-4">
+        @foreach ([
+            ['Today Follow-ups', 'today_followups', 'ti ti-calendar-time', 'warning'],
+            ['Resolved', 'resolved', 'ti ti-circle-check', 'success'],
+            ['Closed', 'closed', 'ti ti-circle-x', 'secondary'],
+            ['IVR Sourced', 'ivr_sourced', 'ti ti-headset', 'info'],
+        ] as [$label, $key, $icon, $color])
+            <div class="col-6 col-xl-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body d-flex align-items-center gap-3">
+                        <span class="avatar avatar-lg rounded-3 bg-{{ $color }} bg-opacity-10 text-{{ $color }}">
+                            <i class="{{ $icon }} fs-3"></i>
+                        </span>
+                        <div>
+                            <h3 class="mt-0 mb-1">{{ number_format($stats[$key]) }}</h3>
+                            <span class="text-muted">{{ $label }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endforeach
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-xl-7">
+            <div class="card channel-panel h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+                        <h5 class="mb-0">Support Staff Workload</h5>
+                        @if (user_can('support.staff.manage'))
+                            <a href="{{ route('support.staff.index') }}" class="badge bg-primary-transparent text-primary text-decoration-none">Manage staff</a>
+                        @endif
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table channel-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Staff</th>
+                                    <th class="text-end">Open</th>
+                                    <th class="text-end">Resolved</th>
+                                    <th class="text-end">Availability</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($staffWorkload as $row)
+                                    <tr>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="avatar avatar-sm rounded-circle bg-light text-primary">
+                                                    <i class="ti ti-user"></i>
+                                                </span>
+                                                <div>
+                                                    <div class="fw-semibold">{{ $row['profile']->user?->name ?? 'Unassigned' }}</div>
+                                                    <div class="text-muted small">{{ $row['profile']->department ?: 'General' }}</div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="text-end">{{ number_format($row['open_count']) }}</td>
+                                        <td class="text-end text-success fw-semibold">{{ number_format($row['resolved_count']) }}</td>
+                                        <td class="text-end">
+                                            <span class="badge {{ $row['profile']->is_available ? 'bg-success-transparent text-success' : 'bg-secondary-transparent text-secondary' }}">
+                                                {{ $row['profile']->is_available ? 'Available' : 'Offline' }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="4" class="text-center text-muted py-4">No support staff configured.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-5">
+            <div class="card channel-panel h-100">
+                <div class="card-body">
+                    <h5 class="mb-3">Jump to a Queue</h5>
+                    @foreach ([
+                        'open' => ['Open Tickets', 'open', 'ti ti-sparkles'],
+                        'in-progress' => ['In Progress', 'in_progress', 'ti ti-user-check'],
+                        'on-hold' => ['On Hold', 'on_hold', 'ti ti-player-pause'],
+                        'follow-ups' => ['Today Follow-ups', 'today_followups', 'ti ti-calendar-time'],
+                        'resolved' => ['Resolved', 'resolved', 'ti ti-circle-check'],
+                        'closed' => ['Closed', 'closed', 'ti ti-circle-x'],
+                    ] as $segmentKey => [$label, $statKey, $icon])
+                        <a href="{{ route('support.segment', $segmentKey) }}" class="support-quicklink text-decoration-none">
+                            <span><i class="{{ $icon }} me-2"></i>{{ $label }}</span>
+                            <span class="badge bg-light text-dark border">{{ number_format($stats[$statKey]) }}</span>
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-12">
+            <div class="card channel-panel h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="mb-0">Recent Tickets</h5>
+                        <a href="{{ route('support.segment', 'all') }}">View all</a>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table channel-table align-middle mb-0">
+                            <thead><tr><th>Ticket</th><th>Customer</th><th>Assigned Staff</th><th>Status</th><th>Created</th></tr></thead>
+                            <tbody>
+                                @forelse ($recentTickets as $recentTicket)
+                                    <tr>
+                                        <td><a href="{{ route('support.show', $recentTicket) }}" class="fw-semibold text-decoration-none">{{ $recentTicket->ticket_number }}</a></td>
+                                        <td>{{ $recentTicket->customer_name ?: $recentTicket->customer?->name ?: 'Guest' }}</td>
+                                        <td>{{ $recentTicket->assignee?->name ?? 'Unassigned' }}</td>
+                                        <td><span class="badge bg-primary-transparent text-primary">{{ str($recentTicket->status)->replace('_', ' ')->title() }}</span></td>
+                                        <td>{{ $recentTicket->created_at->format('d M, h:i A') }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="text-center text-muted py-4">No support tickets yet.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h5 class="mb-3">All Tickets</h5>
 
     <div class="card mb-3">
         <div class="card-body">

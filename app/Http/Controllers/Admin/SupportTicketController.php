@@ -47,6 +47,8 @@ class SupportTicketController extends Controller
         return view('admin.support.index', [
             'tickets' => $query->get(),
             'stats' => $supportTicketService->stats(),
+            'staffWorkload' => $supportTicketService->staffWorkload(),
+            'recentTickets' => $supportTicketService->recentTickets(),
             'segment' => $segment ?: 'all',
             'sources' => SupportTicket::SOURCES,
             'categories' => SupportTicket::CATEGORIES,

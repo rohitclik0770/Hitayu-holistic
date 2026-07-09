@@ -126,11 +126,40 @@ class SupportTicketService
             'open' => $this->scopedTicketQuery()->where('status', 'open')->count(),
             'in_progress' => $this->scopedTicketQuery()->where('status', 'in_progress')->count(),
             'on_hold' => $this->scopedTicketQuery()->where('status', 'on_hold')->count(),
+            'today_created' => $this->scopedTicketQuery()->whereDate('created_at', today())->count(),
             'today_followups' => $this->scopedTicketQuery()->whereDate('followup_at', today())->count(),
             'overdue_followups' => $this->scopedTicketQuery()->whereNotNull('followup_at')->where('followup_at', '<', now())->whereNotIn('status', ['resolved', 'closed'])->count(),
             'resolved' => $this->scopedTicketQuery()->where('status', 'resolved')->count(),
             'closed' => $this->scopedTicketQuery()->where('status', 'closed')->count(),
+            'ivr_sourced' => $this->scopedTicketQuery()->where('source', 'ivr')->count(),
         ];
+    }
+
+    /**
+     * Ticket counts per support staff member, used by the support dashboard's
+     * workload panel (mirrors the IVR dashboard's executive performance table).
+     *
+     * @return \Illuminate\Support\Collection<int, array{profile: SupportStaff, open_count: int, resolved_count: int}>
+     */
+    public function staffWorkload(): \Illuminate\Support\Collection
+    {
+        return SupportStaff::query()
+            ->with('user')
+            ->orderBy('priority')
+            ->get()
+            ->map(fn (SupportStaff $profile): array => [
+                'profile' => $profile,
+                'open_count' => SupportTicket::query()->where('assigned_to', $profile->user_id)->whereNotIn('status', ['resolved', 'closed'])->count(),
+                'resolved_count' => SupportTicket::query()->where('assigned_to', $profile->user_id)->where('status', 'resolved')->count(),
+            ]);
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, SupportTicket>
+     */
+    public function recentTickets(int $limit = 6): \Illuminate\Support\Collection
+    {
+        return $this->scopedTicketQuery()->with(['assignee'])->latest()->take($limit)->get();
     }
 
     /**

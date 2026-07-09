@@ -754,6 +754,14 @@
                 'show_in_header' => true,
             ],
             [
+                'key' => 'support',
+                'label' => 'Support',
+                'icon' => 'ti ti-lifebuoy',
+                'url' => route('support.index'),
+                'enabled' => $canViewSupport,
+                'show_in_header' => true,
+            ],
+            [
                 'key' => 'orders',
                 'label' => 'Shopify orders',
                 'short_label' => 'orders',
@@ -791,6 +799,7 @@
         $headerSections = array_values(array_filter($sidebarSections, fn ($section) => $section['show_in_header'] ?? false));
         $currentDashboardSection = match (true) {
             request()->routeIs('ivr.dashboard') && $canViewIvrLeads => 'ecommerce',
+            request()->routeIs('support.index', 'support.segment', 'support.show', 'support.staff.index') && $canViewSupport => 'support',
             request()->routeIs('shopify.dashboard') && $canViewOrders => 'orders',
             request()->routeIs('sales.*') && $canViewOrders => 'orders',
             request()->routeIs('erp.shiprocket.segment') && $canViewShipments => 'shiprocket',
@@ -804,6 +813,7 @@
             : (in_array($savedDashboardSection, $allowedSectionKeys, true) ? $savedDashboardSection : ($headerSections[0]['key'] ?? 'all'));
         $dashboardRoute = match($effectiveDashboardSection) {
             'ecommerce' => route('ivr.dashboard'),
+            'support' => route('support.index'),
             'orders' => route('shopify.dashboard'),
             'shiprocket' => route('erp.shiprocket.segment', 'overview'),
             'inventory' => route('erp.inventory.index', 'dashboard'),
@@ -1022,11 +1032,6 @@
                         </a>
                     </li>
 
-                    @if ($canViewSupport)
-                        <li class="nav-item nav-item-box">
-                            <a href="{{ route('support.index') }}" title="Support"><i class="ti ti-lifebuoy"></i></a>
-                        </li>
-                    @endif
                     <li class="nav-item dropdown has-arrow main-drop profile-nav">
                         <a href="javascript:void(0);" class="nav-link userset" data-bs-toggle="dropdown">
                             <span class="user-info p-0">
