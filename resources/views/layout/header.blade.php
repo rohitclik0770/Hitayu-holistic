@@ -1657,23 +1657,36 @@
 
                 // Browsers block audio until a user gesture has occurred on the
                 // page, so lazily create/resume a single shared AudioContext on
-                // first interaction rather than trying to play on page load.
+                // interaction rather than trying to play on page load. Some
+                // browsers (notably Safari) create a fresh AudioContext already
+                // suspended even inside a gesture handler, so resume() must be
+                // called explicitly right after creating it, not just when an
+                // existing context happens to be suspended. Keep listening
+                // (rather than a one-shot listener) since a single failed
+                // unlock attempt would otherwise permanently silence the chime
+                // for the rest of the page's lifetime.
                 function unlockAudio() {
                     if (!audioCtx) {
                         const Ctx = window.AudioContext || window.webkitAudioContext;
-                        if (Ctx) {
-                            audioCtx = new Ctx();
+                        if (!Ctx) {
+                            return;
                         }
-                    } else if (audioCtx.state === 'suspended') {
-                        audioCtx.resume();
+                        audioCtx = new Ctx();
+                    }
+
+                    if (audioCtx.state === 'suspended') {
+                        audioCtx.resume().catch(function () {});
                     }
                 }
 
-                document.addEventListener('click', unlockAudio, { once: true });
-                document.addEventListener('keydown', unlockAudio, { once: true });
+                ['click', 'keydown', 'touchstart'].forEach(function (evt) {
+                    document.addEventListener(evt, unlockAudio, { passive: true });
+                });
 
                 function playChime() {
-                    if (!audioCtx || audioCtx.state === 'suspended') {
+                    unlockAudio();
+
+                    if (!audioCtx || audioCtx.state !== 'running') {
                         return;
                     }
 
