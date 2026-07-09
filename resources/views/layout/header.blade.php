@@ -1052,8 +1052,6 @@
                             </div>
                             <a class="dropdown-item" href="{{ route('profile') }}"><i
                                     class="ti ti-user-circle me-2"></i>MyProfile</a>
-                            <a class="dropdown-item" href="{{ route('settings') }}"><i
-                                    class="ti ti-settings-2 me-2"></i>Settings</a>
                             <hr class="my-2">
                             <a class="dropdown-item logout" href="{{ route('logout') }}"><i
                                     class="ti ti-logout me-2"></i>Logout</a>
@@ -1262,7 +1260,6 @@
                                             class="ti ti-lifebuoy fs-16 me-2"></i><span>Support</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        <li><a href="{{ route('support.index') }}">All Tickets</a></li>
                                         <li><a href="{{ route('support.segment', 'open') }}">Open Tickets</a></li>
                                         <li><a href="{{ route('support.segment', 'in-progress') }}">In Progress</a></li>
                                         <li><a href="{{ route('support.segment', 'follow-ups') }}">Follow-ups</a></li>
