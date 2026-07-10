@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\EcommerceChannel;
-use App\Models\IvrCallAction;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
+use App\Models\IvrCallAction;
 use App\Models\Order;
 use App\Models\Role;
 use App\Models\SupportTicket;
@@ -239,6 +239,34 @@ class ChannelDashboardTest extends TestCase
         $this->assertStringNotContainsString('ivrFilterForm', $response->json('summary_html'));
     }
 
+    public function test_ivr_calls_ajax_poll_snapshot_changes_when_ongoing_call_ends(): void
+    {
+        $user = $this->crmAdminUser();
+        $call = IvrCall::create([
+            'call_reference' => 'CALL-ONGOING-ENDS-1',
+            'assigned_to' => $user->id,
+            'status' => 'answered',
+            'started_at' => now(),
+            'ended_at' => null,
+        ]);
+
+        $initial = $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertJsonStructure(['ongoing_snapshot', 'refresh_snapshot']);
+
+        $this->assertSame(1, $initial->json('ongoing_snapshot.ongoing_calls'));
+
+        $call->update(['ended_at' => now()]);
+
+        $afterEnd = $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk();
+
+        $this->assertSame(0, $afterEnd->json('ongoing_snapshot.ongoing_calls'));
+        $this->assertNotSame($initial->json('refresh_snapshot'), $afterEnd->json('refresh_snapshot'));
+    }
+
     public function test_support_ticket_calls_are_excluded_from_ivr_calling_queue_and_summary(): void
     {
         $user = $this->crmAdminUser();
@@ -402,7 +430,10 @@ class ChannelDashboardTest extends TestCase
         $followUp->refresh();
         $this->assertSame('follow_up', $followUp->action);
         $this->assertSame('Updated follow-up note.', $followUp->remarks);
-        $this->assertTrue($followUp->followup_at->equalTo($updatedAt));
+        $this->assertDatabaseHas('ivr_call_actions', [
+            'id' => $followUp->id,
+            'followup_at' => $updatedAt->format('Y-m-d H:i:s'),
+        ]);
 
         $this->actingAs($user)
             ->post(route('ivr.calls.actions.store', $call), [

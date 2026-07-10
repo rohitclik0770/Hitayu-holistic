@@ -1731,8 +1731,8 @@
                                         <button
                                             type="button"
                                             class="btn btn-sm btn-outline-success ivr-followup-edit-btn"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#callActionModal{{ $call->id }}"
+                                            data-action-url="{{ route('ivr.calls.actions.store', $call) }}"
+                                            data-customer-name="{{ $customer?->name ?? 'Lead Customer' }}"
                                             data-followup-id="{{ $latestFollowUp->id }}"
                                             data-followup-at="{{ $followUpAt?->format('Y-m-d\TH:i') }}"
                                             data-followup-remarks="{{ $latestFollowUp->remarks }}"
@@ -2153,6 +2153,44 @@
                         <i class="ti ti-circle-x me-1"></i>Cancel Follow-up
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="ivrUpdateFollowupModal" tabindex="-1" aria-labelledby="ivrUpdateFollowupModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <form method="POST" id="ivrUpdateFollowupForm">
+                    @csrf
+                    <input type="hidden" name="action" value="follow_up">
+                    <input type="hidden" name="lead_type" value="inquiry">
+                    <input type="hidden" name="followup_action_id" id="ivrUpdateFollowupId" value="">
+                    <div class="modal-header border-0 pb-0">
+                        <div>
+                            <h5 class="modal-title" id="ivrUpdateFollowupModalTitle">Update Follow-up</h5>
+                            <p class="text-muted mb-0 small" id="ivrUpdateFollowupSubtitle">Change the callback date and remarks.</p>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label">Follow-up Date</label>
+                                <input type="datetime-local" name="followup_at" id="ivrUpdateFollowupAt" class="form-control" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">Remarks</label>
+                                <textarea name="remarks" id="ivrUpdateFollowupRemarks" class="form-control" rows="4" required placeholder="What should the executive follow up on?"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-gradient-success">
+                            <i class="ti ti-circle-check me-1"></i>Update Follow-up
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -2978,37 +3016,45 @@
 
                 syncLeadType();
 
-                form.ivrEditFollowUp = function (button) {
-                    const followupId = button.dataset.followupId || '';
-                    const followupAt = button.dataset.followupAt || '';
-                    const remarks = button.dataset.followupRemarks || '';
-
-                    form.querySelector('.ivr-followup-action-id').value = followupId;
-                    form.querySelector('.ivr-followup-at-input').value = followupAt;
-                    form.querySelector('.ivr-remarks-input').value = remarks;
-                    setAction('follow_up');
-                };
-
                 form.closest('.modal')?.addEventListener('shown.bs.modal', () => {
                     refreshFormSelect2(form);
                 });
             });
 
-            document.addEventListener('click', (event) => {
-                const button = event.target.closest('.ivr-followup-edit-btn');
+            (function () {
+                const modalEl = document.getElementById('ivrUpdateFollowupModal');
+                const form = document.getElementById('ivrUpdateFollowupForm');
+                const followupIdInput = document.getElementById('ivrUpdateFollowupId');
+                const followupAtInput = document.getElementById('ivrUpdateFollowupAt');
+                const remarksInput = document.getElementById('ivrUpdateFollowupRemarks');
+                const subtitle = document.getElementById('ivrUpdateFollowupSubtitle');
 
-                if (!button) {
+                if (!modalEl || !form || !followupIdInput || !followupAtInput || !remarksInput) {
                     return;
                 }
 
-                const modalSelector = button.getAttribute('data-bs-target');
-                const modal = modalSelector ? document.querySelector(modalSelector) : null;
-                const form = modal?.querySelector('form');
+                const modal = new bootstrap.Modal(modalEl);
 
-                if (form?.ivrEditFollowUp) {
-                    form.ivrEditFollowUp(button);
-                }
-            });
+                document.addEventListener('click', (event) => {
+                    const button = event.target.closest('.ivr-followup-edit-btn');
+
+                    if (!button) {
+                        return;
+                    }
+
+                    form.action = button.dataset.actionUrl || '';
+                    followupIdInput.value = button.dataset.followupId || '';
+                    followupAtInput.value = button.dataset.followupAt || '';
+                    remarksInput.value = button.dataset.followupRemarks || '';
+
+                    if (subtitle) {
+                        subtitle.textContent = `Change the callback date and remarks for ${button.dataset.customerName || 'this customer'}.`;
+                    }
+
+                    modal.show();
+                    window.setTimeout(() => followupAtInput.focus(), 150);
+                });
+            })();
         });
 
         // Global search box with live suggestions for the IVR call filter bar
@@ -3371,6 +3417,7 @@
                         const snapshot = data.refresh_snapshot || JSON.stringify({
                             summary: data.summary,
                             queue: data.queue_snapshot,
+                            ongoing: data.ongoing_snapshot,
                         });
 
                         if (lastSnapshot !== null && snapshot !== lastSnapshot) {

@@ -216,6 +216,78 @@ class IvrCallQueueFilterService
         ];
     }
 
+    /**
+     * @param  array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}  $filters
+     * @return array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}
+     */
+    public function withoutDateFilters(array $filters): array
+    {
+        return array_merge($filters, [
+            'date_from' => '',
+            'date_to' => '',
+        ]);
+    }
+
+    /**
+     * @param  array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}  $filters
+     * @return array{total_calls: int, latest_id: int, latest_call_at: string, latest_updated_at: string}
+     */
+    public function queueSnapshot(array $filters, StaffDataScopeService $staffDataScope): array
+    {
+        /** @var object{total_calls: int|string|null, latest_id: int|string|null, latest_call_at: string|null, latest_updated_at: string|null}|null $state */
+        $state = (clone $this->filteredCallsQuery($filters, $staffDataScope))
+            ->selectRaw('COUNT(*) as total_calls')
+            ->selectRaw('MAX(id) as latest_id')
+            ->selectRaw('MAX(COALESCE(started_at, created_at)) as latest_call_at')
+            ->selectRaw('MAX(COALESCE(updated_at, created_at)) as latest_updated_at')
+            ->toBase()
+            ->first();
+
+        return [
+            'total_calls' => (int) ($state->total_calls ?? 0),
+            'latest_id' => (int) ($state->latest_id ?? 0),
+            'latest_call_at' => (string) ($state->latest_call_at ?? ''),
+            'latest_updated_at' => (string) ($state->latest_updated_at ?? ''),
+        ];
+    }
+
+    /**
+     * @param  array<string, int>  $summary
+     * @param  array{total_calls: int, latest_id: int, latest_call_at: string, latest_updated_at: string}  $queueSnapshot
+     * @param  array{ongoing_calls: int, latest_ongoing_id: int, latest_ongoing_updated_at: string}|null  $ongoingSnapshot
+     */
+    public function refreshSnapshot(array $summary, array $queueSnapshot, ?array $ongoingSnapshot = null): string
+    {
+        return md5(json_encode([
+            'summary' => $summary,
+            'queue' => $queueSnapshot,
+            'ongoing' => $ongoingSnapshot,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param  array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}  $filters
+     * @return array{ongoing_calls: int, latest_ongoing_id: int, latest_ongoing_updated_at: string}
+     */
+    public function ongoingSnapshot(array $filters, StaffDataScopeService $staffDataScope): array
+    {
+        /** @var object{ongoing_calls: int|string|null, latest_ongoing_id: int|string|null, latest_ongoing_updated_at: string|null}|null $state */
+        $state = (clone $this->filteredCallsQuery(['status' => ''] + $filters, $staffDataScope))
+            ->whereIn('status', $this->answeredCallStatuses())
+            ->whereNull('ended_at')
+            ->selectRaw('COUNT(*) as ongoing_calls')
+            ->selectRaw('MAX(id) as latest_ongoing_id')
+            ->selectRaw('MAX(COALESCE(updated_at, created_at)) as latest_ongoing_updated_at')
+            ->toBase()
+            ->first();
+
+        return [
+            'ongoing_calls' => (int) ($state->ongoing_calls ?? 0),
+            'latest_ongoing_id' => (int) ($state->latest_ongoing_id ?? 0),
+            'latest_ongoing_updated_at' => (string) ($state->latest_ongoing_updated_at ?? ''),
+        ];
+    }
+
     private function dateFilterValue(string $value): string
     {
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
