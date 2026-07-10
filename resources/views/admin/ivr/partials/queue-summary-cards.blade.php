@@ -4,7 +4,7 @@
         ['Missed', $summary['missed'] ?? 0, 'Filtered calls', 'ti ti-phone-off', 'bg-danger'],
         ['Answered', $summary['answered'] ?? 0, 'Filtered calls', 'ti ti-phone-check', 'bg-success'],
         ['Handled', $summary['handled'] ?? 0, 'Filtered calls', 'ti ti-circle-check', 'bg-info'],
-        ['Payment pending', $summary['payment_pending'] ?? 0, 'Orders unpaid', 'ti ti-hourglass-low', 'bg-warning'],
+        // ['Payment pending', $summary['payment_pending'] ?? 0, 'Orders unpaid', 'ti ti-hourglass-low', 'bg-warning'],
         ['Payment Done', $summary['payment_done'] ?? 0, 'Paid / partial', 'ti ti-circle-check-filled', 'bg-success'],
         ['Pay Later', $summary['pay_later'] ?? 0, 'COD actions', 'ti ti-clock-dollar', 'bg-warning'],
         ['Paid Partially', $summary['paid_partially'] ?? 0, 'Partially paid orders', 'ti ti-wallet', 'bg-info'],
