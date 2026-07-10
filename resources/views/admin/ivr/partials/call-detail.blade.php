@@ -164,7 +164,10 @@
                             <strong>Items</strong>
                             <ul class="list-unstyled mt-2">
                                 @foreach($call->order->items as $item)
-                                    <li class="mb-1">{{ $item->name }} &times; {{ $item->quantity }} — <span class="text-muted">Rs. {{ number_format($item->line_total, 2) }}</span></li>
+                                    @php
+                                        $displayPrice = app(\App\Services\OrderItemPriceDisplayService::class)->forItem($item, $call->order);
+                                    @endphp
+                                    <li class="mb-1">{{ $item->name }} &times; {{ $item->quantity }} - <span class="text-muted">Rs. {{ number_format($displayPrice['total'], 2) }}</span></li>
                                 @endforeach
                             </ul>
                         </div>

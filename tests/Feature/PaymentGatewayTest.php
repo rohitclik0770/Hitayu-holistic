@@ -14,6 +14,8 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PaymentLink;
 use App\Models\PaymentWebhookEvent;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\CashfreeService;
 use App\Services\IvrCallService;
@@ -214,6 +216,21 @@ class PaymentGatewayTest extends TestCase
             'services.smswala.routeid' => '',
             'services.smswala.sender' => '',
             'services.smswala.pe_id' => '',
+            'services.shiprocket.base_url' => 'https://shiprocket.test/v1/external',
+            'services.shiprocket.email' => 'api@example.com',
+            'services.shiprocket.password' => 'secret',
+            'services.shiprocket.pickup_location' => 'Home',
+            'services.shiprocket.create_orders_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 25252525,
+                'shipment_id' => 26262626,
+                'status' => 'NEW',
+                'status_code' => 1,
+            ]),
         ]);
 
         $customer = Customer::create([
@@ -726,6 +743,82 @@ class PaymentGatewayTest extends TestCase
             && (float) $request['sub_total'] === 890.00
             && (float) data_get($request['order_items'], '0.selling_price') === 900.00
             && (float) data_get($request['order_items'], '0.discount') === 10.00
+            && (float) data_get($request['order_items'], '0.tax') === 5.0);
+    }
+
+    public function test_shiprocket_payload_uses_current_variant_tax_mode_over_stale_payload(): void
+    {
+        config([
+            'services.shiprocket.base_url' => 'https://shiprocket.test/v1/external',
+            'services.shiprocket.email' => 'api@example.com',
+            'services.shiprocket.password' => 'secret',
+            'services.shiprocket.pickup_location' => 'Home',
+            'services.shiprocket.create_orders_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 51515151,
+                'shipment_id' => 52525252,
+                'status' => 'NEW',
+                'status_code' => 1,
+            ]),
+        ]);
+
+        $customer = Customer::create(['name' => 'Current GST Customer', 'phone' => '+917889452229']);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'type' => 'shipping',
+            'name' => 'Current GST Customer',
+            'phone' => '+917889452229',
+            'address1' => 'Sector 7',
+            'city' => 'Panchkula',
+            'state' => 'Punjab',
+            'country' => 'India',
+            'pincode' => '160071',
+        ]);
+        $product = Product::create(['name' => 'Current GST Product', 'sku' => 'CUR-GST', 'status' => 'active']);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'sku' => 'CUR-GST-1',
+            'name' => 'Default',
+            'price' => 2798.00,
+            'gst_rate' => 5,
+            'tax_included' => true,
+            'meta' => ['quantity_available' => 5],
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
+            'order_number' => 'GST-VARIANT-WINS',
+            'subtotal' => 2798.00,
+            'tax_total' => 133.24,
+            'grand_total' => 2798.00,
+            'currency' => 'INR',
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'sku' => 'CUR-GST-1',
+            'name' => 'Current GST Product',
+            'quantity' => 1,
+            'unit_price' => 2798.00,
+            'tax_total' => 133.24,
+            'line_total' => 2798.00,
+            'raw_payload' => [
+                'tax_percentage' => 5,
+                'tax_included' => false,
+            ],
+        ]);
+
+        app(ShiprocketService::class)->createShipmentHandoff($order);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && (float) $request['sub_total'] === 2798.00
+            && (float) data_get($request['order_items'], '0.selling_price') === 2798.00
             && (float) data_get($request['order_items'], '0.tax') === 5.0);
     }
 

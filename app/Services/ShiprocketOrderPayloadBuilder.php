@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\ProductVariant;
 
 class ShiprocketOrderPayloadBuilder
 {
@@ -62,10 +64,19 @@ class ShiprocketOrderPayloadBuilder
         $subTotal = 0.0;
 
         $items = $order->items->values()->map(function (OrderItem $item, int $index) use ($order, $rawLineDiscounts, $remainingOrderDiscount, &$discountAllocated, $itemCount, &$usedSkus, &$subTotal): array {
-            $variant = $item->productVariant;
-            $product = $item->product;
-            $gstRate = $this->nullableFloat(data_get($item->raw_payload, 'tax_percentage')) ?? $variant?->gst_rate ?? $product?->gst_rate ?? 0.0;
-            $taxIncluded = $this->taxIncluded($item, $variant?->tax_included ?? $product?->tax_included ?? false);
+            $variant = $item->productVariant instanceof ProductVariant ? $item->productVariant : null;
+            $product = $item->product instanceof Product ? $item->product : null;
+            $gstRate = $this->nullableFloat($variant?->gst_rate)
+                ?? $this->nullableFloat($product?->gst_rate)
+                ?? $this->nullableFloat(data_get($item->raw_payload, 'tax_percentage'))
+                ?? 0.0;
+            $configuredTaxIncluded = null;
+            if ($variant instanceof ProductVariant && $variant->tax_included !== null) {
+                $configuredTaxIncluded = $variant->tax_included;
+            } elseif ($product instanceof Product) {
+                $configuredTaxIncluded = $product->tax_included;
+            }
+            $taxIncluded = $this->taxIncluded($item, $configuredTaxIncluded);
             $quantity = max(1, (int) $item->quantity);
             $grossUnitPrice = round(max(0, (float) $item->unit_price), 2);
             $sellingPrice = $this->gstInclusiveAmount($grossUnitPrice, $gstRate, $taxIncluded);
@@ -114,11 +125,15 @@ class ShiprocketOrderPayloadBuilder
         return round($alreadyIncluded || $gstRate <= 0 ? $amount : $amount * (1 + ($gstRate / 100)), 2);
     }
 
-    private function taxIncluded(OrderItem $item, bool $default): bool
+    private function taxIncluded(OrderItem $item, ?bool $configured): bool
     {
+        if ($configured !== null) {
+            return $configured;
+        }
+
         $value = data_get($item->raw_payload, 'tax_included');
 
-        return $value === null ? $default : filter_var($value, FILTER_VALIDATE_BOOLEAN);
+        return $value === null ? false : filter_var($value, FILTER_VALIDATE_BOOLEAN);
     }
 
     private function allocatedLineDiscount(Order $order, OrderItem $item, int $index, int $itemCount, float $discountTotal, float &$discountAllocated): float

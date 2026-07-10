@@ -51,12 +51,15 @@
                                 </thead>
                                 <tbody>
                                     @foreach ($ticket->order->items as $item)
+                                        @php
+                                            $displayPrice = app(\App\Services\OrderItemPriceDisplayService::class)->forItem($item, $ticket->order);
+                                        @endphp
                                         <tr>
                                             <td>{{ $item->name }}</td>
                                             <td>{{ $item->sku ?: '-' }}</td>
                                             <td>{{ $item->quantity }}</td>
-                                            <td>Rs. {{ number_format($item->unit_price, 2) }}</td>
-                                            <td>Rs. {{ number_format($item->line_total, 2) }}</td>
+                                            <td>Rs. {{ number_format($displayPrice['unit_price'], 2) }}</td>
+                                            <td>Rs. {{ number_format($displayPrice['total'], 2) }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

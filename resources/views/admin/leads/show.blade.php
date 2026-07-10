@@ -34,6 +34,7 @@
                 @php
                     $availableQty = (int) data_get($lead->productVariant?->meta, 'quantity_available', 0);
                     $isAvailable = $lead->product?->status === 'active' && $availableQty > 0;
+                    $leadPriceDisplay = app(\App\Services\OrderItemPriceDisplayService::class)->forLead($lead);
                 @endphp
                 <div class="card">
                     <div class="card-header d-flex align-items-center justify-content-between">
@@ -47,7 +48,7 @@
                             <div class="col-md-4"><strong>SKU:</strong><br>{{ $lead->sku ?: $lead->productVariant?->sku ?: '-' }}</div>
                             <div class="col-md-4"><strong>Availability:</strong><br>{{ $isAvailable ? $availableQty.' available' : 'Unavailable' }}</div>
                             <div class="col-md-4"><strong>Quantity:</strong><br>{{ $lead->quantity }}</div>
-                            <div class="col-md-4"><strong>Unit Price:</strong><br>Rs. {{ number_format((float) $lead->unit_price, 2) }}</div>
+                            <div class="col-md-4"><strong>Unit Price:</strong><br>Rs. {{ number_format($leadPriceDisplay['unit_price'], 2) }}</div>
                         </div>
                     </div>
                 </div>
@@ -69,12 +70,15 @@
                                 </thead>
                                 <tbody>
                                     @foreach ($lead->order->items as $item)
+                                        @php
+                                            $displayPrice = app(\App\Services\OrderItemPriceDisplayService::class)->forItem($item, $lead->order);
+                                        @endphp
                                         <tr>
                                             <td>{{ $item->name }}</td>
                                             <td>{{ $item->sku ?: '-' }}</td>
                                             <td>{{ $item->quantity }}</td>
-                                            <td>Rs. {{ number_format($item->unit_price, 2) }}</td>
-                                            <td>Rs. {{ number_format($item->line_total, 2) }}</td>
+                                            <td>Rs. {{ number_format($displayPrice['unit_price'], 2) }}</td>
+                                            <td>Rs. {{ number_format($displayPrice['total'], 2) }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

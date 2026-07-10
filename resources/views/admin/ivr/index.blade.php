@@ -1967,44 +1967,23 @@
                                                 <tbody>
                                                     @forelse ($orderItems as $item)
                                                         @php
-                                                            $rawDiscountTotal = data_get($item->raw_payload, 'total_discount');
-                                                            $lineTotal = (float) $item->line_total;
-                                                            $discountTotal = is_numeric($rawDiscountTotal)
-                                                                ? (float) $rawDiscountTotal
-                                                                : round(((float) $order->subtotal > 0 ? $lineTotal / (float) $order->subtotal : 0) * (float) $order->discount_total, 2);
-                                                            $gstRate = data_get($item->raw_payload, 'tax_percentage')
-                                                                ?? $item->productVariant?->gst_rate
-                                                                ?? $item->product?->gst_rate
-                                                                ?? app(\App\Services\IntegrationSettingsService::class)->value('product_catalog', 'default_gst_rate', '0');
-                                                            $taxIncluded = data_get($item->raw_payload, 'tax_included')
-                                                                ?? $item->productVariant?->tax_included
-                                                                ?? $item->product?->tax_included
-                                                                ?? (app(\App\Services\IntegrationSettingsService::class)->value('product_catalog', 'default_tax_included', 'excluded') === 'included');
-                                                            $savedTaxTotal = (float) $item->tax_total;
-                                                            $taxableTotal = max(0, $lineTotal - $discountTotal);
-                                                            $calculatedTaxTotal = is_numeric($gstRate) && (float) $gstRate > 0
-                                                                ? ($taxIncluded
-                                                                    ? round($taxableTotal - ($taxableTotal / (1 + ((float) $gstRate / 100))), 2)
-                                                                    : round($taxableTotal * (float) $gstRate / 100, 2))
-                                                                : 0.0;
-                                                            $taxTotal = $savedTaxTotal > 0 ? $savedTaxTotal : $calculatedTaxTotal;
-                                                            $payableTotal = max(0, $taxableTotal + ($taxIncluded ? 0 : $taxTotal));
+                                                            $displayPrice = app(\App\Services\OrderItemPriceDisplayService::class)->forItem($item, $order);
                                                         @endphp
                                                         <tr>
                                                             <td>{{ $item->name }}</td>
                                                             <td>{{ $item->sku ?: '-' }}</td>
                                                             <td class="text-center">{{ $item->quantity }}</td>
-                                                            <td class="text-end">Rs. {{ number_format($item->unit_price, 2) }}</td>
-                                                            <td class="text-end">Rs. {{ number_format($discountTotal, 2) }}</td>
+                                                            <td class="text-end">Rs. {{ number_format($displayPrice['unit_price'], 2) }}</td>
+                                                            <td class="text-end">Rs. {{ number_format($displayPrice['discount_total'], 2) }}</td>
                                                             <td class="text-end">
-                                                                @if (is_numeric($gstRate))
-                                                                    {{ number_format((float) $gstRate, 2) }}% {{ $taxIncluded ? 'Incl' : 'Excl' }}
+                                                                @if ($displayPrice['gst_rate'] !== null)
+                                                                    {{ number_format($displayPrice['gst_rate'], 2) }}% {{ $displayPrice['tax_included'] ? 'Incl' : 'Excl' }}
                                                                 @else
                                                                     -
                                                                 @endif
                                                             </td>
-                                                            <td class="text-end">Rs. {{ number_format($taxTotal, 2) }}</td>
-                                                            <td class="text-end">Rs. {{ number_format($payableTotal, 2) }}</td>
+                                                            <td class="text-end">Rs. {{ number_format($displayPrice['tax_total'], 2) }}</td>
+                                                            <td class="text-end">Rs. {{ number_format($displayPrice['total'], 2) }}</td>
                                                         </tr>
                                                     @empty
                                                         <tr>
@@ -2553,6 +2532,17 @@
                 }
             }
 
+            function displayUnitPrice(price, gstRate, taxIncluded) {
+                const amount = Number.parseFloat(price || '0');
+                const rate = Math.max(0, Number.parseFloat(gstRate || '0'));
+
+                if (!taxIncluded || rate <= 0) {
+                    return amount;
+                }
+
+                return amount / (1 + (rate / 100));
+            }
+
             function syncTotals(form) {
                 const grossSubtotal = Array.from(form.querySelectorAll('.ivr-product-row')).reduce((sum, row) => {
                     const quantity = Math.max(1, Number.parseInt(row.querySelector('.ivr-quantity-input')?.value || '1', 10));
@@ -2646,6 +2636,7 @@
                 row.querySelector('.ivr-product-name-input').value = product?.name || '';
                 row.querySelector('.ivr-sku-input').value = variant?.sku || product?.sku || '';
                 row.querySelector('.ivr-unit-price-input').value = money(variant?.price || 0);
+                row.querySelector('.ivr-unit-price-display').value = money(displayUnitPrice(variant?.price || 0, variant?.gst_rate || 0, variant?.tax_included || false));
                 row.querySelector('.ivr-gst-rate-input').value = money(variant?.gst_rate || 0);
                 row.querySelector('.ivr-tax-included-input').value = variant?.tax_included ? '1' : '0';
                 row.querySelector('.ivr-tax-display').textContent = variant
@@ -2667,7 +2658,7 @@
                 variants.forEach((variant) => {
                     const option = document.createElement('option');
                     option.value = variant.id;
-                    option.textContent = variant.name + ' / Rs. ' + money(variant.price) + ' / ' + (variant.available ? 'Available ' + variant.quantity : 'Unavailable');
+                    option.textContent = variant.name + ' / Rs. ' + money(displayUnitPrice(variant.price, variant.gst_rate || 0, variant.tax_included || false)) + ' / ' + (variant.available ? 'Available ' + variant.quantity : 'Unavailable');
                     variantSelect.appendChild(option);
                 });
 
@@ -2823,7 +2814,8 @@
                         '</div>' +
                         '<div class="col-lg-2 col-md-3">' +
                             '<label class="form-label">Unit Price</label>' +
-                            '<input type="number" name="product_items[' + index + '][unit_price]" class="form-control ivr-unit-price-input" value="' + money(values.unit_price || 0) + '" min="0" step="0.01" readonly>' +
+                            '<input type="number" class="form-control ivr-unit-price-display" value="' + money(displayUnitPrice(values.unit_price || 0, values.gst_rate || 0, values.tax_included || false)) + '" min="0" step="0.01" readonly>' +
+                            '<input type="hidden" name="product_items[' + index + '][unit_price]" class="ivr-unit-price-input" value="' + money(values.unit_price || 0) + '">' +
                         '</div>' +
                         '<div class="col-lg-2 col-md-3">' +
                             '<label class="form-label">Tax</label>' +

@@ -21,6 +21,7 @@ use App\Models\Shipment;
 use App\Models\User;
 use App\Services\IvrCallService;
 use App\Services\IvrOrderMutationService;
+use App\Services\OrderItemPriceDisplayService;
 use App\Services\OrderWorkflowService;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -47,6 +48,131 @@ class OrderPageArchitectureTest extends TestCase
             ->getJson(route('orders', ['draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()
             ->assertSee($order->order_number);
+    }
+
+    public function test_order_item_price_display_respects_gst_included_and_excluded_prices(): void
+    {
+        $order = Order::factory()->create([
+            'subtotal' => 799.00,
+            'discount_total' => 0,
+            'tax_total' => 38.05,
+            'grand_total' => 799.00,
+        ]);
+
+        $includedItem = OrderItem::create([
+            'order_id' => $order->id,
+            'name' => 'GST Included Item',
+            'quantity' => 1,
+            'unit_price' => 799.00,
+            'line_total' => 799.00,
+            'tax_total' => 38.05,
+            'raw_payload' => [
+                'tax_percentage' => 5,
+                'tax_included' => true,
+            ],
+        ]);
+
+        $excludedItem = OrderItem::create([
+            'order_id' => $order->id,
+            'name' => 'GST Excluded Item',
+            'quantity' => 1,
+            'unit_price' => 399.00,
+            'line_total' => 399.00,
+            'tax_total' => 19.95,
+            'raw_payload' => [
+                'tax_percentage' => 5,
+                'tax_included' => false,
+            ],
+        ]);
+
+        $display = app(OrderItemPriceDisplayService::class);
+
+        $included = $display->forItem($includedItem, $order);
+        $excluded = $display->forItem($excludedItem, $order);
+
+        $this->assertSame(760.95, $included['unit_price']);
+        $this->assertSame(38.05, $included['tax_total']);
+        $this->assertSame(799.00, $included['total']);
+        $this->assertSame(399.00, $excluded['unit_price']);
+        $this->assertSame(19.95, $excluded['tax_total']);
+        $this->assertSame(418.95, $excluded['total']);
+    }
+
+    public function test_order_item_price_display_calculates_shiprocket_style_discount_breakup(): void
+    {
+        $order = Order::factory()->create([
+            'subtotal' => 750.00,
+            'discount_total' => 75.00,
+            'tax_total' => 32.14,
+            'grand_total' => 675.00,
+        ]);
+
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'name' => 'Discounted GST Included Item',
+            'quantity' => 1,
+            'unit_price' => 750.00,
+            'line_total' => 750.00,
+            'tax_total' => 32.14,
+            'raw_payload' => [
+                'tax_percentage' => 5,
+                'tax_included' => true,
+                'total_discount' => 75.00,
+            ],
+        ]);
+
+        $display = app(OrderItemPriceDisplayService::class)->forItem($item, $order);
+
+        $this->assertSame(714.29, $display['unit_price']);
+        $this->assertSame(71.43, $display['discount_total']);
+        $this->assertSame(32.14, $display['tax_total']);
+        $this->assertSame(675.00, $display['total']);
+    }
+
+    public function test_order_item_price_display_uses_current_variant_tax_mode_over_stale_payload(): void
+    {
+        $product = Product::create([
+            'name' => 'Current GST Product',
+            'sku' => 'CUR-GST',
+            'status' => 'active',
+            'gst_rate' => 5,
+            'tax_included' => false,
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'sku' => 'CUR-GST-1',
+            'name' => 'Default',
+            'price' => 2798.00,
+            'gst_rate' => 5,
+            'tax_included' => true,
+            'meta' => ['quantity_available' => 5],
+        ]);
+        $order = Order::factory()->create([
+            'subtotal' => 2798.00,
+            'discount_total' => 0,
+            'tax_total' => 133.24,
+            'grand_total' => 2798.00,
+        ]);
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'name' => 'Current GST Product',
+            'quantity' => 1,
+            'unit_price' => 2798.00,
+            'line_total' => 2798.00,
+            'tax_total' => 133.24,
+            'raw_payload' => [
+                'tax_percentage' => 5,
+                'tax_included' => false,
+            ],
+        ]);
+
+        $display = app(OrderItemPriceDisplayService::class)->forItem($item, $order);
+
+        $this->assertTrue($display['tax_included']);
+        $this->assertSame(2664.76, $display['unit_price']);
+        $this->assertSame(2798.00, $display['total']);
     }
 
     public function test_sales_order_submenu_routes_render_real_order_datatable(): void

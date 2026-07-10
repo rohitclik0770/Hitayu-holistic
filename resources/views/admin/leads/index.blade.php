@@ -262,7 +262,8 @@
                                 </div>
                                 <div class="col-lg-2 col-md-4">
                                     <label class="form-label">Unit Price</label>
-                                    <input type="number" name="unit_price" class="form-control lead-unit-price-input" value="0" min="0" step="0.01">
+                                    <input type="number" class="form-control lead-unit-price-display" value="0" min="0" step="0.01" readonly>
+                                    <input type="hidden" name="unit_price" class="lead-unit-price-input" value="0">
                                 </div>
                                 <div class="col-lg-3 col-md-4">
                                     <label class="form-label">Availability</label>
@@ -316,6 +317,17 @@
                 return Number.parseFloat(value || 0).toFixed(2);
             }
 
+            function displayUnitPrice(price, gstRate, taxIncluded) {
+                const amount = Number.parseFloat(price || '0');
+                const rate = Math.max(0, Number.parseFloat(gstRate || '0'));
+
+                if (!taxIncluded || rate <= 0) {
+                    return amount;
+                }
+
+                return amount / (1 + (rate / 100));
+            }
+
             function updateAmount(form) {
                 const quantity = Math.max(1, Number.parseInt(form.querySelector('.lead-quantity-input')?.value || '1', 10));
                 const price = Number.parseFloat(form.querySelector('.lead-unit-price-input')?.value || '0');
@@ -358,6 +370,7 @@
 
                 form.querySelector('.lead-sku-input').value = variant?.sku || product?.sku || '';
                 form.querySelector('.lead-unit-price-input').value = money(variant?.price || 0);
+                form.querySelector('.lead-unit-price-display').value = money(displayUnitPrice(variant?.price || 0, variant?.gst_rate || 0, variant?.tax_included || false));
 
                 if (productNameInput) {
                     productNameInput.value = product?.name || '';
@@ -376,7 +389,7 @@
                 (product?.variants || []).forEach((variant) => {
                     const option = document.createElement('option');
                     option.value = variant.id;
-                    option.textContent = variant.name + ' / Rs. ' + money(variant.price) + ' / ' + (variant.available ? 'Available ' + variant.quantity : 'Unavailable');
+                    option.textContent = variant.name + ' / Rs. ' + money(displayUnitPrice(variant.price, variant.gst_rate || 0, variant.tax_included || false)) + ' / ' + (variant.available ? 'Available ' + variant.quantity : 'Unavailable');
                     variantSelect.appendChild(option);
                 });
 
@@ -405,7 +418,6 @@
                 form.querySelector('.lead-product-select').addEventListener('change', () => rebuildVariants(form));
                 form.querySelector('.lead-variant-select').addEventListener('change', () => syncVariant(form));
                 form.querySelector('.lead-quantity-input').addEventListener('input', () => updateAmount(form));
-                form.querySelector('.lead-unit-price-input').addEventListener('input', () => updateAmount(form));
                 syncLeadType();
             });
         });

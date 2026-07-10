@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StatusMaster;
 use App\Models\User;
+use App\Services\IntegrationSettingsService;
 use App\Services\LeadManagementService;
 use App\Services\StaffDataScopeService;
 use App\Support\PermissionRegistrar;
@@ -150,12 +151,15 @@ class LeadController extends Controller
 
     private function productCatalog(): array
     {
+        $defaultGstRate = (float) app(IntegrationSettingsService::class)->value('product_catalog', 'default_gst_rate', '0');
+        $defaultTaxIncluded = app(IntegrationSettingsService::class)->value('product_catalog', 'default_tax_included', 'excluded') === 'included';
+
         return Product::query()
             ->with(['variants' => fn ($query) => $query->orderBy('name')->orderBy('id')])
             ->where('status', 'active')
             ->orderBy('name')
             ->get()
-            ->map(function (Product $product): array {
+            ->map(function (Product $product) use ($defaultGstRate, $defaultTaxIncluded): array {
                 $variants = $product->variants
                     ->filter(fn (ProductVariant $variant): bool => $this->variantAvailableForSale($variant))
                     ->map(fn (ProductVariant $variant): array => [
@@ -165,6 +169,8 @@ class LeadController extends Controller
                         'price' => (float) $variant->price,
                         'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
                         'available' => true,
+                        'gst_rate' => (float) ($variant->gst_rate ?? $product->gst_rate ?? $defaultGstRate),
+                        'tax_included' => (bool) ($variant->tax_included ?? $product->tax_included ?? $defaultTaxIncluded),
                     ])
                     ->values()
                     ->all();
