@@ -30,7 +30,7 @@ class IvrDashboardService
                 'total_agents' => (clone $executives)->count(),
                 'pay_now' => $this->todayActions('pay_now'),
                 'pay_later' => $this->todayActions('pay_later'),
-                'follow_ups' => $this->todayFollowUps(),
+                'follow_ups' => $this->activeFollowUps(),
                 'cancelled' => $this->todayActions('cancel'),
             ],
             'agents' => (clone $executives)
@@ -84,12 +84,12 @@ class IvrDashboardService
             ->count();
     }
 
-    private function todayFollowUps(): int
+    private function activeFollowUps(): int
     {
-        return IvrCallAction::query()
-            ->where('action', 'follow_up')
-            ->whereDate('followup_at', today())
-            ->whereHas('ivrCall', fn (Builder $query): Builder => $query->whereIn('assigned_to', $this->staffDataScope->visibleUserIds()))
+        return IvrCall::query()
+            ->whereDoesntHave('supportTicket')
+            ->when(! $this->staffDataScope->canViewAll(), fn (Builder $query): Builder => $query->whereIn('assigned_to', $this->staffDataScope->visibleUserIds()))
+            ->whereHas('actions', fn (Builder $query): Builder => $query->where('action', 'follow_up'))
             ->count();
     }
 

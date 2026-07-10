@@ -34,10 +34,10 @@
 
     <div class="row g-4 mb-4">
         @foreach ([
-            ['Answered Calls', 'answered', 'ti ti-phone-check', 'success'],
-            ['Missed Calls', 'missed', 'ti ti-phone-x', 'danger'],
-            ['Follow-ups', 'follow_ups', 'ti ti-calendar-time', 'warning'],
-            ['Cancelled', 'cancelled', 'ti ti-phone-off', 'secondary'],
+            ['Answered Calls today', 'answered', 'ti ti-phone-check', 'success'],
+            ['Missed Calls today', 'missed', 'ti ti-phone-x', 'danger'],
+            ['Follow Up', 'follow_ups', 'ti ti-calendar-time', 'warning'],
+            ['Cancelled today', 'cancelled', 'ti ti-phone-off', 'secondary'],
         ] as [$label, $key, $icon, $color])
             <div class="col-6 col-xl-3">
                 <div class="card border-0 shadow-sm h-100">
@@ -47,7 +47,7 @@
                         </span>
                         <div>
                             <h3 class="mt-0 mb-1">{{ number_format($metrics[$key]) }}</h3>
-                            <span class="text-muted">{{ $label }} today</span>
+                            <span class="text-muted">{{ $label }}</span>
                         </div>
                     </div>
                 </div>

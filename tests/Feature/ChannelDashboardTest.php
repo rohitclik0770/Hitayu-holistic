@@ -166,7 +166,7 @@ class ChannelDashboardTest extends TestCase
         $this->assertStringContainsString('90s', $response->json('html'));
     }
 
-    public function test_ivr_dashboard_follow_up_stat_uses_scheduled_follow_up_date(): void
+    public function test_ivr_dashboard_follow_up_stat_matches_calling_queue_summary(): void
     {
         $user = $this->crmAdminUser();
         $agent = User::factory()->create(['name' => 'Followup Agent']);
@@ -187,15 +187,29 @@ class ChannelDashboardTest extends TestCase
             'user_id' => $user->id,
             'action' => 'follow_up',
             'followup_at' => now(),
-            'remarks' => 'Dashboard should count this today.',
+            'remarks' => 'Dashboard should count this active follow-up.',
             'created_at' => now()->subDay(),
             'updated_at' => now()->subDay(),
+        ]);
+        $futureCall = IvrCall::create([
+            'call_reference' => 'CALL-DASH-FUTURE-FOLLOW-UP',
+            'assigned_to' => $agent->id,
+            'status' => 'answered',
+            'started_at' => now()->subDays(2),
+        ]);
+
+        IvrCallAction::create([
+            'ivr_call_id' => $futureCall->id,
+            'user_id' => $user->id,
+            'action' => 'follow_up',
+            'followup_at' => now()->addDay(),
+            'remarks' => 'Dashboard should count the same active follow-up bucket as the queue.',
         ]);
 
         $this->actingAs($user)
             ->get(route('ivr.dashboard'))
             ->assertOk()
-            ->assertSeeInOrder(['Follow-ups', '1']);
+            ->assertSeeInOrder(['Follow Up', '2']);
     }
 
     public function test_ivr_calls_ajax_poll_returns_summary_without_full_page(): void
