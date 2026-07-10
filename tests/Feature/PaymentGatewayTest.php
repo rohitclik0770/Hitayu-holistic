@@ -593,6 +593,142 @@ class PaymentGatewayTest extends TestCase
         });
     }
 
+    public function test_shiprocket_payload_uses_gst_inclusive_price_and_discount(): void
+    {
+        config([
+            'services.shiprocket.base_url' => 'https://shiprocket.test/v1/external',
+            'services.shiprocket.email' => 'api@example.com',
+            'services.shiprocket.password' => 'secret',
+            'services.shiprocket.pickup_location' => 'Home',
+            'services.shiprocket.create_orders_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 47474747,
+                'shipment_id' => 48484848,
+                'status' => 'NEW',
+                'status_code' => 1,
+            ]),
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'GST Customer',
+            'email' => 'gst-customer@example.com',
+            'phone' => '+917889452229',
+        ]);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'type' => 'shipping',
+            'name' => 'GST Customer',
+            'phone' => '+917889452229',
+            'address1' => 'Sector 7',
+            'city' => 'Panchkula',
+            'state' => 'Punjab',
+            'country' => 'India',
+            'pincode' => '160071',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
+            'order_number' => 'GST-INCLUSIVE-SHIPROCKET',
+            'subtotal' => 399.00,
+            'tax_total' => 19.95,
+            'grand_total' => 418.95,
+            'currency' => 'INR',
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'sku' => 'CLEARGUT',
+            'name' => 'Clear Gut',
+            'quantity' => 1,
+            'unit_price' => 399.00,
+            'tax_total' => 19.95,
+            'line_total' => 399.00,
+            'raw_payload' => [
+                'tax_percentage' => 5,
+                'tax_included' => false,
+            ],
+        ]);
+
+        app(ShiprocketService::class)->createShipmentHandoff($order);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && (float) $request['sub_total'] === 418.95
+            && (float) data_get($request['order_items'], '0.selling_price') === 418.95
+            && (float) data_get($request['order_items'], '0.discount') === 0.0
+            && (float) data_get($request['order_items'], '0.tax') === 5.0);
+    }
+
+    public function test_shiprocket_payload_keeps_price_when_gst_is_already_included(): void
+    {
+        config([
+            'services.shiprocket.base_url' => 'https://shiprocket.test/v1/external',
+            'services.shiprocket.email' => 'api@example.com',
+            'services.shiprocket.password' => 'secret',
+            'services.shiprocket.pickup_location' => 'Home',
+            'services.shiprocket.create_orders_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 49494949,
+                'shipment_id' => 50505050,
+                'status' => 'NEW',
+                'status_code' => 1,
+            ]),
+        ]);
+
+        $customer = Customer::create(['name' => 'Included GST Customer', 'phone' => '+917889452229']);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'type' => 'shipping',
+            'name' => 'Included GST Customer',
+            'phone' => '+917889452229',
+            'address1' => 'Sector 7',
+            'city' => 'Panchkula',
+            'state' => 'Punjab',
+            'country' => 'India',
+            'pincode' => '160071',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
+            'order_number' => 'GST-ALREADY-INCLUDED',
+            'subtotal' => 900.00,
+            'discount_total' => 10.00,
+            'tax_total' => 42.38,
+            'grand_total' => 890.00,
+            'currency' => 'INR',
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'sku' => 'GST-INCL',
+            'name' => 'GST Included Item',
+            'quantity' => 1,
+            'unit_price' => 900.00,
+            'tax_total' => 42.38,
+            'line_total' => 900.00,
+            'raw_payload' => [
+                'tax_percentage' => 5,
+                'tax_included' => true,
+                'total_discount' => 10.00,
+            ],
+        ]);
+
+        app(ShiprocketService::class)->createShipmentHandoff($order);
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && (float) $request['sub_total'] === 890.00
+            && (float) data_get($request['order_items'], '0.selling_price') === 900.00
+            && (float) data_get($request['order_items'], '0.discount') === 10.00
+            && (float) data_get($request['order_items'], '0.tax') === 5.0);
+    }
+
     public function test_notification_job_sends_payment_link_email_with_laravel_mailer(): void
     {
         config(['mail.default' => 'array']);

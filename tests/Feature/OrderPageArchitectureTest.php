@@ -891,8 +891,8 @@ class OrderPageArchitectureTest extends TestCase
             && (float) $request['total_discount'] === 0.0
             && (float) $request['sub_total'] === 1258.20
             && data_get($request['order_items'], '0.hsn') === '30049011'
-            && (float) data_get($request['order_items'], '0.selling_price') === 1331.43
-            && (float) data_get($request['order_items'], '0.discount') === 133.14
+            && (float) data_get($request['order_items'], '0.selling_price') === 1398.00
+            && (float) data_get($request['order_items'], '0.discount') === 139.80
             && (float) data_get($request['order_items'], '0.tax') === 5.0);
 
         $this->postJson(route('api.webhooks.shiprocket.tracking'), [
