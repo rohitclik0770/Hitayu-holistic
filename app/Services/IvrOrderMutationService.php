@@ -102,17 +102,34 @@ class IvrOrderMutationService
 
         if ($action === 'partial_payment') {
             $rawPayload['partial_payment_requested_amount'] = $linkAmount;
+            $rawPayload['partial_paid_amount'] = $linkAmount;
             $rawPayload['balance_amount'] = max(0, $total - $linkAmount);
         }
 
         $order->forceFill([
-            'payment_status' => PaymentStatus::Pending,
+            'payment_status' => $action === 'partial_payment' ? PaymentStatus::Authorized : PaymentStatus::Pending,
             'status' => OrderStatus::PaymentPending,
             'notes' => $this->appendNote($order, 'Payment link generated from IVR: '.$remarks),
             'raw_payload' => $rawPayload,
         ])->save();
 
-        return $order->refresh();
+        $order = $order->refresh();
+
+        if ($action !== 'partial_payment') {
+            return $order;
+        }
+
+        $shipment = $this->shiprocketService->createShipmentHandoff($order);
+
+        return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::ShipmentCreated, 'IVR partial payment link generated. Shiprocket handoff created for COD balance.', [
+            'action' => 'ivr_partial_payment_shiprocket_handoff',
+            'payment_link_id' => $paymentLink->id,
+            'partial_amount' => $linkAmount,
+            'balance_amount' => max(0, $total - $linkAmount),
+            'shipment_id' => $shipment->id,
+            'shiprocket_order_id' => $shipment->shiprocket_order_id,
+            'shiprocket_shipment_id' => $shipment->shipment_id,
+        ]);
     }
 
     public function cancel(Order $order, string $remarks): Order

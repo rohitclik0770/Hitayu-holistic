@@ -359,7 +359,7 @@ class PaymentGatewayTest extends TestCase
             && $request['payment_method'] === 'Prepaid');
     }
 
-    public function test_ivr_partial_payment_waits_for_successful_payment_before_cod_shiprocket_handoff(): void
+    public function test_ivr_partial_payment_creates_cod_shiprocket_handoff_when_link_is_generated(): void
     {
         Queue::fake();
         config([
@@ -413,10 +413,17 @@ class PaymentGatewayTest extends TestCase
 
         $paymentLink = $action->paymentLink;
 
-        $this->assertDatabaseMissing('shipments', [
+        $this->assertDatabaseHas('shipments', [
             'order_id' => $order->id,
+            'shiprocket_order_id' => '35353535',
+            'shipment_id' => '36363636',
         ]);
-        Http::assertNotSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc');
+        $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
+        $this->assertSame(OrderStatus::ShipmentCreated, $order->status);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && $request['payment_method'] === 'COD'
+            && (float) $request['total_discount'] === 299.0
+            && ! isset($request['cod_amount']));
 
         $event = PaymentWebhookEvent::create([
             'provider' => 'cashfree',
@@ -433,10 +440,6 @@ class PaymentGatewayTest extends TestCase
             'shipment_id' => '36363636',
         ]);
         $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
-            && $request['payment_method'] === 'COD'
-            && (float) $request['total_discount'] === 299.0
-            && ! isset($request['cod_amount']));
     }
 
     public function test_notification_job_sends_payment_link_email_with_laravel_mailer(): void
