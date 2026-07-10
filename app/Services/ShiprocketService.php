@@ -133,6 +133,9 @@ class ShiprocketService
         return $shipment;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function orderPayload(Order $order): array
     {
         $address = $order->shippingAddress;
@@ -170,6 +173,9 @@ class ShiprocketService
         ];
     }
 
+    /**
+     * @return array{items: list<array<string, mixed>>, sub_total: float}
+     */
     private function orderItemsPayload(Order $order): array
     {
         $order->loadMissing(['items.product', 'items.productVariant']);
@@ -191,16 +197,26 @@ class ShiprocketService
             $quantity = max(1, (int) $item->quantity);
             $grossUnitPrice = round(max(0, (float) $item->unit_price), 2);
             $sellingPrice = $this->shiprocketSellingPrice($grossUnitPrice, $gstRate, $taxIncluded);
+            $grossLineTotal = round($grossUnitPrice * $quantity, 2);
             $lineBaseTotal = round($sellingPrice * $quantity, 2);
             $grossDiscount = (float) $rawLineDiscounts->get($index, 0.0)
                 + $this->allocatedLineDiscount($order, $item, $index, $itemCount, $remainingOrderDiscount, $discountAllocated);
             $discount = $this->shiprocketDiscount($grossDiscount, $gstRate, $taxIncluded);
+            $taxAmount = (float) $item->tax_total;
+
+            if ($taxAmount <= 0 && $gstRate > 0) {
+                $taxableAmount = max(0, $lineBaseTotal - $discount);
+                $taxAmount = $taxIncluded
+                    ? round(max(0, $grossLineTotal - $grossDiscount) - $taxableAmount, 2)
+                    : round(($taxableAmount * $gstRate) / 100, 2);
+            }
 
             $sku = $this->uniqueOrderItemSku($item->sku ?: 'SKU-'.$item->id, $item->id, $usedSkus);
             $lineDiscount = round(min($discount, $lineBaseTotal), 2);
+            $lineTaxAmount = round(max(0, $taxAmount), 2);
 
-            // Shiprocket applies order_items.tax as a percentage, so sub_total stays tax-exclusive.
-            $subTotal += ($sellingPrice * $quantity) - $lineDiscount;
+            // Real rupee total for sub_total below — not derived from the 'tax' payload field, which is a percentage.
+            $subTotal += ($sellingPrice * $quantity) - $lineDiscount + $lineTaxAmount;
 
             return [
                 'name' => $item->name,
@@ -228,15 +244,21 @@ class ShiprocketService
                 'name' => 'Order '.$this->shiprocketReference($order),
                 'sku' => 'ORDER-'.$order->id,
                 'units' => 1,
-                'selling_price' => $taxableBase > 0 ? $taxableBase : (float) $order->grand_total,
+                'selling_price' => (float) $order->grand_total,
                 'discount' => 0,
                 'tax' => $fallbackTaxRate,
                 'hsn' => '',
             ]],
-            'sub_total' => $taxableBase > 0 ? $taxableBase : (float) $order->grand_total,
+            'sub_total' => (float) $order->grand_total,
         ];
     }
 
+    /**
+     * Shiprocket rejects an order payload when two line items carry the same SKU.
+     * Keep the first SKU unchanged, then suffix later duplicates with the CRM item id.
+     *
+     * @param  array<string, true>  $usedSkus
+     */
     private function uniqueOrderItemSku(string $sku, int $itemId, array &$usedSkus): string
     {
         $sku = trim($sku) !== '' ? trim($sku) : 'SKU-'.$itemId;
@@ -306,6 +328,9 @@ class ShiprocketService
             ->sum(fn (mixed $allocation): float => $this->nullableFloat(data_get($allocation, 'amount')) ?? 0.0);
     }
 
+    /**
+     * @param  array<string, mixed>  $response
+     */
     private function applyCreateOrderResponse(Shipment $shipment, array $response): Shipment
     {
         $statusId = $this->integerValue(data_get($response, 'status_code'));
@@ -330,6 +355,9 @@ class ShiprocketService
         return $shipment->refresh();
     }
 
+    /**
+     * @param  array<string, mixed>  $response
+     */
     private function markShipmentCancelled(Shipment $shipment, array $response): Shipment
     {
         $rawResponse = is_array($shipment->raw_response) ? $shipment->raw_response : [];
@@ -358,6 +386,9 @@ class ShiprocketService
             && filled(config('services.shiprocket.pickup_location'));
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     private function latestFulfillment(Order $order): array
     {
         $fulfillments = data_get($order->raw_payload, 'fulfillments', []);

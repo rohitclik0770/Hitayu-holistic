@@ -889,7 +889,7 @@ class OrderPageArchitectureTest extends TestCase
             && $request['payment_method'] === 'COD'
             && $request['billing_pincode'] === '411001'
             && (float) $request['total_discount'] === 0.0
-            && (float) $request['sub_total'] === 1198.29
+            && (float) $request['sub_total'] === 1258.20
             && data_get($request['order_items'], '0.hsn') === '30049011'
             && (float) data_get($request['order_items'], '0.selling_price') === 1331.43
             && (float) data_get($request['order_items'], '0.discount') === 133.14
