@@ -148,7 +148,7 @@ class ShiprocketService
             'order_id' => $this->shiprocketReference($order),
             'order_date' => ($order->ordered_at ?: now())->format('Y-m-d H:i'),
             'pickup_location' => (string) config('services.shiprocket.pickup_location'),
-            'comment' => trim((string) $order->notes),
+            'comment' => $this->orderComment($order),
             'billing_customer_name' => $name['first'],
             'billing_last_name' => $name['last'],
             'billing_address' => $this->requiredString($address?->address1, 'Address pending'),
@@ -489,7 +489,28 @@ class ShiprocketService
         // already collected from the customer (e.g. a partial prepaid amount before the
         // COD balance handoff), so the COD collection agent doesn't re-collect it. The
         // merchandise discount itself is already carried per-line-item in order_items[].discount.
+        //
+        // NOTE: Shiprocket's UI labels this field "Discount" on the order summary, which
+        // reads as a merchandise discount rather than an advance payment. We keep this
+        // value as-is (see orderComment()) because we have not confirmed whether removing
+        // it would change the "Amount to be Collected" shown to the delivery agent — do not
+        // change this without verifying that behaviour with Shiprocket first.
         return round(max(0, (float) data_get($order->raw_payload, 'partial_paid_amount', 0.0)), 2);
+    }
+
+    private function orderComment(Order $order): string
+    {
+        $notes = trim((string) $order->notes);
+        $advancePaid = round(max(0, (float) data_get($order->raw_payload, 'partial_paid_amount', 0.0)), 2);
+
+        if ($advancePaid <= 0) {
+            return $notes;
+        }
+
+        $balanceDue = round(max(0, (float) $order->grand_total - $advancePaid), 2);
+        $advanceNote = "Advance paid: Rs.{$advancePaid}. Balance to collect (COD): Rs.{$balanceDue}.";
+
+        return $notes !== '' ? $notes.' | '.$advanceNote : $advanceNote;
     }
 
     private function orderWeight(Order $order): float
