@@ -10,6 +10,16 @@
             && ($ivrAvailabilityUser->roles()->where('name', 'ivr_staff')->exists()
                 || $ivrAvailabilityUser->supportStaffProfile()->exists());
     @endphp
+    <a href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'follow_up', 'assigned_to' => ($filters['assigned_to'] ?? '') ?: null, 'date_from' => now()->toDateString(), 'date_to' => now()->toDateString()])) }}"
+        class="btn btn-{{ ($filters['status'] ?? '') === 'follow_up' && ($filters['date_from'] ?? '') === now()->toDateString() && ($filters['date_to'] ?? '') === now()->toDateString() ? 'success' : 'outline-success' }} ivr-filter-btn ivr-filter-btn--wide"
+        title="Today Followups">
+        <i class="ti ti-calendar-time me-1"></i>Today Followups
+    </a>
+    @if (user_can('users.permissions'))
+        <button type="button" class="btn btn-outline-success ivr-filter-btn" data-bs-toggle="modal" data-bs-target="#ivrAgentModal">
+            <i class="ti ti-users-plus me-1"></i>Executives
+        </button>
+    @endif
     @if ($canToggleIvrAvailability)
         <form method="POST" action="{{ route('ivr.availability') }}" id="ivrAvailabilityForm" class="d-flex gap-2 align-items-center">
             @csrf
@@ -668,6 +678,87 @@
             box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
         }
 
+        .ivr-workspace-switcher {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .ivr-workspace-tab {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-height: 82px;
+            padding: 16px;
+            border: 1px solid #e5ebf3;
+            border-radius: 8px;
+            background: #ffffff;
+            color: #334155;
+            text-decoration: none;
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+        }
+
+        .ivr-workspace-tab:hover {
+            color: #0f172a;
+            border-color: rgba(34, 197, 94, 0.35);
+            box-shadow: 0 14px 28px rgba(15, 23, 42, 0.08);
+            transform: translateY(-1px);
+        }
+
+        .ivr-workspace-tab.is-active {
+            border-color: #9dc83e;
+            background: linear-gradient(135deg, #f7fff0 0%, #ffffff 58%);
+            box-shadow: 0 0 0 3px rgba(157, 200, 62, 0.14), 0 14px 32px rgba(15, 23, 42, 0.08);
+        }
+
+        .ivr-workspace-tab__icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 46px;
+            height: 46px;
+            border-radius: 8px;
+            color: #ffffff;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+
+        .ivr-workspace-tab__body {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .ivr-workspace-tab__label {
+            display: block;
+            color: #0f172a;
+            font-weight: 800;
+            line-height: 1.25;
+        }
+
+        .ivr-workspace-tab__hint {
+            display: block;
+            color: #64748b;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.3;
+            margin-top: 2px;
+        }
+
+        .ivr-workspace-tab__count {
+            color: #0f172a;
+            font-size: 24px;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        @media (max-width: 991.98px) {
+            .ivr-workspace-switcher {
+                grid-template-columns: 1fr;
+            }
+        }
+
         .ivr-filter-card .card-body {
             padding: 24px 26px;
         }
@@ -913,6 +1004,82 @@
             border: 2px solid #f59e0b !important;
             background: linear-gradient(90deg, rgba(245, 158, 11, 0.07), #ffffff 14%);
             box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.10);
+        }
+
+        .ivr-call-card.ivr-call-card--missed {
+            border-color: #ef4444 !important;
+            border-left-color: #ef4444 !important;
+        }
+
+        .ivr-followup-brief {
+            margin-top: 16px;
+            border: 1px solid #bfdbfe;
+            border-left: 4px solid #2563eb;
+            border-radius: 8px;
+            background: #f8fbff;
+            padding: 14px;
+        }
+
+        .ivr-followup-brief__icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            background: #dbeafe;
+            color: #1d4ed8;
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+
+        .ivr-followup-brief__label {
+            color: #64748b;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .ivr-followup-brief__value {
+            color: #0f172a;
+            font-weight: 700;
+            line-height: 1.35;
+        }
+
+        .ivr-followup-brief__remark {
+            color: #334155;
+            line-height: 1.5;
+            white-space: pre-line;
+        }
+
+        .ivr-followup-brief__status {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            border-radius: 999px;
+            padding: 5px 10px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .ivr-followup-brief__status.is-overdue {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .ivr-followup-brief__status.is-today {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .ivr-followup-brief__status.is-upcoming {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .ivr-agent-row.is-editing {
+            background: #f0fdf4;
+            box-shadow: inset 3px 0 0 #22c55e;
         }
 
         .ivr-ongoing-badge {
@@ -1218,8 +1385,58 @@
         <span><i class="ti ti-bell-ringing me-1"></i>New call activity found — reloading…</span>
     </div>
 
-    <div id="ivrQueueSummary">
-        @include('admin.ivr.partials.queue-summary-cards', ['summary' => $summary ?? []])
+    @php
+        $workspaceBaseFilters = array_filter([
+            'assigned_to' => $filters['assigned_to'] ?: null,
+            'date_from' => $filters['date_from'] ?: null,
+            'date_to' => $filters['date_to'] ?: null,
+            'search' => ($filters['search'] ?? '') ?: null,
+        ]);
+        $workspaceTabs = [
+            [
+                'status' => 'answered',
+                'label' => 'Call Answered',
+                'hint' => 'Connected conversations ready for action',
+                'icon' => 'ti ti-phone-check',
+                'color' => '#2fbf83',
+                'count' => $workspaceSummary['answered'] ?? 0,
+            ],
+            [
+                'status' => 'missed',
+                'label' => 'Missed Calls',
+                'hint' => 'Unanswered calls that need attention',
+                'icon' => 'ti ti-phone-off',
+                'color' => '#ef4444',
+                'count' => $workspaceSummary['missed'] ?? 0,
+            ],
+            [
+                'status' => 'follow_up',
+                'label' => 'Follow Up',
+                'hint' => 'Callbacks and reminders that need attention',
+                'icon' => 'ti ti-calendar-time',
+                'color' => '#0f766e',
+                'count' => $workspaceSummary['follow_up'] ?? 0,
+            ],
+        ];
+    @endphp
+    <div class="ivr-workspace-switcher" aria-label="Calls workspace">
+        @foreach ($workspaceTabs as $tab)
+            <a
+                href="{{ route('ecommerce.calling-queue', array_filter($workspaceBaseFilters + ['status' => $tab['status']])) }}"
+                class="ivr-workspace-tab {{ $filters['status'] === $tab['status'] ? 'is-active' : '' }}"
+            >
+                <span class="ivr-workspace-tab__icon" style="background: {{ $tab['color'] }};">
+                    <i class="{{ $tab['icon'] }}"></i>
+                </span>
+                <span class="ivr-workspace-tab__body">
+                    <span class="ivr-workspace-tab__label">{{ $tab['label'] }}</span>
+                    {{-- @if (! empty($tab['hint']))
+                        <span class="ivr-workspace-tab__hint">{{ $tab['hint'] }}</span>
+                    @endif --}}
+                </span>
+                <span class="ivr-workspace-tab__count">{{ number_format($tab['count']) }}</span>
+            </a>
+        @endforeach
     </div>
 
     <div class="card mb-3 ivr-filter-card">
@@ -1253,7 +1470,6 @@
                         <option value="answered" @selected($filters['status'] === 'answered')>Answered</option>
                         <option value="handled" @selected($filters['status'] === 'handled')>Handled</option>
                         <option value="assigned_calls" @selected($filters['status'] === 'assigned_calls')>Not handled</option>
-                        <option value="history" @selected($filters['status'] === 'history')>Call History</option>
                         <option value="payment_pending" @selected($filters['status'] === 'payment_pending')>Payment pending</option>
                         <option value="payment_done" @selected($filters['status'] === 'payment_done')>Payment Done</option>
                         <option value="pay_later" @selected($filters['status'] === 'pay_later')>Pay Later</option>
@@ -1287,16 +1503,6 @@
                     <a href="{{ route('ecommerce.calling-queue') }}" class="btn btn-light ivr-filter-btn ivr-filter-btn--muted">
                         <i class="ti ti-refresh me-1"></i>Reset
                     </a>
-                    <a href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'follow_up', 'assigned_to' => $filters['assigned_to'] ?: null, 'date_from' => now()->toDateString(), 'date_to' => now()->toDateString()])) }}"
-                        class="btn btn-{{ $filters['status'] === 'follow_up' && $filters['date_from'] === now()->toDateString() && $filters['date_to'] === now()->toDateString() ? 'success' : 'outline-success' }} ivr-filter-btn ivr-filter-btn--wide"
-                        title="Today Followups">
-                        <i class="ti ti-calendar-time me-1"></i>Today
-                    </a>
-                    @if (user_can('users.permissions'))
-                        <button type="button" class="btn btn-outline-success ivr-filter-btn" data-bs-toggle="modal" data-bs-target="#ivrAgentModal">
-                            <i class="ti ti-users-plus me-1"></i>Executives
-                        </button>
-                    @endif
                 </div>
             </form>
         </div>
@@ -1336,8 +1542,15 @@
                 };
                 $isHandled = (bool) $call->handled_at;
                 $callStatusValue = $call->status instanceof \BackedEnum ? $call->status->value : $call->status;
+                $callStatusValue = is_string($callStatusValue) ? strtolower($callStatusValue) : $callStatusValue;
                 $isOngoing = $callStatusValue === 'answered' && ! $call->ended_at;
+                $isMissed = in_array($callStatusValue, \App\Models\IvrCall::missedStatuses(), true);
                 $statusColor = $isHandled ? 'success' : ($call->assigned_to ? 'primary' : 'warning');
+                $borderColor = match (true) {
+                    $isMissed => 'danger',
+                    in_array($callStatusValue, \App\Models\IvrCall::answeredStatuses(), true) => 'success',
+                    default => $statusColor,
+                };
                 $orderItems = $order?->items ?? collect();
                 $orderItemCount = $orderItems->count();
                 $orderQuantity = $orderItems->sum('quantity');
@@ -1362,9 +1575,23 @@
                     ? collect(preg_split('/\s+/', trim($customer->name)))->filter()->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->take(2)->implode('')
                     : '?';
                 $isReturningCustomer = $customerOrders->count() > 0;
+                $latestFollowUp = $call->actions
+                    ->where('action', 'follow_up')
+                    ->sortByDesc(fn ($action) => $action->followup_at ?: $action->created_at)
+                    ->first();
+                $followUpAt = $latestFollowUp?->followup_at?->timezone(config('app.timezone'));
+                $followUpStatus = null;
+
+                if ($followUpAt) {
+                    $followUpStatus = $followUpAt->isPast()
+                        ? ['Overdue', 'is-overdue', 'ti ti-alert-circle']
+                        : ($followUpAt->isToday()
+                            ? ['Due Today', 'is-today', 'ti ti-calendar-time']
+                            : ['Upcoming', 'is-upcoming', 'ti ti-clock']);
+                }
             @endphp
             <div class="col-12">
-                <div class="card mb-0 ivr-call-card {{ $isOngoing ? 'ivr-call-card--ongoing' : 'border-start border-4 border-'.$statusColor }}" data-call-id="{{ $call->id }}">
+                <div class="card mb-0 ivr-call-card {{ $isMissed ? 'ivr-call-card--missed' : '' }} {{ $isOngoing ? 'ivr-call-card--ongoing' : 'border-start border-4 border-'.$borderColor }}" data-call-id="{{ $call->id }}">
                     <div class="card-body">
                         <div class="row g-3 align-items-start">
                             <div class="col-xl-3 col-md-6">
@@ -1462,6 +1689,71 @@
                                 @endif
                             </div>
                         </div>
+
+                        @if ($latestFollowUp)
+                            <div class="ivr-followup-brief">
+                                <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+                                    <div class="d-flex align-items-start gap-3 min-w-0">
+                                        <span class="ivr-followup-brief__icon"><i class="ti ti-calendar-time"></i></span>
+                                        <div class="min-w-0">
+                                            <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                                                <div class="fw-bold">Follow-up Brief</div>
+                                                @if ($followUpStatus)
+                                                    <span class="ivr-followup-brief__status {{ $followUpStatus[1] }}">
+                                                        <i class="{{ $followUpStatus[2] }}"></i>{{ $followUpStatus[0] }}
+                                                    </span>
+                                                @endif
+                                            </div>
+                                            <div class="row g-3">
+                                                <div class="col-md-4">
+                                                    <div class="ivr-followup-brief__label">Next follow-up</div>
+                                                    <div class="ivr-followup-brief__value">
+                                                        {{ $followUpAt?->format('d M Y, h:i A') ?? 'Date not set' }}
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-8">
+                                                    <div class="ivr-followup-brief__label">Last remark / what to follow up</div>
+                                                    <div class="ivr-followup-brief__remark">
+                                                        {{ $latestFollowUp->remarks ?: 'No remarks were saved for this follow-up.' }}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="text-muted small mt-2">
+                                                Saved by {{ $latestFollowUp->user?->name ?? 'System' }}
+                                                @if ($latestFollowUp->created_at)
+                                                    on {{ $latestFollowUp->created_at->timezone(config('app.timezone'))->format('d M Y, h:i A') }}
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+                                    @if (user_can('leads.followups.manage'))
+                                        <div class="d-flex align-items-center gap-2 flex-wrap flex-shrink-0">
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-outline-success ivr-followup-edit-btn"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#callActionModal{{ $call->id }}"
+                                            data-followup-id="{{ $latestFollowUp->id }}"
+                                            data-followup-at="{{ $followUpAt?->format('Y-m-d\TH:i') }}"
+                                            data-followup-remarks="{{ $latestFollowUp->remarks }}"
+                                        >
+                                            <i class="ti ti-edit me-1"></i>Update Follow-up
+                                        </button>
+                                        <form method="POST" action="{{ route('ivr.calls.actions.store', $call) }}" class="ivr-cancel-followup-form" data-customer-name="{{ $customer?->name ?? 'Lead Customer' }}">
+                                            @csrf
+                                            <input type="hidden" name="action" value="cancel_follow_up">
+                                            <input type="hidden" name="lead_type" value="inquiry">
+                                            <input type="hidden" name="followup_action_id" value="{{ $latestFollowUp->id }}">
+                                            <input type="hidden" name="remarks" value="Follow-up cancelled.">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                <i class="ti ti-circle-x me-1"></i>Cancel Follow-up
+                                            </button>
+                                        </form>
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                        @endif
 
                         <div class="row g-3 mt-3 ivr-customer-detail-panel">
                             <div class="col-lg-4">
@@ -1803,7 +2095,7 @@
                                 </thead>
                                 <tbody>
                                     @forelse ($agents as $agent)
-                                        <tr data-user-id="{{ $agent->user_id }}" data-executive-number="{{ $agent->executive_number }}" data-priority="{{ $agent->priority }}" data-max-open="{{ $agent->max_open_calls }}" data-available="{{ $agent->is_available ? 1 : 0 }}">
+                                        <tr class="ivr-agent-row" data-user-id="{{ $agent->user_id }}" data-executive-number="{{ $agent->executive_number }}" data-priority="{{ $agent->priority }}" data-max-open="{{ $agent->max_open_calls }}" data-available="{{ $agent->is_available ? 1 : 0 }}">
                                             <td>{{ $agent->user?->name }}</td>
                                             <td>{{ $agent->executive_number ?: '-' }}</td>
                                             <td>{{ $agent->priority }}</td>
@@ -1831,6 +2123,39 @@
         </div>
     </div>
     @endif
+
+    <div class="modal fade" id="ivrCancelFollowupModal" tabindex="-1" aria-labelledby="ivrCancelFollowupModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header border-0 pb-0">
+                    <div>
+                        <h5 class="modal-title" id="ivrCancelFollowupModalTitle">Cancel Follow-up</h5>
+                        <p class="text-muted mb-0 small">This will remove the scheduled follow-up from the queue.</p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-transparent text-danger flex-shrink-0" style="width: 44px; height: 44px;">
+                            <i class="ti ti-calendar-x fs-4"></i>
+                        </span>
+                        <div>
+                            <div class="fw-semibold mb-1">Are you sure?</div>
+                            <div class="text-muted" id="ivrCancelFollowupModalMessage">
+                                Cancel this follow-up?
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep Follow-up</button>
+                    <button type="button" class="btn btn-danger" id="ivrConfirmCancelFollowupBtn">
+                        <i class="ti ti-circle-x me-1"></i>Cancel Follow-up
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     @foreach ($calls as $call)
         @php
@@ -1865,6 +2190,7 @@
                 <div class="modal-content">
                     <form method="POST" action="{{ route('ivr.calls.actions.store', $call) }}">
                         @csrf
+                        <input type="hidden" name="followup_action_id" class="ivr-followup-action-id" value="">
                         <div class="modal-header ivr-modal-header">
                             <div class="d-flex align-items-center gap-3">
                                 <span class="ivr-avatar">{{ $modalCustomerInitials }}</span>
@@ -2074,7 +2400,7 @@
                                     </div>
                                     <div class="col-md-4 ivr-followup-panel">
                                         <label class="form-label">Follow-up Date</label>
-                                        <input type="datetime-local" name="followup_at" class="form-control">
+                                        <input type="datetime-local" name="followup_at" class="form-control ivr-followup-at-input">
                                     </div>
                                     <div class="col-md-4 ivr-payment-panel d-none">
                                         <label class="form-label ivr-amount-label">Payment Link Amount</label>
@@ -2083,7 +2409,7 @@
                                     </div>
                                     <div class="col-md-8">
                                         <label class="form-label">Remarks</label>
-                                        <textarea name="remarks" class="form-control" rows="3" required placeholder="Mandatory remarks for call outcome, customer query, payment commitment or cancellation reason.">{{ $call->remarks }}</textarea>
+                                        <textarea name="remarks" class="form-control ivr-remarks-input" rows="3" required placeholder="Mandatory remarks for call outcome, customer query, payment commitment or cancellation reason.">{{ $call->remarks }}</textarea>
                                     </div>
                                 </div>
                                 <div class="ivr-action-panel mt-3">
@@ -2652,9 +2978,36 @@
 
                 syncLeadType();
 
+                form.ivrEditFollowUp = function (button) {
+                    const followupId = button.dataset.followupId || '';
+                    const followupAt = button.dataset.followupAt || '';
+                    const remarks = button.dataset.followupRemarks || '';
+
+                    form.querySelector('.ivr-followup-action-id').value = followupId;
+                    form.querySelector('.ivr-followup-at-input').value = followupAt;
+                    form.querySelector('.ivr-remarks-input').value = remarks;
+                    setAction('follow_up');
+                };
+
                 form.closest('.modal')?.addEventListener('shown.bs.modal', () => {
                     refreshFormSelect2(form);
                 });
+            });
+
+            document.addEventListener('click', (event) => {
+                const button = event.target.closest('.ivr-followup-edit-btn');
+
+                if (!button) {
+                    return;
+                }
+
+                const modalSelector = button.getAttribute('data-bs-target');
+                const modal = modalSelector ? document.querySelector(modalSelector) : null;
+                const form = modal?.querySelector('form');
+
+                if (form?.ivrEditFollowUp) {
+                    form.ivrEditFollowUp(button);
+                }
             });
         });
 
@@ -2853,6 +3206,49 @@
         })();
 
         (function () {
+            const modalEl = document.getElementById('ivrCancelFollowupModal');
+            const confirmButton = document.getElementById('ivrConfirmCancelFollowupBtn');
+            const messageEl = document.getElementById('ivrCancelFollowupModalMessage');
+
+            if (!modalEl || !confirmButton) return;
+
+            const modal = new bootstrap.Modal(modalEl);
+            let pendingForm = null;
+
+            document.querySelectorAll('.ivr-cancel-followup-form').forEach((form) => {
+                form.addEventListener('submit', function (event) {
+                    if (form.dataset.confirmed === '1') {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    pendingForm = form;
+
+                    if (messageEl) {
+                        const customerName = form.dataset.customerName || 'this customer';
+                        messageEl.textContent = `Cancel the scheduled follow-up for ${customerName}?`;
+                    }
+
+                    modal.show();
+                });
+            });
+
+            confirmButton.addEventListener('click', function () {
+                if (!pendingForm) return;
+
+                pendingForm.dataset.confirmed = '1';
+                modal.hide();
+                pendingForm.submit();
+            });
+
+            modalEl.addEventListener('hidden.bs.modal', function () {
+                if (pendingForm && pendingForm.dataset.confirmed !== '1') {
+                    pendingForm = null;
+                }
+            });
+        })();
+
+        (function () {
             const agentModal = document.getElementById('ivrAgentModal');
             const agentForm = document.getElementById('ivrAgentForm');
             const userSelect = document.getElementById('ivrAgentUser');
@@ -2861,52 +3257,59 @@
             const maxOpenInput = document.getElementById('ivrAgentMaxOpen');
             const availableInput = document.getElementById('ivrAgentIsAvailable');
             const submitButton = agentForm?.querySelector('button[type="submit"]');
+            const agentTable = agentModal?.querySelector('table');
 
             function resetAgentForm() {
+                if (!agentForm) return;
+
                 agentForm.reset();
                 priorityInput.value = 100;
                 maxOpenInput.value = 10;
                 availableInput.checked = true;
+                agentModal?.querySelectorAll('.ivr-agent-row.is-editing').forEach((row) => row.classList.remove('is-editing'));
                 if (submitButton) {
                     submitButton.textContent = 'Save Executive';
                 }
             }
 
-            document.querySelectorAll('.ivr-agent-edit-btn').forEach((button) => {
-                button.addEventListener('click', function () {
-                    const row = button.closest('tr');
-                    if (!row) return;
+            agentTable?.addEventListener('click', function (event) {
+                const button = event.target.closest('.ivr-agent-edit-btn');
 
-                    const userId = row.dataset.userId;
-                    const executiveNumber = row.dataset.executiveNumber ?? '';
-                    const priority = row.dataset.priority ?? '100';
-                    const maxOpen = row.dataset.maxOpen ?? '10';
-                    const available = row.dataset.available === '1';
+                if (!button) return;
 
-                    if (userSelect) {
-                        userSelect.value = userId;
-                    }
-                    if (executiveInput) {
-                        executiveInput.value = executiveNumber;
-                    }
-                    if (priorityInput) {
-                        priorityInput.value = priority;
-                    }
-                    if (maxOpenInput) {
-                        maxOpenInput.value = maxOpen;
-                    }
-                    if (availableInput) {
-                        availableInput.checked = available;
-                    }
-                    if (submitButton) {
-                        submitButton.textContent = 'Update Executive';
-                    }
+                const row = button.closest('tr');
+                if (!row) return;
 
-                    if (agentModal) {
-                        const modal = new bootstrap.Modal(agentModal);
-                        modal.show();
-                    }
-                });
+                const userId = row.dataset.userId;
+                const executiveNumber = row.dataset.executiveNumber ?? '';
+                const priority = row.dataset.priority ?? '100';
+                const maxOpen = row.dataset.maxOpen ?? '10';
+                const available = row.dataset.available === '1';
+
+                agentModal?.querySelectorAll('.ivr-agent-row.is-editing').forEach((item) => item.classList.remove('is-editing'));
+                row.classList.add('is-editing');
+
+                if (userSelect) {
+                    userSelect.value = userId;
+                    userSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (executiveInput) {
+                    executiveInput.value = executiveNumber;
+                    executiveInput.focus();
+                    executiveInput.select();
+                }
+                if (priorityInput) {
+                    priorityInput.value = priority;
+                }
+                if (maxOpenInput) {
+                    maxOpenInput.value = maxOpen;
+                }
+                if (availableInput) {
+                    availableInput.checked = available;
+                }
+                if (submitButton) {
+                    submitButton.textContent = 'Update Executive';
+                }
             });
 
             if (agentModal) {
@@ -2925,10 +3328,8 @@
             const summaryContainer = document.getElementById('ivrQueueSummary');
             const banner = document.getElementById('ivrQueueUpdateBanner');
 
-            if (!summaryContainer) return;
-
             const pollUrl = window.location.href;
-            let lastSummary = null;
+            let lastSnapshot = @json($refreshSnapshot ?? null);
             let reloadPending = false;
             let polling = false;
             let pollTimer = null;
@@ -2963,13 +3364,19 @@
                     .then((data) => {
                         if (!data || !data.summary_html) return;
 
-                        summaryContainer.innerHTML = data.summary_html;
+                        if (summaryContainer) {
+                            summaryContainer.innerHTML = data.summary_html;
+                        }
 
-                        const snapshot = JSON.stringify(data.summary);
-                        if (lastSummary !== null && snapshot !== lastSummary) {
+                        const snapshot = data.refresh_snapshot || JSON.stringify({
+                            summary: data.summary,
+                            queue: data.queue_snapshot,
+                        });
+
+                        if (lastSnapshot !== null && snapshot !== lastSnapshot) {
                             reloadPending = true;
                         }
-                        lastSummary = snapshot;
+                        lastSnapshot = snapshot;
 
                         if (reloadPending) attemptReload();
                     })

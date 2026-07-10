@@ -703,7 +703,6 @@
         $canViewLeads = user_can('leads.view');
         $canCreateLeads = user_can('leads.create');
         $canViewIvrLeads = user_can(['leads.ivr.view', 'leads.view']);
-        $ivrCurrentStatus = request()->routeIs('ecommerce.calling-queue') ? request()->query('status') : null;
         $canViewSupport = user_can(['support.view']);
         $canManageSupportStaff = user_can('support.staff.manage');
         $canViewShopifyLeads = user_can(['leads.shopify.view', 'leads.view']);
@@ -1262,9 +1261,7 @@
                                             class="ti ti-headset fs-16 me-2"></i><span>IVR Calling</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        <li><a class="{{ $ivrCurrentStatus === 'answered' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'answered', 'assigned_to' => request()->query('assigned_to')])) }}">Call answered</a></li>
-                                        <li><a class="{{ $ivrCurrentStatus === 'history' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'history', 'assigned_to' => request()->query('assigned_to')])) }}">Call History</a></li>
-                                        <li><a class="{{ $ivrCurrentStatus === 'follow_up' ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['status' => 'follow_up', 'assigned_to' => request()->query('assigned_to')])) }}">Follow up</a></li>
+                                        <li><a class="{{ request()->routeIs('ecommerce.calling-queue') ? 'active' : '' }}" href="{{ route('ecommerce.calling-queue', array_filter(['assigned_to' => request()->query('assigned_to')])) }}">Calls Workspace</a></li>
                                     </ul>
                                 </li>
                                 @endif

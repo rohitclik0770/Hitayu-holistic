@@ -19,7 +19,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -36,16 +35,19 @@ class IvrCallingController extends Controller
         // (relation-heavy) call list, so short-circuit here to keep each poll cheap.
         if ($request->ajax()) {
             $summary = $queueFilter->queueSummary($filters, $staffDataScope, $executiveUsers->pluck('id'));
+            $queueSnapshot = $this->queueSnapshot($queueFilter, $filters, $staffDataScope);
 
             return response()->json([
                 'summary' => $summary,
                 'summary_html' => view('admin.ivr.partials.queue-summary-cards', ['summary' => $summary])->render(),
+                'queue_snapshot' => $queueSnapshot,
+                'refresh_snapshot' => $this->refreshSnapshot($summary, $queueSnapshot),
             ]);
         }
 
         // Fetch only the latest call per customer number so we don't list multiple rows
-        // for the same phone number. We first compute the latest ids per customer_number
-        // using the filtered base query, then load those calls with relations.
+        // for the same phone number. Latest is based on call time, falling back to
+        // created_at when the IVR provider did not send started_at.
         $baseQuery = $queueFilter->filteredCallsQuery($filters, $staffDataScope);
 
         $callsQuery = $baseQuery->with([
@@ -67,11 +69,16 @@ class IvrCallingController extends Controller
             // Normalize phone formatting by removing +, spaces and dashes, then
             // group by the last 10 digits so different formats of the same number
             // are treated as the same customer number.
-            $phoneExpr = "SUBSTR(REPLACE(REPLACE(REPLACE(COALESCE(customer_number, ''), '+', ''), '-', ''), ' ', ''), -10)";
-
             $latestIds = (clone $baseQuery)
-                ->selectRaw('MAX(id) as id')
-                ->groupBy(DB::raw($phoneExpr))
+                ->orderByRaw('COALESCE(started_at, created_at) DESC')
+                ->orderByDesc('id')
+                ->get(['id', 'customer_number'])
+                ->unique(function (IvrCall $call): string {
+                    $normalized = preg_replace('/\D/', '', (string) $call->customer_number) ?? '';
+                    $last10 = substr($normalized, -10);
+
+                    return $last10 !== '' ? $last10 : 'call-'.$call->id;
+                })
                 ->pluck('id')
                 ->all();
 
@@ -79,10 +86,17 @@ class IvrCallingController extends Controller
         }
 
         $calls = $callsQuery
-            ->orderByDesc('started_at')
+            ->orderByRaw('COALESCE(started_at, created_at) DESC')
             ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
+
+        $summary = $queueFilter->queueSummary($filters, $staffDataScope, $executiveUsers->pluck('id'));
+        $workspaceSummary = $queueFilter->queueSummary($this->withoutDateFilters($filters), $staffDataScope, $executiveUsers->pluck('id'));
+        if ($filters['status'] === 'follow_up' && ($filters['date_from'] !== '' || $filters['date_to'] !== '')) {
+            $workspaceSummary['follow_up'] = $summary['follow_up'] ?? 0;
+        }
+        $queueSnapshot = $this->queueSnapshot($queueFilter, $filters, $staffDataScope);
 
         return view('admin.ivr.index', [
             'calls' => $calls,
@@ -92,7 +106,9 @@ class IvrCallingController extends Controller
                 ->orderBy('priority')
                 ->get(),
             'users' => $executiveUsers,
-            'summary' => $queueFilter->queueSummary($filters, $staffDataScope, $executiveUsers->pluck('id')),
+            'summary' => $summary,
+            'workspaceSummary' => $workspaceSummary,
+            'refreshSnapshot' => $this->refreshSnapshot($summary, $queueSnapshot),
             'productCatalog' => $pageOptions->productCatalog(),
             'customerOptions' => $pageOptions->customerOptions($staffDataScope),
             'filters' => $filters,
@@ -141,7 +157,7 @@ class IvrCallingController extends Controller
         $data = $request->validated();
         $permission = match ($data['action']) {
             'pay_now', 'partial_payment', 'pay_later' => 'orders.verify',
-            'follow_up' => 'leads.followups.manage',
+            'follow_up', 'cancel_follow_up' => 'leads.followups.manage',
             'cancel' => 'leads.cancel',
             default => 'leads.edit',
         };
@@ -157,6 +173,7 @@ class IvrCallingController extends Controller
             'partial_payment' => 'PayU partial payment link generated.',
             'pay_later' => 'Order marked as pay later.',
             'follow_up' => 'Follow-up saved successfully.',
+            'follow_up_cancelled' => 'Follow-up cancelled successfully.',
             'cancel' => 'Cancellation remarks saved successfully.',
             default => 'Call action saved successfully.',
         };
@@ -173,6 +190,39 @@ class IvrCallingController extends Controller
             ->whereHas('roles', fn (Builder $roleQuery): Builder => $roleQuery->where('name', 'ivr_staff'))
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
+    }
+
+    private function withoutDateFilters(array $filters): array
+    {
+        return array_merge($filters, [
+            'date_from' => '',
+            'date_to' => '',
+        ]);
+    }
+
+    private function queueSnapshot(IvrCallQueueFilterService $queueFilter, array $filters, StaffDataScopeService $staffDataScope): array
+    {
+        $state = (clone $queueFilter->filteredCallsQuery($filters, $staffDataScope))
+            ->selectRaw('COUNT(*) as total_calls')
+            ->selectRaw('MAX(id) as latest_id')
+            ->selectRaw('MAX(COALESCE(started_at, created_at)) as latest_call_at')
+            ->selectRaw('MAX(COALESCE(updated_at, created_at)) as latest_updated_at')
+            ->first();
+
+        return [
+            'total_calls' => (int) ($state?->total_calls ?? 0),
+            'latest_id' => (int) ($state?->latest_id ?? 0),
+            'latest_call_at' => (string) ($state?->latest_call_at ?? ''),
+            'latest_updated_at' => (string) ($state?->latest_updated_at ?? ''),
+        ];
+    }
+
+    private function refreshSnapshot(array $summary, array $queueSnapshot): string
+    {
+        return md5(json_encode([
+            'summary' => $summary,
+            'queue' => $queueSnapshot,
+        ], JSON_THROW_ON_ERROR));
     }
 
     public function callDetail(Request $request, IvrCall $ivrCall)

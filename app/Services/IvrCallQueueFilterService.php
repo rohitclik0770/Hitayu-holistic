@@ -64,10 +64,26 @@ class IvrCallQueueFilterService
             ->whereDoesntHave('supportTicket')
             ->when(! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
             ->when($filters['assigned_to'] !== '' && $visibleUserIds->contains((int) $filters['assigned_to']), fn (Builder $query): Builder => $query->where('assigned_to', (int) $filters['assigned_to']))
-            ->when($filters['date_from'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '>=', $filters['date_from']))
-            ->when($filters['date_to'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '<=', $filters['date_to']))
+            ->when($filters['status'] === 'follow_up' && ($filters['date_from'] !== '' || $filters['date_to'] !== ''), fn (Builder $query): Builder => $this->applyFollowUpDateFilter($query, $filters))
+            ->when($filters['status'] !== 'follow_up' && $filters['date_from'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '>=', $filters['date_from']))
+            ->when($filters['status'] !== 'follow_up' && $filters['date_to'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '<=', $filters['date_to']))
             ->when($filters['status'] !== '', fn (Builder $query): Builder => $this->applyCallStatusFilter($query, $filters['status']))
             ->when(($filters['search'] ?? '') !== '', fn (Builder $query): Builder => $this->applySearchFilter($query, $filters['search']));
+    }
+
+    /**
+     * @param  Builder<IvrCall>  $query
+     * @param  array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}  $filters
+     * @return Builder<IvrCall>
+     */
+    private function applyFollowUpDateFilter(Builder $query, array $filters): Builder
+    {
+        return $query->whereHas('actions', function (Builder $action) use ($filters): Builder {
+            return $action
+                ->where('action', 'follow_up')
+                ->when($filters['date_from'] !== '', fn (Builder $query): Builder => $query->whereDate('followup_at', '>=', $filters['date_from']))
+                ->when($filters['date_to'] !== '', fn (Builder $query): Builder => $query->whereDate('followup_at', '<=', $filters['date_to']));
+        });
     }
 
     /**
@@ -163,6 +179,7 @@ class IvrCallQueueFilterService
         // currently selected status filter (it would otherwise intersect with every
         // bucket and make most cards read 0) while still respecting executive/date filters.
         $calls = $this->filteredCallsQuery(['status' => ''] + $filters, $staffDataScope);
+        $followUpCalls = $this->filteredCallsQuery(array_merge($filters, ['status' => 'follow_up']), $staffDataScope);
         $actionCount = fn (array|string $actions): int => (clone $calls)
             ->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', (array) $actions))
             ->count();
@@ -172,6 +189,12 @@ class IvrCallQueueFilterService
             'missed' => (clone $calls)->whereIn('status', $this->missedCallStatuses())->count(),
             'answered' => (clone $calls)->whereIn('status', $this->answeredCallStatuses())->count(),
             'handled' => (clone $calls)->whereNotNull('handled_at')->count(),
+            'history' => (clone $calls)->where(function (Builder $query): void {
+                $query->whereNotNull('assigned_to')
+                    ->orWhereNotNull('handled_at')
+                    ->orWhereNotNull('ended_at')
+                    ->orWhereIn('status', $this->terminalCallStatuses());
+            })->count(),
             'not_handled' => (clone $calls)->whereNotNull('assigned_to')->whereNull('handled_at')->count(),
             'payment_pending' => (clone $calls)->whereHas('order', fn (Builder $order): Builder => $order->where('payment_status', PaymentStatus::Pending->value))->count(),
             'pay_later' => $actionCount('pay_later'),
@@ -179,7 +202,7 @@ class IvrCallQueueFilterService
                 ->whereRaw('(SELECT IFNULL(SUM(amount), 0) FROM payments WHERE payments.order_id = orders.id) < orders.grand_total')
             )->count(),
             'payment_link_generated' => (clone $calls)->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', ['pay_now', 'partial_payment'])->whereNotNull('payment_link_id'))->count(),
-            'follow_up' => $actionCount('follow_up'),
+            'follow_up' => (clone $followUpCalls)->count(),
             'cancelled' => (clone $calls)->where(function (Builder $query): void {
                 $query
                     ->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'cancel'))

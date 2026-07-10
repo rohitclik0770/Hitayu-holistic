@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\EcommerceChannel;
+use App\Models\IvrCallAction;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
@@ -165,6 +166,38 @@ class ChannelDashboardTest extends TestCase
         $this->assertStringContainsString('90s', $response->json('html'));
     }
 
+    public function test_ivr_dashboard_follow_up_stat_uses_scheduled_follow_up_date(): void
+    {
+        $user = $this->crmAdminUser();
+        $agent = User::factory()->create(['name' => 'Followup Agent']);
+        IvrAgentProfile::create([
+            'user_id' => $agent->id,
+            'executive_number' => '9876543210',
+            'is_available' => true,
+        ]);
+        $call = IvrCall::create([
+            'call_reference' => 'CALL-DASH-FOLLOW-UP',
+            'assigned_to' => $agent->id,
+            'status' => 'answered',
+            'started_at' => now()->subDays(3),
+        ]);
+
+        IvrCallAction::create([
+            'ivr_call_id' => $call->id,
+            'user_id' => $user->id,
+            'action' => 'follow_up',
+            'followup_at' => now(),
+            'remarks' => 'Dashboard should count this today.',
+            'created_at' => now()->subDay(),
+            'updated_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ivr.dashboard'))
+            ->assertOk()
+            ->assertSeeInOrder(['Follow-ups', '1']);
+    }
+
     public function test_ivr_calls_ajax_poll_returns_summary_without_full_page(): void
     {
         $user = $this->crmAdminUser();
@@ -184,7 +217,7 @@ class ChannelDashboardTest extends TestCase
         $response = $this->actingAs($user)
             ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()
-            ->assertJsonStructure(['summary', 'summary_html']);
+            ->assertJsonStructure(['summary', 'summary_html', 'queue_snapshot', 'refresh_snapshot']);
 
         $this->assertSame(1, $response->json('summary.answered'));
         $this->assertStringContainsString('Answered', $response->json('summary_html'));
@@ -275,8 +308,107 @@ class ChannelDashboardTest extends TestCase
         $this->assertSame(1, $summary['not_handled']);
     }
 
+    public function test_follow_up_queue_shows_latest_follow_up_context(): void
+    {
+        $user = $this->crmAdminUser();
+        $followupAt = now()->setTime(11, 30);
+        $call = IvrCall::create([
+            'call_reference' => 'CALL-FOLLOW-UP-CONTEXT',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919876543219',
+            'started_at' => now()->subDays(3),
+        ]);
+
+        IvrCallAction::create([
+            'ivr_call_id' => $call->id,
+            'user_id' => $user->id,
+            'action' => 'follow_up',
+            'followup_at' => $followupAt,
+            'remarks' => 'Customer asked for a callback after checking payment approval.',
+        ]);
+        $futureCall = IvrCall::create([
+            'call_reference' => 'CALL-FUTURE-FOLLOW-UP',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919876543220',
+            'started_at' => now()->subDays(2),
+        ]);
+        IvrCallAction::create([
+            'ivr_call_id' => $futureCall->id,
+            'user_id' => $user->id,
+            'action' => 'follow_up',
+            'followup_at' => now()->addDay(),
+            'remarks' => 'Future follow-up should not be in today list.',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue', [
+                'status' => 'follow_up',
+                'date_from' => now()->toDateString(),
+                'date_to' => now()->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertSeeInOrder(['Call Answered', '2', 'Missed Calls', '0', 'Follow Up', '1'])
+            ->assertSee('Follow-up Brief')
+            ->assertSee($followupAt->timezone(config('app.timezone'))->format('d M Y, h:i A'))
+            ->assertSee('Customer asked for a callback after checking payment approval.')
+            ->assertDontSee('Future follow-up should not be in today list.');
+    }
+
+    public function test_existing_ivr_follow_up_can_be_updated_or_cancelled(): void
+    {
+        $user = $this->crmAdminUser();
+        $call = IvrCall::create([
+            'call_reference' => 'CALL-FOLLOW-UP-EDIT',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919876543221',
+            'started_at' => now()->subDay(),
+        ]);
+        $followUp = IvrCallAction::create([
+            'ivr_call_id' => $call->id,
+            'user_id' => $user->id,
+            'action' => 'follow_up',
+            'followup_at' => now()->setTime(10, 0),
+            'remarks' => 'Old follow-up note.',
+        ]);
+        $updatedAt = now()->addDay()->setTime(15, 45);
+
+        $this->actingAs($user)
+            ->post(route('ivr.calls.actions.store', $call), [
+                'action' => 'follow_up',
+                'followup_action_id' => $followUp->id,
+                'lead_type' => 'inquiry',
+                'followup_at' => $updatedAt->format('Y-m-d H:i:s'),
+                'remarks' => 'Updated follow-up note.',
+            ])
+            ->assertRedirect();
+
+        $followUp->refresh();
+        $this->assertSame('follow_up', $followUp->action);
+        $this->assertSame('Updated follow-up note.', $followUp->remarks);
+        $this->assertTrue($followUp->followup_at->equalTo($updatedAt));
+
+        $this->actingAs($user)
+            ->post(route('ivr.calls.actions.store', $call), [
+                'action' => 'cancel_follow_up',
+                'followup_action_id' => $followUp->id,
+                'lead_type' => 'inquiry',
+                'remarks' => 'Follow-up cancelled.',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('follow_up_cancelled', $followUp->refresh()->action);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue', ['status' => 'follow_up']))
+            ->assertOk()
+            ->assertDontSee('CALL-FOLLOW-UP-EDIT');
+    }
+
     /**
-     * The sidebar's "Call answered", "Call History" and "Follow up" links all
+     * The workspace's "Call answered", "Missed Calls" and "Follow up" links all
      * resolve to this same route/controller/view, differing only by the `status`
      * query param, so the live-update AJAX contract must hold for each tab.
      */
@@ -291,7 +423,7 @@ class ChannelDashboardTest extends TestCase
             'started_at' => now(),
         ]);
 
-        foreach (['answered', 'history', 'follow_up'] as $status) {
+        foreach (['answered', 'missed', 'follow_up'] as $status) {
             $this->actingAs($user)
                 ->get(route('ecommerce.calling-queue', ['status' => $status]), ['X-Requested-With' => 'XMLHttpRequest'])
                 ->assertOk()

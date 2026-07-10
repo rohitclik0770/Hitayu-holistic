@@ -30,7 +30,7 @@ class IvrDashboardService
                 'total_agents' => (clone $executives)->count(),
                 'pay_now' => $this->todayActions('pay_now'),
                 'pay_later' => $this->todayActions('pay_later'),
-                'follow_ups' => $this->todayActions('follow_up'),
+                'follow_ups' => $this->todayFollowUps(),
                 'cancelled' => $this->todayActions('cancel'),
             ],
             'agents' => (clone $executives)
@@ -42,7 +42,6 @@ class IvrDashboardService
             'executiveStats' => (clone $executives)
                 ->with('user')
                 ->withCount([
-                    'calls as open_calls_count' => fn ($query) => $query->whereNull('handled_at'),
                     'calls as answered_calls_count' => fn ($query) => $query
                         ->whereDate('started_at', today())
                         ->whereIn('status', ['answered', 'completed', 'connected']),
@@ -81,6 +80,15 @@ class IvrDashboardService
         return IvrCallAction::query()
             ->where('action', $action)
             ->whereDate('created_at', today())
+            ->whereHas('ivrCall', fn (Builder $query): Builder => $query->whereIn('assigned_to', $this->staffDataScope->visibleUserIds()))
+            ->count();
+    }
+
+    private function todayFollowUps(): int
+    {
+        return IvrCallAction::query()
+            ->where('action', 'follow_up')
+            ->whereDate('followup_at', today())
             ->whereHas('ivrCall', fn (Builder $query): Builder => $query->whereIn('assigned_to', $this->staffDataScope->visibleUserIds()))
             ->count();
     }

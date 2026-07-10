@@ -19,7 +19,8 @@ class RecordIvrCallActionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'action' => ['required', Rule::in(['pay_now', 'partial_payment', 'pay_later', 'follow_up', 'cancel'])],
+            'action' => ['required', Rule::in(['pay_now', 'partial_payment', 'pay_later', 'follow_up', 'cancel', 'cancel_follow_up'])],
+            'followup_action_id' => ['nullable', 'integer', 'exists:ivr_call_actions,id'],
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
             'customer_name' => ['nullable', 'string', 'max:255'],
             'customer_email' => ['nullable', 'email', 'max:255'],
@@ -49,7 +50,7 @@ class RecordIvrCallActionRequest extends FormRequest
             'state' => ['nullable', 'string', 'max:100'],
             'country' => ['nullable', 'string', 'max:100'],
             'pincode' => ['nullable', 'string', 'max:20'],
-            'followup_at' => ['nullable', 'date'],
+            'followup_at' => ['nullable', 'required_if:action,follow_up', 'date'],
             'remarks' => ['required', 'string', 'max:2000'],
         ];
     }

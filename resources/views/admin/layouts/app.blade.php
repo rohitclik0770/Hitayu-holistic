@@ -14,27 +14,6 @@
             </div>
         </div>
 
-        <nav aria-label="breadcrumb" class="mb-3">
-            <ol class="breadcrumb mb-0">
-                {{-- <li class="breadcrumb-item"><a href="{{ route('erp.dashboard') }}">ERP</a></li> --}}
-                <li class="breadcrumb-item active" aria-current="page">@yield('page-title', 'Dashboard')</li>
-            </ol>
-        </nav>
-
-        @if (session('success'))
-            <div class="alert alert-success">{{ session('success') }}</div>
-        @endif
-
-        @if (session('error'))
-            <div class="alert alert-danger">{{ session('error') }}</div>
-        @endif
-
-        @if ($errors->any())
-            <div class="alert alert-danger">
-                {{ $errors->first() }}
-            </div>
-        @endif
-
         @yield('content')
     </div>
 </div>

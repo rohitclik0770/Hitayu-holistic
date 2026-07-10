@@ -70,7 +70,6 @@
                             <thead>
                                 <tr>
                                     <th>Executive</th>
-                                    <th class="text-end">Open</th>
                                     <th class="text-end">Answered</th>
                                     <th class="text-end">Missed</th>
                                     <th class="text-end">Handled</th>
@@ -91,7 +90,6 @@
                                                 </div>
                                             </div>
                                         </td>
-                                        <td class="text-end">{{ number_format($agent->open_calls_count) }}</td>
                                         <td class="text-end text-success fw-semibold">{{ number_format($agent->answered_calls_count) }}</td>
                                         <td class="text-end text-danger fw-semibold">{{ number_format($agent->missed_calls_count) }}</td>
                                         <td class="text-end">{{ number_format($agent->handled_calls_count) }}</td>
@@ -99,7 +97,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="6" class="text-center text-muted py-4">No IVR staff executives configured.</td>
+                                        <td colspan="5" class="text-center text-muted py-4">No IVR staff executives configured.</td>
                                     </tr>
                                 @endforelse
                             </tbody>

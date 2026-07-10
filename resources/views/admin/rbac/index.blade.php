@@ -104,7 +104,6 @@
                 <div class="um-stat-body">
                     <h4>{{ $roles->count() }}</h4>
                     <p>Roles</p>
-                    <small>{{ $systemRoleCount }} system-protected</small>
                 </div>
             </div>
         </div>
@@ -114,7 +113,6 @@
                 <div class="um-stat-body">
                     <h4>{{ $permissions->count() }}</h4>
                     <p>Permissions</p>
-                    <small>across {{ $moduleCount }} modules</small>
                 </div>
             </div>
         </div>
@@ -124,7 +122,6 @@
                 <div class="um-stat-body">
                     <h4>{{ $moduleCount }}</h4>
                     <p>Modules Covered</p>
-                    <small>governed from here</small>
                 </div>
             </div>
         </div>

@@ -159,6 +159,7 @@
 <!-- Custom JS -->
 <script data-cfasync="false" src="/admin/js/theme-colorpicker.js"></script>
 <script data-cfasync="false" src="/admin/js/script.js"></script>
+<script data-cfasync="false" src="/admin/js/address-autocomplete.js"></script>
 
 <!-- Rocket Loader Disabled due to script loading issues -->
 <!-- <script src="/admin/js/rocket-loader.min.js" data-cf-settings="4eb94832f85929b2ef942c65-|49" defer=""></script> -->

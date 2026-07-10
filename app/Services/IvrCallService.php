@@ -172,6 +172,51 @@ class IvrCallService
                 $order = $this->ivrOrderMutationService->cancel($order, (string) ($data['remarks'] ?? 'Cancelled from IVR.'));
             }
 
+            if ($action === 'follow_up' && ! empty($data['followup_action_id'])) {
+                $followUp = $call->actions()
+                    ->whereKey((int) $data['followup_action_id'])
+                    ->where('action', 'follow_up')
+                    ->firstOrFail();
+
+                $followUp->update([
+                    'user_id' => $user->id,
+                    'followup_at' => $data['followup_at'] ?? $followUp->followup_at,
+                    'remarks' => $data['remarks'] ?? $followUp->remarks,
+                    'payload' => Arr::except($data, ['_token']),
+                ]);
+
+                $call->update([
+                    'assigned_to' => $call->assigned_to ?: $user->id,
+                    'handled_at' => now(),
+                    'outcome' => 'follow_up',
+                    'remarks' => $data['remarks'] ?? null,
+                ]);
+
+                return $followUp->refresh();
+            }
+
+            if ($action === 'cancel_follow_up') {
+                $followUp = $call->actions()
+                    ->whereKey((int) ($data['followup_action_id'] ?? 0))
+                    ->where('action', 'follow_up')
+                    ->firstOrFail();
+
+                $followUp->update([
+                    'user_id' => $user->id,
+                    'action' => 'follow_up_cancelled',
+                    'remarks' => $data['remarks'] ?? 'Follow-up cancelled.',
+                    'payload' => Arr::except($data, ['_token']),
+                ]);
+
+                $call->update([
+                    'assigned_to' => $call->assigned_to ?: $user->id,
+                    'outcome' => 'follow_up_cancelled',
+                    'remarks' => $data['remarks'] ?? 'Follow-up cancelled.',
+                ]);
+
+                return $followUp->refresh();
+            }
+
             $call->update([
                 'customer_id' => $customer?->id,
                 'order_id' => $order?->id,
