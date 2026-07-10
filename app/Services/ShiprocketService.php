@@ -141,8 +141,7 @@ class ShiprocketService
         $address = $order->shippingAddress;
         $customer = $order->customer;
         $name = $this->nameParts($address?->name ?: $customer?->name ?: 'Customer');
-        $orderItems = $this->orderItemsPayload($order);
-        $shiprocketSubTotal = $this->shiprocketSubTotal($orderItems);
+        ['items' => $orderItems, 'sub_total' => $shiprocketSubTotal] = $this->orderItemsPayload($order);
 
         return [
             'order_id' => $this->shiprocketReference($order),
@@ -175,7 +174,7 @@ class ShiprocketService
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * @return array{items: list<array<string, mixed>>, sub_total: float}
      */
     private function orderItemsPayload(Order $order): array
     {
@@ -186,8 +185,9 @@ class ShiprocketService
         $discountAllocated = 0.0;
         $itemCount = $order->items->count();
         $usedSkus = [];
+        $subTotal = 0.0;
 
-        $items = $order->items->values()->map(function (OrderItem $item, int $index) use ($order, $rawLineDiscounts, $remainingOrderDiscount, &$discountAllocated, $itemCount, &$usedSkus): array {
+        $items = $order->items->values()->map(function (OrderItem $item, int $index) use ($order, $rawLineDiscounts, $remainingOrderDiscount, &$discountAllocated, $itemCount, &$usedSkus, &$subTotal): array {
             $variant = $item->productVariant;
             $product = $item->product;
             $gstRate = $this->nullableFloat(data_get($item->raw_payload, 'tax_percentage'))
@@ -212,14 +212,20 @@ class ShiprocketService
             }
 
             $sku = $this->uniqueOrderItemSku($item->sku ?: 'SKU-'.$item->id, $item->id, $usedSkus);
+            $lineDiscount = round(min($discount, $lineBaseTotal), 2);
+            $lineTaxAmount = round(max(0, $taxAmount), 2);
+
+            // Real rupee total for sub_total below — not derived from the 'tax' payload field, which is a percentage.
+            $subTotal += ($sellingPrice * $quantity) - $lineDiscount + $lineTaxAmount;
 
             return [
                 'name' => $item->name,
                 'sku' => $sku,
                 'units' => $quantity,
                 'selling_price' => $sellingPrice,
-                'discount' => round(min($discount, $lineBaseTotal), 2),
-                'tax' => round(max(0, $taxAmount), 2),
+                'discount' => $lineDiscount,
+                // Shiprocket's order_items.tax is "the tax percentage on the item" (e.g. 5, 12, 18), not a rupee amount.
+                'tax' => round(max(0, $gstRate), 2),
                 'hsn' => $this->stringValue(data_get($item->raw_payload, 'hsn'))
                     ?: $this->stringValue($variant?->hsn_code)
                     ?: $this->stringValue($product?->hsn_code),
@@ -227,18 +233,24 @@ class ShiprocketService
         })->values()->all();
 
         if ($items !== []) {
-            return $items;
+            return ['items' => $items, 'sub_total' => round($subTotal, 2)];
         }
 
-        return [[
-            'name' => 'Order '.$this->shiprocketReference($order),
-            'sku' => 'ORDER-'.$order->id,
-            'units' => 1,
-            'selling_price' => (float) $order->grand_total,
-            'discount' => 0,
-            'tax' => (float) $order->tax_total,
-            'hsn' => '',
-        ]];
+        $taxableBase = max(0, (float) $order->subtotal - (float) $order->discount_total);
+        $fallbackTaxRate = $taxableBase > 0 ? round(((float) $order->tax_total / $taxableBase) * 100, 2) : 0.0;
+
+        return [
+            'items' => [[
+                'name' => 'Order '.$this->shiprocketReference($order),
+                'sku' => 'ORDER-'.$order->id,
+                'units' => 1,
+                'selling_price' => (float) $order->grand_total,
+                'discount' => 0,
+                'tax' => $fallbackTaxRate,
+                'hsn' => '',
+            ]],
+            'sub_total' => (float) $order->grand_total,
+        ];
     }
 
     /**
@@ -268,19 +280,6 @@ class ShiprocketService
         $usedSkus[$unique] = true;
 
         return $unique;
-    }
-
-    /**
-     * @param  list<array<string, mixed>>  $items
-     */
-    private function shiprocketSubTotal(array $items): float
-    {
-        return round(array_reduce($items, function (float $total, array $item): float {
-            return $total
-                + (((float) $item['selling_price']) * max(1, (int) $item['units']))
-                - (float) $item['discount']
-                + (float) $item['tax'];
-        }, 0.0), 2);
     }
 
     private function shiprocketSellingPrice(float $unitPrice, float $gstRate, bool $taxIncluded): float
@@ -485,17 +484,9 @@ class ShiprocketService
 
     private function shiprocketOrderDiscount(Order $order): float
     {
-        // Shiprocket's order-level "total_discount" is used here to represent the amount
-        // already collected from the customer (e.g. a partial prepaid amount before the
-        // COD balance handoff), so the COD collection agent doesn't re-collect it. The
-        // merchandise discount itself is already carried per-line-item in order_items[].discount.
-        //
-        // NOTE: Shiprocket's UI labels this field "Discount" on the order summary, which
-        // reads as a merchandise discount rather than an advance payment. We keep this
-        // value as-is (see orderComment()) because we have not confirmed whether removing
-        // it would change the "Amount to be Collected" shown to the delivery agent — do not
-        // change this without verifying that behaviour with Shiprocket first.
-        return round(max(0, (float) data_get($order->raw_payload, 'partial_paid_amount', 0.0)), 2);
+        // Merchandise discount is already carried per line item; a partial/advance payment is
+        // not a discount, so total_discount stays 0 (advance is noted via orderComment() instead).
+        return 0.0;
     }
 
     private function orderComment(Order $order): string

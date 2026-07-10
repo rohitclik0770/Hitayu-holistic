@@ -893,7 +893,7 @@ class OrderPageArchitectureTest extends TestCase
             && data_get($request['order_items'], '0.hsn') === '30049011'
             && (float) data_get($request['order_items'], '0.selling_price') === 1331.43
             && (float) data_get($request['order_items'], '0.discount') === 133.14
-            && (float) data_get($request['order_items'], '0.tax') === 59.91);
+            && (float) data_get($request['order_items'], '0.tax') === 5.0);
 
         $this->postJson(route('api.webhooks.shiprocket.tracking'), [
             'awb' => 'IVR-AWB-2525',

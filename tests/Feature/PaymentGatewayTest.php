@@ -449,7 +449,8 @@ class PaymentGatewayTest extends TestCase
         $this->assertSame(OrderStatus::ShipmentCreated, $order->status);
         Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
             && $request['payment_method'] === 'COD'
-            && (float) $request['total_discount'] === 299.0
+            && (float) $request['total_discount'] === 0.0
+            && str_contains((string) $request['comment'], 'Advance paid: Rs.299')
             && ! isset($request['cod_amount']));
 
         $event = PaymentWebhookEvent::create([
