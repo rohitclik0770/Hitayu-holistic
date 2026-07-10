@@ -185,8 +185,9 @@ class ShiprocketService
         $remainingOrderDiscount = max(0, $discountTotal - $rawLineDiscounts->sum());
         $discountAllocated = 0.0;
         $itemCount = $order->items->count();
+        $usedSkus = [];
 
-        $items = $order->items->values()->map(function (OrderItem $item, int $index) use ($order, $rawLineDiscounts, $remainingOrderDiscount, &$discountAllocated, $itemCount): array {
+        $items = $order->items->values()->map(function (OrderItem $item, int $index) use ($order, $rawLineDiscounts, $remainingOrderDiscount, &$discountAllocated, $itemCount, &$usedSkus): array {
             $variant = $item->productVariant;
             $product = $item->product;
             $gstRate = $this->nullableFloat(data_get($item->raw_payload, 'tax_percentage'))
@@ -210,9 +211,11 @@ class ShiprocketService
                     : round(($taxableAmount * $gstRate) / 100, 2);
             }
 
+            $sku = $this->uniqueOrderItemSku($item->sku ?: 'SKU-'.$item->id, $item->id, $usedSkus);
+
             return [
                 'name' => $item->name,
-                'sku' => $item->sku ?: 'SKU-'.$item->id,
+                'sku' => $sku,
                 'units' => $quantity,
                 'selling_price' => $sellingPrice,
                 'discount' => round(min($discount, $lineBaseTotal), 2),
@@ -236,6 +239,35 @@ class ShiprocketService
             'tax' => (float) $order->tax_total,
             'hsn' => '',
         ]];
+    }
+
+    /**
+     * Shiprocket rejects an order payload when two line items carry the same SKU.
+     * Keep the first SKU unchanged, then suffix later duplicates with the CRM item id.
+     *
+     * @param  array<string, true>  $usedSkus
+     */
+    private function uniqueOrderItemSku(string $sku, int $itemId, array &$usedSkus): string
+    {
+        $sku = trim($sku) !== '' ? trim($sku) : 'SKU-'.$itemId;
+
+        if (! isset($usedSkus[$sku])) {
+            $usedSkus[$sku] = true;
+
+            return $sku;
+        }
+
+        $unique = str($sku.'-'.$itemId)->limit(50, '')->toString();
+        $counter = 2;
+
+        while (isset($usedSkus[$unique])) {
+            $unique = str($sku.'-'.$itemId.'-'.$counter)->limit(50, '')->toString();
+            $counter++;
+        }
+
+        $usedSkus[$unique] = true;
+
+        return $unique;
     }
 
     /**

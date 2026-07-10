@@ -7,9 +7,11 @@ use App\Enums\PaymentStatus;
 use App\Jobs\ProcessPaymentWebhookJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\Customer;
+use App\Models\CustomerAddress;
 use App\Models\IvrCall;
 use App\Models\NotificationLog;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\PaymentLink;
 use App\Models\PaymentWebhookEvent;
 use App\Models\User;
@@ -18,6 +20,7 @@ use App\Services\IvrCallService;
 use App\Services\NotificationService;
 use App\Services\OrderActionService;
 use App\Services\PaymentGatewayService;
+use App\Services\ShiprocketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -440,6 +443,81 @@ class PaymentGatewayTest extends TestCase
             'shipment_id' => '36363636',
         ]);
         $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
+    }
+
+    public function test_shiprocket_payload_makes_repeated_order_item_skus_unique(): void
+    {
+        config([
+            'services.shiprocket.base_url' => 'https://shiprocket.test/v1/external',
+            'services.shiprocket.email' => 'api@example.com',
+            'services.shiprocket.password' => 'secret',
+            'services.shiprocket.pickup_location' => 'Home',
+            'services.shiprocket.create_orders_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 45454545,
+                'shipment_id' => 46464646,
+                'status' => 'NEW',
+                'status_code' => 1,
+            ]),
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'Duplicate SKU Customer',
+            'email' => 'duplicate-sku@example.com',
+            'phone' => '+919810244068',
+        ]);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'type' => 'shipping',
+            'name' => 'Duplicate SKU Customer',
+            'phone' => '+919810244068',
+            'address1' => 'MG Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411001',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
+            'order_number' => 'DUP-SKU-ORDER',
+            'subtotal' => 200,
+            'grand_total' => 200,
+            'currency' => 'INR',
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'sku' => 'DUP-SKU',
+            'name' => 'Duplicate SKU A',
+            'quantity' => 1,
+            'unit_price' => 100,
+            'line_total' => 100,
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'sku' => 'DUP-SKU',
+            'name' => 'Duplicate SKU B',
+            'quantity' => 1,
+            'unit_price' => 100,
+            'line_total' => 100,
+        ]);
+
+        app(ShiprocketService::class)->createShipmentHandoff($order);
+
+        Http::assertSent(function ($request): bool {
+            if ($request->url() !== 'https://shiprocket.test/v1/external/orders/create/adhoc') {
+                return false;
+            }
+
+            $skus = collect($request['order_items'])->pluck('sku');
+
+            return $skus->count() === 2 && $skus->unique()->count() === 2 && $skus->contains('DUP-SKU');
+        });
     }
 
     public function test_notification_job_sends_payment_link_email_with_laravel_mailer(): void
