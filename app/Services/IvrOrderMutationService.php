@@ -101,6 +101,10 @@ class IvrOrderMutationService
         ]);
 
         if ($action === 'partial_payment') {
+            if (! $this->hasUsableShippingAddress($order)) {
+                throw new InvalidArgumentException('Add a shipping address for this order before generating a partial payment link, so it can be handed off to Shiprocket.');
+            }
+
             $rawPayload['partial_payment_requested_amount'] = $linkAmount;
             $rawPayload['partial_paid_amount'] = $linkAmount;
             $rawPayload['balance_amount'] = max(0, $total - $linkAmount);
@@ -121,6 +125,10 @@ class IvrOrderMutationService
 
         $shipment = $this->shiprocketService->createShipmentHandoff($order);
 
+        if (! $shipment->shiprocket_order_id && ! $shipment->shipment_id) {
+            throw new InvalidArgumentException('Shiprocket handoff failed: '.($shipment->sync_error ?: 'Unknown error.'));
+        }
+
         return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::ShipmentCreated, 'IVR partial payment link generated. Shiprocket handoff created for COD balance.', [
             'action' => 'ivr_partial_payment_shiprocket_handoff',
             'payment_link_id' => $paymentLink->id,
@@ -130,6 +138,15 @@ class IvrOrderMutationService
             'shiprocket_order_id' => $shipment->shiprocket_order_id,
             'shiprocket_shipment_id' => $shipment->shipment_id,
         ]);
+    }
+
+    private function hasUsableShippingAddress(Order $order): bool
+    {
+        $address = $order->shippingAddress ?: $order->loadMissing('shippingAddress')->shippingAddress;
+
+        return $address instanceof CustomerAddress
+            && trim((string) $address->address1) !== ''
+            && trim((string) $address->pincode) !== '';
     }
 
     public function cancel(Order $order, string $remarks): Order

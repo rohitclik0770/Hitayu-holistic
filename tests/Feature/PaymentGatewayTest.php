@@ -221,8 +221,20 @@ class PaymentGatewayTest extends TestCase
             'email' => 'ivr@example.com',
             'phone' => '+919810244068',
         ]);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'type' => 'shipping',
+            'name' => 'IVR Customer',
+            'phone' => '+919810244068',
+            'address1' => 'MG Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411001',
+        ]);
         $order = Order::factory()->create([
             'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
             'grand_total' => 999.00,
             'currency' => 'INR',
         ]);
@@ -392,8 +404,20 @@ class PaymentGatewayTest extends TestCase
             'email' => 'partial-ivr@example.com',
             'phone' => '+919810244068',
         ]);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'type' => 'shipping',
+            'name' => 'IVR Partial Customer',
+            'phone' => '+919810244068',
+            'address1' => 'MG Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411001',
+        ]);
         $order = Order::factory()->create([
             'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
             'grand_total' => 999.00,
             'currency' => 'INR',
         ]);
@@ -443,6 +467,54 @@ class PaymentGatewayTest extends TestCase
             'shipment_id' => '36363636',
         ]);
         $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
+    }
+
+    public function test_ivr_partial_payment_is_blocked_without_a_shipping_address(): void
+    {
+        Queue::fake();
+        config([
+            'services.payment_provider' => 'cashfree',
+            'services.notifications.payment_links_enabled' => false,
+            'services.cashfree.app_id' => '',
+            'services.cashfree.secret_key' => '',
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'No Address Customer',
+            'email' => 'no-address@example.com',
+            'phone' => '+919810244068',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'grand_total' => 999.00,
+            'currency' => 'INR',
+        ]);
+        $call = IvrCall::create([
+            'customer_id' => $customer->id,
+            'order_id' => $order->id,
+            'provider' => 'exotel',
+            'call_reference' => 'CALL-PARTIAL-NO-ADDRESS',
+            'direction' => 'inbound',
+            'customer_number' => $customer->phone,
+            'status' => 'answered',
+            'started_at' => now(),
+        ]);
+
+        $user = User::factory()->create();
+
+        try {
+            app(IvrCallService::class)->recordAction($call, $user, [
+                'action' => 'partial_payment',
+                'amount' => 299.00,
+                'remarks' => 'Customer will pay partial now.',
+            ]);
+            $this->fail('Expected an InvalidArgumentException for a missing shipping address.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('Add a shipping address for this order before generating a partial payment link', $exception->getMessage());
+        }
+
+        $this->assertSame(PaymentStatus::Pending, $order->refresh()->payment_status);
+        $this->assertDatabaseMissing('shipments', ['order_id' => $order->id]);
     }
 
     public function test_shiprocket_payload_makes_repeated_order_item_skus_unique(): void
