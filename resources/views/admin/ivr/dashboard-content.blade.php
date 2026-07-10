@@ -142,8 +142,17 @@
                             <thead><tr><th>Customer</th><th>Agent</th><th>Status</th><th>Duration</th><th>Started</th></tr></thead>
                             <tbody>
                                 @forelse ($recentCalls as $call)
+                                    @php
+                                        $customerName = $call->customer?->name;
+                                        $customerPhone = $call->customer?->phone ?: $call->customer_number;
+                                    @endphp
                                     <tr>
-                                        <td><div class="fw-semibold">{{ $call->customer?->name ?? $call->customer_number ?? 'Unknown' }}</div></td>
+                                        <td>
+                                            <div class="fw-semibold">{{ $customerName ?: ($customerPhone ?: 'Unknown') }}</div>
+                                            @if ($customerName && $customerPhone)
+                                                <div class="text-muted small">{{ $customerPhone }}</div>
+                                            @endif
+                                        </td>
                                         <td>{{ $call->assignee?->name ?? 'Unassigned' }}</td>
                                         <td><span class="badge bg-primary-transparent text-primary">{{ str($call->status ?: 'received')->replace('_', ' ')->title() }}</span></td>
                                         <td>{{ number_format((int) $call->duration_seconds) }}s</td>

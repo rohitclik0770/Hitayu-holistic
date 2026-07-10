@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
 use App\Models\EcommerceChannel;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
@@ -113,8 +114,14 @@ class ChannelDashboardTest extends TestCase
             'executive_number' => '9876543210',
             'is_available' => true,
         ]);
+        $customer = Customer::create([
+            'name' => 'Recent Call Customer',
+            'phone' => '+919814354786',
+        ]);
         IvrCall::create([
             'call_reference' => 'CALL-1',
+            'customer_id' => $customer->id,
+            'customer_number' => $customer->phone,
             'assigned_to' => $agent->id,
             'status' => 'answered',
             'started_at' => now(),
@@ -126,6 +133,8 @@ class ChannelDashboardTest extends TestCase
             ->assertOk()
             ->assertSee('IVR Calling')
             ->assertSee('Call Agent')
+            ->assertSee('Recent Call Customer')
+            ->assertSee('+919814354786')
             ->assertSee('90s')
             ->assertSee('Recent Calls');
     }
