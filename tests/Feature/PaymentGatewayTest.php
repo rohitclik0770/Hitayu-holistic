@@ -391,7 +391,7 @@ class PaymentGatewayTest extends TestCase
             && $request['payment_method'] === 'Prepaid');
     }
 
-    public function test_ivr_partial_payment_creates_cod_shiprocket_handoff_when_link_is_generated(): void
+    public function test_ivr_partial_payment_waits_for_successful_payment_before_shiprocket_handoff(): void
     {
         Queue::fake();
         config([
@@ -457,20 +457,14 @@ class PaymentGatewayTest extends TestCase
 
         $paymentLink = $action->paymentLink;
 
-        $this->assertDatabaseHas('shipments', [
+        $this->assertDatabaseMissing('shipments', [
             'order_id' => $order->id,
-            'shiprocket_order_id' => '35353535',
-            'shipment_id' => '36363636',
         ]);
-        $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
-        $this->assertSame(OrderStatus::ShipmentCreated, $order->status);
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
-            && $request['payment_method'] === 'COD'
-            && (float) $request['sub_total'] === 700.00
-            && (float) $request['total_discount'] === 0.0
-            && str_contains((string) $request['comment'], 'Advance paid: Rs.299')
-            && str_contains((string) $request['comment'], 'Balance to collect (COD): Rs.700')
-            && ! isset($request['cod_amount']));
+        $this->assertSame(PaymentStatus::Pending, $order->refresh()->payment_status);
+        $this->assertSame(OrderStatus::PaymentPending, $order->status);
+        $this->assertSame(299.00, (float) data_get($order->raw_payload, 'partial_payment_requested_amount'));
+        $this->assertNull(data_get($order->raw_payload, 'partial_paid_amount'));
+        Http::assertNotSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc');
 
         $event = PaymentWebhookEvent::create([
             'provider' => 'cashfree',
@@ -487,6 +481,14 @@ class PaymentGatewayTest extends TestCase
             'shipment_id' => '36363636',
         ]);
         $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
+        $this->assertSame(OrderStatus::ShipmentCreated, $order->status);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && $request['payment_method'] === 'COD'
+            && (float) $request['sub_total'] === 700.00
+            && (float) $request['total_discount'] === 0.0
+            && str_contains((string) $request['comment'], 'Advance paid: Rs.299')
+            && str_contains((string) $request['comment'], 'Balance to collect (COD): Rs.700')
+            && ! isset($request['cod_amount']));
     }
 
     public function test_ivr_partial_payment_is_blocked_without_a_shipping_address(): void

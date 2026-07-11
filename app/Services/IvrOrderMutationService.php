@@ -102,42 +102,21 @@ class IvrOrderMutationService
 
         if ($action === 'partial_payment') {
             if (! $this->hasUsableShippingAddress($order)) {
-                throw new InvalidArgumentException('Add a shipping address for this order before generating a partial payment link, so it can be handed off to Shiprocket.');
+                throw new InvalidArgumentException('Add a shipping address for this order before generating a partial payment link.');
             }
 
             $rawPayload['partial_payment_requested_amount'] = $linkAmount;
-            $rawPayload['partial_paid_amount'] = $linkAmount;
             $rawPayload['balance_amount'] = max(0, $total - $linkAmount);
         }
 
         $order->forceFill([
-            'payment_status' => $action === 'partial_payment' ? PaymentStatus::Authorized : PaymentStatus::Pending,
+            'payment_status' => PaymentStatus::Pending,
             'status' => OrderStatus::PaymentPending,
             'notes' => $this->appendNote($order, 'Payment link generated from IVR: '.$remarks),
             'raw_payload' => $rawPayload,
         ])->save();
 
-        $order = $order->refresh();
-
-        if ($action !== 'partial_payment') {
-            return $order;
-        }
-
-        $shipment = $this->shiprocketService->createShipmentHandoff($order);
-
-        if (! $shipment->shiprocket_order_id && ! $shipment->shipment_id) {
-            throw new InvalidArgumentException('Shiprocket handoff failed: '.($shipment->sync_error ?: 'Unknown error.'));
-        }
-
-        return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::ShipmentCreated, 'IVR partial payment link generated. Shiprocket handoff created for COD balance.', [
-            'action' => 'ivr_partial_payment_shiprocket_handoff',
-            'payment_link_id' => $paymentLink->id,
-            'partial_amount' => $linkAmount,
-            'balance_amount' => max(0, $total - $linkAmount),
-            'shipment_id' => $shipment->id,
-            'shiprocket_order_id' => $shipment->shiprocket_order_id,
-            'shiprocket_shipment_id' => $shipment->shipment_id,
-        ]);
+        return $order->refresh();
     }
 
     private function hasUsableShippingAddress(Order $order): bool
