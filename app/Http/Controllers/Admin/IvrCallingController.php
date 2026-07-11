@@ -54,6 +54,7 @@ class IvrCallingController extends Controller
 
         $callsQuery = $baseQuery->with([
             'customer.orders.items',
+            'customer.orders.payments',
             'customer.orders.assignee',
             'customer.orders.actions.user',
             'customer.orders.actions.paymentLink',

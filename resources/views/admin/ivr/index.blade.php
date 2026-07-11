@@ -1560,7 +1560,12 @@
                 $customerOrders = $customer?->orders?->sortByDesc(fn ($o) => $o->ordered_at)->values() ?? collect();
                 $recentOrders = $customerOrders->take(3);
                 $lastOrder = $customerOrders->first();
-                $totalSpent = $customerOrders->sum(fn ($o) => (float) $o->grand_total);
+                $paidPaymentStatuses = [\App\Enums\PaymentStatus::Paid->value, \App\Enums\PaymentStatus::Authorized->value];
+                $totalSpent = $customerOrders->sum(fn ($o) => $o->payments->sum(function ($payment) use ($paidPaymentStatuses): float {
+                    $status = $payment->status instanceof \BackedEnum ? $payment->status->value : (string) $payment->status;
+
+                    return in_array($status, $paidPaymentStatuses, true) ? (float) $payment->amount : 0.0;
+                }));
                 $customerAddresses = $customer?->addresses ?? collect();
                 $customerSince = $customer?->created_at?->format('d M Y');
                 $leadStatus = $call->outcome ? str($call->outcome)->replace('_', ' ')->title() : 'New call';

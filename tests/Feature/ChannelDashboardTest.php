@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Enums\PaymentStatus;
 use App\Models\Customer;
 use App\Models\EcommerceChannel;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\IvrCallAction;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SupportTicket;
@@ -425,6 +427,61 @@ class ChannelDashboardTest extends TestCase
                 'name' => 'Unassigned Picker Customer',
                 'email' => 'picker@example.com',
             ]);
+    }
+
+    public function test_ivr_customer_total_spent_uses_paid_amounts_only(): void
+    {
+        $user = $this->crmAdminUser();
+        $customer = Customer::create([
+            'name' => 'Paid Amount Customer',
+            'email' => 'paid-amount@example.com',
+            'phone' => '+919123456780',
+        ]);
+        $paidOrder = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'order_number' => 'ORDER-PAID-AMOUNT',
+            'grand_total' => 899.00,
+            'ordered_at' => now(),
+        ]);
+        Order::factory()->create([
+            'customer_id' => $customer->id,
+            'order_number' => 'ORDER-UNPAID-AMOUNT',
+            'grand_total' => 19598.00,
+            'ordered_at' => now()->subDay(),
+        ]);
+        Payment::create([
+            'order_id' => $paidOrder->id,
+            'provider' => 'cashfree',
+            'provider_payment_id' => 'paid-only-1',
+            'status' => PaymentStatus::Paid,
+            'amount' => 899.00,
+            'currency' => 'INR',
+            'paid_at' => now(),
+        ]);
+        Payment::create([
+            'order_id' => $paidOrder->id,
+            'provider' => 'cashfree',
+            'provider_payment_id' => 'failed-ignored-1',
+            'status' => PaymentStatus::Failed,
+            'amount' => 1000.00,
+            'currency' => 'INR',
+        ]);
+        IvrCall::create([
+            'customer_id' => $customer->id,
+            'order_id' => $paidOrder->id,
+            'call_reference' => 'CALL-PAID-SPENT-ONLY',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919123456780',
+            'started_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'))
+            ->assertOk()
+            ->assertSee('Rs. 899 spent')
+            ->assertDontSee('Rs. 19,598 spent')
+            ->assertDontSee('Rs. 20,497 spent');
     }
 
     public function test_follow_up_queue_shows_latest_follow_up_context(): void
