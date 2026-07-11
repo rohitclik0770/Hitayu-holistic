@@ -759,19 +759,9 @@ class OrderPageArchitectureTest extends TestCase
         $this->assertNotSame($linkedOrder->id, $call->order_id);
     }
 
-    public function test_partial_payment_respects_configured_minimum_percentage(): void
+    public function test_partial_payment_below_3000_requires_30_percent_minimum(): void
     {
         $user = $this->crmAdminUser();
-        IntegrationSetting::create([
-            'provider_key' => 'order_commercials',
-            'provider_name' => 'Order Commercials',
-            'provider_icon' => 'ti ti-receipt-rupee',
-            'setting_key' => 'partial_payment_minimum_below_4000_percent',
-            'label' => 'Minimum Partial Payment Below Rs. 4000',
-            'value' => '50',
-            'is_required' => false,
-            'is_active' => true,
-        ]);
         $order = Order::factory()->create([
             'payment_status' => 'pending',
             'grand_total' => 1000.00,
@@ -779,7 +769,7 @@ class OrderPageArchitectureTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('orders.pay-partial', $order), [
-                'amount' => 400,
+                'amount' => 200,
                 'remarks' => 'Customer paid partial amount by UPI.',
             ])
             ->assertRedirect()
@@ -787,7 +777,51 @@ class OrderPageArchitectureTest extends TestCase
 
         $this->assertDatabaseMissing('payments', [
             'order_id' => $order->id,
-            'amount' => 400.00,
+            'amount' => 200.00,
+        ]);
+    }
+
+    public function test_partial_payment_between_4000_and_5000_requires_50_percent_minimum(): void
+    {
+        $user = $this->crmAdminUser();
+        $order = Order::factory()->create([
+            'payment_status' => 'pending',
+            'grand_total' => 4500.00,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('orders.pay-partial', $order), [
+                'amount' => 2000,
+                'remarks' => 'Customer paid partial amount by UPI.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('amount');
+
+        $this->assertDatabaseMissing('payments', [
+            'order_id' => $order->id,
+            'amount' => 2000.00,
+        ]);
+    }
+
+    public function test_partial_payment_is_not_available_for_5000_or_above(): void
+    {
+        $user = $this->crmAdminUser();
+        $order = Order::factory()->create([
+            'payment_status' => 'pending',
+            'grand_total' => 5000.00,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('orders.pay-partial', $order), [
+                'amount' => 2500,
+                'remarks' => 'Customer paid partial amount by UPI.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('amount');
+
+        $this->assertDatabaseMissing('payments', [
+            'order_id' => $order->id,
+            'amount' => 2500.00,
         ]);
     }
 

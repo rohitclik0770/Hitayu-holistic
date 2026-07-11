@@ -16,15 +16,20 @@ class OrderCommercialRulesService
 
     public const DISCOUNT_ABOVE_4000_PERCENT_KEY = 'discount_above_4000_percent';
 
+    public const PARTIAL_PAYMENT_FULL_PAYMENT_THRESHOLD = 5000.0;
+
     public function __construct(
         private readonly IntegrationSettingsService $integrationSettingsService,
     ) {}
 
     public function minimumPartialPercent(float $subtotal): float
     {
-        return $subtotal < 4000
-            ? $this->percentageSetting(self::PARTIAL_MINIMUM_BELOW_4000_PERCENT_KEY)
-            : $this->percentageSetting(self::PARTIAL_MINIMUM_ABOVE_4000_PERCENT_KEY);
+        return match (true) {
+            $subtotal >= 4000 && $subtotal < self::PARTIAL_PAYMENT_FULL_PAYMENT_THRESHOLD => 50.0,
+            $subtotal < 3000 => 30.0,
+            $subtotal < 4000 => $this->percentageSetting(self::PARTIAL_MINIMUM_BELOW_4000_PERCENT_KEY),
+            default => $this->percentageSetting(self::PARTIAL_MINIMUM_ABOVE_4000_PERCENT_KEY),
+        };
     }
 
     public function minimumPartialAmount(Order $order): float
@@ -37,6 +42,10 @@ class OrderCommercialRulesService
     public function validatePartialAmount(Order $order, float $amount): ?string
     {
         $total = (float) $order->grand_total;
+
+        if ($total >= self::PARTIAL_PAYMENT_FULL_PAYMENT_THRESHOLD) {
+            return 'Partial payment is not available for orders of INR 5,000.00 or above. Use Pay Now for full payment.';
+        }
 
         if ($amount >= $total) {
             return 'Partial payment amount must be less than the order total.';

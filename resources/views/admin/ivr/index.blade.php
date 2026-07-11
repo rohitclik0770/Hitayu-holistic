@@ -2455,6 +2455,7 @@
         $ivrCommercialRules = [
             'partialMinimumBelow4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'partial_payment_minimum_below_4000_percent', '0'),
             'partialMinimumAbove4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'partial_payment_minimum_above_4000_percent', '0'),
+            'partialFullPaymentThreshold' => \App\Services\OrderCommercialRulesService::PARTIAL_PAYMENT_FULL_PAYMENT_THRESHOLD,
             'discountBelow4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'discount_below_4000_percent', '0'),
             'discountAbove4000Percent' => (float) app(\App\Services\IntegrationSettingsService::class)->value('order_commercials', 'discount_above_4000_percent', '0'),
         ];
@@ -2613,7 +2614,8 @@
             }
 
             function syncPartialMinimum(form) {
-                const action = form.querySelector('.ivr-action-select')?.value;
+                let action = form.querySelector('.ivr-action-select')?.value;
+                const actionSelect = form.querySelector('.ivr-action-select');
                 const amountInput = form.querySelector('.ivr-amount-input');
                 const minimumHelp = form.querySelector('.ivr-partial-minimum-help');
 
@@ -2622,16 +2624,59 @@
                 }
 
                 const total = Number.parseFloat(form.querySelector('.ivr-order-total')?.textContent || amountInput.value || '0');
-                const percent = total < 4000
-                    ? Number.parseFloat(commercialRules.partialMinimumBelow4000Percent || 0)
-                    : Number.parseFloat(commercialRules.partialMinimumAbove4000Percent || 0);
+                const fullPaymentThreshold = Number.parseFloat(commercialRules.partialFullPaymentThreshold || 5000);
+                const partialAllowed = total < fullPaymentThreshold;
+                const percent = total >= 4000 && total < fullPaymentThreshold
+                    ? 50
+                    : (total < 3000
+                        ? 30
+                        : (total < 4000
+                            ? Number.parseFloat(commercialRules.partialMinimumBelow4000Percent || 0)
+                            : Number.parseFloat(commercialRules.partialMinimumAbove4000Percent || 0)));
                 const minimumAmount = total * Math.max(0, Math.min(100, percent)) / 100;
+                const partialRadio = form.querySelector('.ivr-action-radio[value="partial_payment"]');
+                const partialCard = partialRadio?.closest('.ivr-action-card');
+
+                if (partialRadio) {
+                    partialRadio.disabled = !partialAllowed;
+                }
+
+                if (partialCard) {
+                    partialCard.classList.toggle('opacity-50', !partialAllowed);
+                }
+
+                if (!partialAllowed && action === 'partial_payment') {
+                    if (actionSelect) {
+                        actionSelect.value = 'pay_now';
+                    }
+
+                    form.querySelectorAll('.ivr-action-radio').forEach((radio) => {
+                        radio.checked = radio.value === 'pay_now';
+                    });
+
+                    amountInput.readOnly = true;
+                    amountInput.value = money(total);
+                    action = 'pay_now';
+
+                    const amountLabel = form.querySelector('.ivr-amount-label');
+                    const help = form.querySelector('.ivr-action-help');
+
+                    if (amountLabel) {
+                        amountLabel.textContent = 'Payment Link Amount';
+                    }
+
+                    if (help) {
+                        help.textContent = 'Customer and delivery address are required. The linked order will be updated, then a full PayU payment link will be sent through the enabled channels.';
+                    }
+                }
 
                 amountInput.min = action === 'partial_payment' && minimumAmount > 0 ? money(minimumAmount) : '1';
-                minimumHelp.classList.toggle('d-none', action !== 'partial_payment' || minimumAmount <= 0);
-                minimumHelp.textContent = action === 'partial_payment' && minimumAmount > 0
+                minimumHelp.classList.toggle('d-none', partialAllowed ? (action !== 'partial_payment' || minimumAmount <= 0) : false);
+                minimumHelp.textContent = !partialAllowed
+                    ? 'Partial payment is not available for orders of Rs. ' + money(fullPaymentThreshold) + ' or above. Use Pay Now for full payment.'
+                    : (action === 'partial_payment' && minimumAmount > 0
                     ? 'Minimum partial payment: Rs. ' + money(minimumAmount) + ' (' + money(percent) + '%)'
-                    : '';
+                    : '');
             }
 
             function syncVariant(row) {

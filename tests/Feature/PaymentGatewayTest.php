@@ -269,13 +269,13 @@ class PaymentGatewayTest extends TestCase
 
         $action = app(IvrCallService::class)->recordAction($call, $user, [
             'action' => 'partial_payment',
-            'amount' => 299.00,
+            'amount' => 300.00,
             'remarks' => 'Customer will pay partial now.',
         ]);
 
         $paymentLink = $action->paymentLink;
         $this->assertSame('cashfree', $paymentLink->provider);
-        $this->assertSame(299.00, (float) $paymentLink->amount);
+        $this->assertSame(300.00, (float) $paymentLink->amount);
         $this->assertSame('sent', $paymentLink->status);
         $this->assertDatabaseHas('notification_logs', [
             'order_id' => $order->id,
@@ -308,7 +308,7 @@ class PaymentGatewayTest extends TestCase
             $message,
         );
         $this->assertStringContainsString('Ref No: '.$order->order_number, $message);
-        $this->assertStringContainsString('Amount: Rs.299.00', $message);
+        $this->assertStringContainsString('Amount: Rs.300.00', $message);
         $this->assertStringContainsString('Pay Now: '.preg_replace('#^https?://#', '', $paymentLink->url), $message);
         $this->assertStringContainsString('Hitayu Holistic Healthcare', $message);
         Queue::assertNotPushed(SendNotificationJob::class);
@@ -451,7 +451,7 @@ class PaymentGatewayTest extends TestCase
 
         $action = app(IvrCallService::class)->recordAction($call, User::factory()->create(), [
             'action' => 'partial_payment',
-            'amount' => 299.00,
+            'amount' => 300.00,
             'remarks' => 'Customer will pay partial now.',
         ]);
 
@@ -462,7 +462,7 @@ class PaymentGatewayTest extends TestCase
         ]);
         $this->assertSame(PaymentStatus::Pending, $order->refresh()->payment_status);
         $this->assertSame(OrderStatus::PaymentPending, $order->status);
-        $this->assertSame(299.00, (float) data_get($order->raw_payload, 'partial_payment_requested_amount'));
+        $this->assertSame(300.00, (float) data_get($order->raw_payload, 'partial_payment_requested_amount'));
         $this->assertNull(data_get($order->raw_payload, 'partial_paid_amount'));
         Http::assertNotSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc');
 
@@ -470,7 +470,7 @@ class PaymentGatewayTest extends TestCase
             'provider' => 'cashfree',
             'provider_event_id' => 'partial-shiprocket-after-payment',
             'event_type' => 'PAYMENT_SUCCESS_WEBHOOK',
-            'payload' => $this->cashfreeWebhookPayload(299.00, $paymentLink->link_id),
+            'payload' => $this->cashfreeWebhookPayload(300.00, $paymentLink->link_id),
         ]);
 
         app(PaymentGatewayService::class)->process($event);
@@ -484,10 +484,10 @@ class PaymentGatewayTest extends TestCase
         $this->assertSame(OrderStatus::ShipmentCreated, $order->status);
         Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
             && $request['payment_method'] === 'COD'
-            && (float) $request['sub_total'] === 700.00
+            && (float) $request['sub_total'] === 699.00
             && (float) $request['total_discount'] === 0.0
-            && str_contains((string) $request['comment'], 'Advance paid: Rs.299')
-            && str_contains((string) $request['comment'], 'Balance to collect (COD): Rs.700')
+            && str_contains((string) $request['comment'], 'Advance paid: Rs.300')
+            && str_contains((string) $request['comment'], 'Balance to collect (COD): Rs.699')
             && ! isset($request['cod_amount']));
     }
 
@@ -527,7 +527,7 @@ class PaymentGatewayTest extends TestCase
         try {
             app(IvrCallService::class)->recordAction($call, $user, [
                 'action' => 'partial_payment',
-                'amount' => 299.00,
+                'amount' => 300.00,
                 'remarks' => 'Customer will pay partial now.',
             ]);
             $this->fail('Expected an InvalidArgumentException for a missing shipping address.');
