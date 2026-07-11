@@ -154,7 +154,7 @@ class IvrCallingController extends Controller
         return back()->with('success', 'Your IVR availability has been updated.');
     }
 
-    public function recordAction(RecordIvrCallActionRequest $request, IvrCall $ivrCall, IvrCallService $ivrCallService, StaffDataScopeService $staffDataScope): RedirectResponse
+    public function recordAction(RecordIvrCallActionRequest $request, IvrCall $ivrCall, IvrCallService $ivrCallService, StaffDataScopeService $staffDataScope): RedirectResponse|JsonResponse
     {
         abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
 
@@ -170,6 +170,13 @@ class IvrCallingController extends Controller
         try {
             $action = $ivrCallService->recordAction($ivrCall, Auth::user(), $data);
         } catch (InvalidArgumentException $exception) {
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'errors' => ['amount' => [$exception->getMessage()]],
+                ], 422);
+            }
+
             return back()->withErrors(['amount' => $exception->getMessage()])->withInput();
         }
         $message = match ($action->action) {
@@ -181,6 +188,10 @@ class IvrCallingController extends Controller
             'cancel' => 'Cancellation remarks saved successfully.',
             default => 'Call action saved successfully.',
         };
+
+        if ($request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => $message]);
+        }
 
         return back()->with('success', $message);
     }

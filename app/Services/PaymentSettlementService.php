@@ -13,6 +13,7 @@ class PaymentSettlementService
         private readonly OrderWorkflowService $orderWorkflowService,
         private readonly ShiprocketService $shiprocketService,
         private readonly OrderReceivedNotificationService $orderReceivedNotificationService,
+        private readonly PaymentReceivedNotificationService $paymentReceivedNotificationService,
     ) {}
 
     public function settleSuccessfulPayment(Order $order, Payment $payment): Order
@@ -23,6 +24,7 @@ class PaymentSettlementService
 
         if ($total <= 0 || $collected + 0.01 >= $total) {
             $order->forceFill(['payment_status' => PaymentStatus::Paid])->save();
+            $this->paymentReceivedNotificationService->notify($order, $collected, 0.0);
 
             if ($order->shipment()->exists()) {
                 $order = $order->refresh();
@@ -60,6 +62,7 @@ class PaymentSettlementService
                 'balance_amount' => $balance,
             ]),
         ])->save();
+        $this->paymentReceivedNotificationService->notify($order, $collected, $balance);
 
         $shipment = $this->shiprocketService->createShipmentHandoff($order->refresh());
         $order = $order->refresh();

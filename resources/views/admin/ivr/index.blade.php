@@ -1377,13 +1377,36 @@
         .call-action-modal .modal-footer {
             background: #f8fafc;
             border-top: 1px solid #eef2f7;
-            padding: 14px 24px;
+            padding: 16px 24px;
+            --bs-modal-footer-gap: 1.25rem;
+        }
+
+        .call-action-modal .modal-footer .btn {
+            padding: 10px 20px;
+            font-weight: 600;
+            border-radius: 8px;
+        }
+
+        .call-action-modal .modal-footer .btn-light {
+            margin-right: auto;
         }
     </style>
 
     <div id="ivrQueueUpdateBanner" class="alert alert-primary d-none align-items-center justify-content-between gap-2 py-2 mb-3" role="alert">
         <span><i class="ti ti-bell-ringing me-1"></i>New call activity found — reloading…</span>
     </div>
+
+    @if ($errors->any())
+        <div class="alert alert-danger alert-dismissible fade show py-2 mb-3" role="alert">
+            <strong><i class="ti ti-alert-triangle me-1"></i>Call outcome could not be saved:</strong>
+            <ul class="mb-0 ps-4">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
 
     @php
         $workspaceBaseFilters = array_filter([
@@ -2186,6 +2209,10 @@
             $canCancelOutcome = user_can('leads.cancel');
             $customer = $call->customer;
             $order = $call->order;
+            $modalPaymentStatusValue = $order?->payment_status instanceof \BackedEnum
+                ? $order->payment_status->value
+                : (string) ($order?->payment_status ?? 'pending');
+            $addressLocked = in_array($modalPaymentStatusValue, ['paid', 'authorized'], true);
             $address = $order?->shippingAddress ?: $customer?->addresses?->first();
             $firstItem = $order?->items?->first();
             $defaultAction = $canCreateOrderOutcome && $firstItem ? 'pay_now' : ($canFollowUpOutcome ? 'follow_up' : ($canCancelOutcome ? 'cancel' : ''));
@@ -2436,12 +2463,16 @@
                                 </div>
                                 <div class="ivr-action-panel mt-3">
                                     <div class="small ivr-action-help"></div>
+                                    <div class="small mt-2 ivr-send-link-feedback d-none"></div>
                                 </div>
                             </div>
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn btn-gradient-success">
+                            <button type="button" class="btn btn-outline-success ivr-send-link-btn me-2 d-none">
+                                <i class="ti ti-send me-1"></i>Send Link
+                            </button>
+                            <button type="submit" class="btn btn-gradient-success ivr-save-outcome-btn">
                                 <i class="ti ti-circle-check me-1"></i>Save Call Outcome
                             </button>
                         </div>
@@ -2634,6 +2665,8 @@
                             ? Number.parseFloat(commercialRules.partialMinimumBelow4000Percent || 0)
                             : Number.parseFloat(commercialRules.partialMinimumAbove4000Percent || 0)));
                 const minimumAmount = total * Math.max(0, Math.min(100, percent)) / 100;
+                form.dataset.orderTotal = String(total);
+                form.dataset.partialMinimum = String(minimumAmount);
                 const partialRadio = form.querySelector('.ivr-action-radio[value="partial_payment"]');
                 const partialCard = partialRadio?.closest('.ivr-action-card');
 
@@ -2957,6 +2990,22 @@
                 syncTotals(form);
             }
 
+            function resetLinkSentState(form) {
+                form.dataset.linkSent = '';
+
+                const btn = form.querySelector('.ivr-send-link-btn');
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="ti ti-send me-1"></i>Send Link';
+                }
+
+                const feedback = form.querySelector('.ivr-send-link-feedback');
+                if (feedback) {
+                    feedback.classList.add('d-none');
+                    feedback.textContent = '';
+                }
+            }
+
             document.querySelectorAll('[id^="callActionModal"] form').forEach((form) => {
                 const leadType = form.querySelector('.ivr-lead-type-select');
                 const productPanel = form.querySelector('.ivr-product-panel');
@@ -2973,6 +3022,19 @@
                         radio.checked = radio.value === value;
                     });
                     syncAction();
+
+                    if (value === 'partial_payment') {
+                        const amountInput = form.querySelector('.ivr-amount-input');
+                        const total = Number.parseFloat(form.dataset.orderTotal || '0');
+                        const minimumAmount = Number.parseFloat(form.dataset.partialMinimum || '0');
+                        const currentValue = Number.parseFloat(amountInput?.value || '0');
+
+                        if (amountInput && total > 0 && (!Number.isFinite(currentValue) || currentValue <= 0 || currentValue >= total)) {
+                            const suggested = minimumAmount > 0 ? minimumAmount : Math.max(1, Math.round((total / 2) * 100) / 100);
+                            amountInput.value = money(Math.min(suggested, total - 0.01));
+                            syncPartialMinimum(form);
+                        }
+                    }
                 }
 
                 function syncLeadType() {
@@ -3014,6 +3076,7 @@
                     const followupPanel = form.querySelector('.ivr-followup-panel');
                     const amountLabel = form.querySelector('.ivr-amount-label');
                     const help = form.querySelector('.ivr-action-help');
+                    const sendLinkBtn = form.querySelector('.ivr-send-link-btn');
 
                     const requiresPayment = ['pay_now', 'partial_payment'].includes(action);
                     const createsDeliveryOrder = ['pay_now', 'partial_payment', 'pay_later'].includes(action);
@@ -3024,6 +3087,14 @@
                     form.querySelectorAll('[data-shipment-required]').forEach((input) => {
                         input.required = createsDeliveryOrder;
                     });
+
+                    if (sendLinkBtn) {
+                        sendLinkBtn.classList.toggle('d-none', !requiresPayment);
+                    }
+
+                    if (!requiresPayment) {
+                        resetLinkSentState(form);
+                    }
 
                     if (amountInput) {
                         amountInput.disabled = !requiresPayment;
@@ -3055,6 +3126,7 @@
                         }
                     });
                 });
+                form.querySelector('.ivr-amount-input')?.addEventListener('input', () => syncPartialMinimum(form));
                 form.querySelector('.ivr-add-product').addEventListener('click', () => addProductRow(form));
 
                 jQuery(customerSelect).on('change', function () {
@@ -3109,10 +3181,76 @@
                     });
                 });
 
+                const sendLinkBtn = form.querySelector('.ivr-send-link-btn');
+                const sendLinkFeedback = form.querySelector('.ivr-send-link-feedback');
+
+                function showLinkFeedback(message, isError) {
+                    if (!sendLinkFeedback) {
+                        return;
+                    }
+
+                    sendLinkFeedback.textContent = message;
+                    sendLinkFeedback.classList.remove('d-none', 'text-success', 'text-danger');
+                    sendLinkFeedback.classList.add(isError ? 'text-danger' : 'text-success');
+                }
+
+                if (sendLinkBtn) {
+                    sendLinkBtn.addEventListener('click', async () => {
+                        if (!form.reportValidity()) {
+                            return;
+                        }
+
+                        sendLinkBtn.disabled = true;
+                        sendLinkBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Sending…';
+
+                        try {
+                            // form.action is shadowed by the hidden <input name="action">
+                            // in this form, so the URL must be read via getAttribute().
+                            const response = await fetch(form.getAttribute('action'), {
+                                method: 'POST',
+                                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                                body: new FormData(form),
+                            });
+
+                            const data = await response.json().catch(() => ({}));
+
+                            if (!response.ok) {
+                                const errors = data.errors
+                                    ? Object.values(data.errors).flat().join(' ')
+                                    : (data.message || 'Unable to send the payment link.');
+                                showLinkFeedback(errors, true);
+                                sendLinkBtn.disabled = false;
+                                sendLinkBtn.innerHTML = '<i class="ti ti-send me-1"></i>Send Link';
+                                return;
+                            }
+
+                            form.dataset.linkSent = '1';
+                            showLinkFeedback(data.message || 'Payment link sent successfully.', false);
+                            sendLinkBtn.disabled = false;
+                            sendLinkBtn.innerHTML = '<i class="ti ti-rotate me-1"></i>Resend Link';
+                        } catch (error) {
+                            showLinkFeedback('Unable to send the payment link. Please try again.', true);
+                            sendLinkBtn.disabled = false;
+                            sendLinkBtn.innerHTML = '<i class="ti ti-send me-1"></i>Send Link';
+                        }
+                    });
+                }
+
+                form.addEventListener('submit', (event) => {
+                    if (form.dataset.linkSent === '1') {
+                        event.preventDefault();
+                        bootstrap.Modal.getInstance(form.closest('.modal'))?.hide();
+                    }
+                });
+
                 syncLeadType();
 
                 form.closest('.modal')?.addEventListener('shown.bs.modal', () => {
                     refreshFormSelect2(form);
+                });
+
+                form.closest('.modal')?.addEventListener('hidden.bs.modal', () => {
+                    resetLinkSentState(form);
                 });
             });
 

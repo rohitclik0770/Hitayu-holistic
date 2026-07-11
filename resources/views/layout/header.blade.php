@@ -880,6 +880,24 @@
                     <!-- /Select Store -->
 
                     <!-- Add New - Default/All Sections -->
+                    @if ($canUseAttendance && $breakButtonVisible)
+                        <li class="nav-item">
+                            <form action="{{ route('attendance.break') }}" method="POST"
+                                class="d-inline" id="attendanceBreakForm">
+                                @csrf
+                                <input type="hidden" name="action" value="{{ $breakButtonAction }}">
+                                <input type="hidden" name="latitude" class="attendanceBreakLatitude">
+                                <input type="hidden" name="longitude" class="attendanceBreakLongitude">
+                                <input type="hidden" name="accuracy" class="attendanceBreakAccuracy">
+                                <input type="hidden" name="location_name" value="Browser Geolocation">
+                                <button type="button"
+                                    class="btn btn-sm btn-outline-warning d-inline-flex align-items-center gap-1"
+                                    id="attendanceBreakBtn" data-idle-label="{{ $breakButtonLabel }}">
+                                    <i class="ti ti-coffee"></i>{{ $breakButtonLabel }}
+                                </button>
+                            </form>
+                        </li>
+                    @endif
                     @if ($canUseAttendance)
                         <li class="nav-item">
                             <form action="{{ route('attendance.punch') }}" method="POST"
@@ -1638,6 +1656,46 @@
                         $(form).find('.attendanceAccuracy').val(capturedPosition.accuracy);
                         stopCamera();
                         form.submit();
+                    });
+                })();
+
+                (function () {
+                    const breakBtn = document.getElementById('attendanceBreakBtn');
+
+                    if (!breakBtn) {
+                        return;
+                    }
+
+                    const form = document.getElementById('attendanceBreakForm');
+                    const idleLabel = breakBtn.dataset.idleLabel || breakBtn.textContent.trim();
+
+                    breakBtn.addEventListener('click', function () {
+                        if (!navigator.geolocation) {
+                            alert('Geolocation is not supported by this browser.');
+                            return;
+                        }
+
+                        breakBtn.disabled = true;
+                        breakBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Locating…';
+
+                        navigator.geolocation.getCurrentPosition(
+                            function (position) {
+                                $(form).find('.attendanceBreakLatitude').val(position.coords.latitude);
+                                $(form).find('.attendanceBreakLongitude').val(position.coords.longitude);
+                                $(form).find('.attendanceBreakAccuracy').val(position.coords.accuracy || '');
+                                form.submit();
+                            },
+                            function () {
+                                breakBtn.disabled = false;
+                                breakBtn.innerHTML = '<i class="ti ti-coffee"></i>' + idleLabel;
+                                alert('Please allow location access to record your break.');
+                            },
+                            {
+                                enableHighAccuracy: true,
+                                timeout: 10000,
+                                maximumAge: 0,
+                            }
+                        );
                     });
                 })();
             });

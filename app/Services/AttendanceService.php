@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Attendance;
+use App\Models\AttendanceBreak;
 use App\Models\User;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -62,6 +63,60 @@ class AttendanceService
         $attendance->save();
 
         return $attendance;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function punchBreak(User $user, array $data): AttendanceBreak
+    {
+        $action = (string) $data['action'];
+        $today = today();
+
+        $attendance = Attendance::query()
+            ->where('user_id', $user->id)
+            ->whereDate('attendance_date', $today)
+            ->first();
+
+        if (! $attendance || ! $attendance->check_in_time) {
+            throw new InvalidArgumentException('You must start your day before taking a break.');
+        }
+
+        if ($attendance->check_out_time) {
+            throw new InvalidArgumentException('You cannot take a break after ending your day.');
+        }
+
+        $openBreak = $attendance->breaks()->whereNull('end_time')->latest('start_time')->first();
+
+        if ($action === 'start') {
+            if ($openBreak) {
+                throw new InvalidArgumentException('You are already on a break.');
+            }
+
+            return AttendanceBreak::create([
+                'attendance_id' => $attendance->id,
+                'type' => 'professional',
+                'start_time' => now(),
+                'start_latitude' => $data['latitude'],
+                'start_longitude' => $data['longitude'],
+                'start_accuracy' => $data['accuracy'] ?? null,
+                'start_location_name' => $data['location_name'] ?? null,
+            ]);
+        }
+
+        if (! $openBreak) {
+            throw new InvalidArgumentException('You have not started a break yet.');
+        }
+
+        $openBreak->fill([
+            'end_time' => now(),
+            'end_latitude' => $data['latitude'],
+            'end_longitude' => $data['longitude'],
+            'end_accuracy' => $data['accuracy'] ?? null,
+            'end_location_name' => $data['location_name'] ?? null,
+        ])->save();
+
+        return $openBreak;
     }
 
     private function storePhoto(User $user, string $label, string $dataUrl): string

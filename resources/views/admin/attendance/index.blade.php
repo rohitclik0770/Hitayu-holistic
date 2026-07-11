@@ -210,6 +210,21 @@
                                 @endif
                             </div>
                         </div>
+
+                        @if ($record->breaks->isNotEmpty())
+                            <div class="mt-3">
+                                <div class="text-muted small fw-semibold mb-2"><i class="ti ti-coffee me-1"></i>Breaks</div>
+                                <div class="att-punch-meta">
+                                    @foreach ($record->breaks as $break)
+                                        <span class="chip">
+                                            <i class="ti ti-clock"></i>{{ $break->start_time->format('h:i A') }}
+                                            &ndash;
+                                            {{ $break->end_time?->format('h:i A') ?? 'Ongoing' }}
+                                        </span>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>

@@ -11,6 +11,9 @@ final readonly class HeaderViewData
         public string $attendanceButtonLabel,
         public string $attendanceButtonType,
         public bool $attendanceButtonDisabled,
+        public bool $breakButtonVisible,
+        public string $breakButtonLabel,
+        public string $breakButtonAction,
     ) {}
 
     /**
@@ -25,6 +28,9 @@ final readonly class HeaderViewData
             'attendanceButtonLabel' => $this->attendanceButtonLabel,
             'attendanceButtonType' => $this->attendanceButtonType,
             'attendanceButtonDisabled' => $this->attendanceButtonDisabled,
+            'breakButtonVisible' => $this->breakButtonVisible,
+            'breakButtonLabel' => $this->breakButtonLabel,
+            'breakButtonAction' => $this->breakButtonAction,
         ];
     }
 }

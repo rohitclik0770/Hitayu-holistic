@@ -9,4 +9,6 @@ use stdClass;
 interface AttendanceRepositoryInterface
 {
     public function todayForUser(User $user, CarbonInterface $date): ?stdClass;
+
+    public function openBreakForUser(User $user, CarbonInterface $date): ?stdClass;
 }

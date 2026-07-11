@@ -144,6 +144,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
 
     Route::get('/attendance', [AttendanceController::class, 'index'])->middleware('permission:employee.attendance')->name('attendance');
     Route::post('/attendance/punch', [AttendanceController::class, 'punch'])->middleware('permission:employee.attendance')->name('attendance.punch');
+    Route::post('/attendance/break', [AttendanceController::class, 'breakPunch'])->middleware('permission:employee.attendance')->name('attendance.break');
 
     Route::redirect('/inventory-dashboard', '/admin/inventory/dashboard')->name('inventory-dashboard');
     Route::view('/service-dashboard', 'crm.placeholder', ['title' => 'Service Dashboard'])->name('service-dashboard');

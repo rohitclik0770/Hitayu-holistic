@@ -20,7 +20,26 @@ class PaymentLinkDeliveryService
 
     public function create(Order $order, ?float $amount = null): PaymentLink
     {
-        return match (strtolower((string) config('services.payment_provider', 'payu'))) {
+        $provider = strtolower((string) config('services.payment_provider', 'payu'));
+        $targetAmount = round($amount ?? (float) $order->grand_total, 2);
+
+        $reusable = PaymentLink::query()
+            ->where('order_id', $order->id)
+            ->where('provider', $provider)
+            ->whereIn('status', ['created', 'sent'])
+            ->where(function ($query) {
+                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            })
+            ->latest('id')
+            ->first();
+
+        if ($reusable && abs((float) $reusable->amount - $targetAmount) < 0.01) {
+            return $reusable;
+        }
+
+        $reusable?->update(['status' => 'expired']);
+
+        return match ($provider) {
             'cashfree' => $this->cashfreeService->generatePaymentLink($order, $amount),
             default => $this->payUService->generatePaymentLink($order, $amount),
         };
@@ -94,6 +113,7 @@ class PaymentLinkDeliveryService
             ->where('event', 'payment_link')
             ->where('recipient', $recipient)
             ->where('payload->payment_link_id', $payload['payment_link_id'])
+            ->where('created_at', '>=', now()->subMinutes(2))
             ->exists();
 
         if ($alreadyLogged) {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\PunchAttendanceBreakRequest;
 use App\Http\Requests\PunchAttendanceRequest;
 use App\Models\Attendance;
 use App\Services\AttendanceService;
@@ -31,7 +32,7 @@ class AttendanceController extends Controller
         ];
 
         $records = Attendance::query()
-            ->with('user:id,name,email')
+            ->with('user:id,name,email', 'breaks')
             ->whereIn('user_id', $visibleUserIds)
             ->when(
                 $filters['user_id'] !== '' && $visibleUserIds->contains((int) $filters['user_id']),
@@ -63,6 +64,19 @@ class AttendanceController extends Controller
         }
 
         return back()->with('success', 'Attendance recorded successfully.');
+    }
+
+    public function breakPunch(PunchAttendanceBreakRequest $request, AttendanceService $attendanceService): RedirectResponse
+    {
+        abort_unless(user_can('employee.attendance'), 403);
+
+        try {
+            $attendanceService->punchBreak($request->user(), $request->validated());
+        } catch (InvalidArgumentException $exception) {
+            return back()->withErrors(['attendance' => $exception->getMessage()]);
+        }
+
+        return back()->with('success', 'Break recorded successfully.');
     }
 
     private function dateFilterValue(string $value): string

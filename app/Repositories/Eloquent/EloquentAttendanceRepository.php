@@ -22,4 +22,19 @@ class EloquentAttendanceRepository implements AttendanceRepositoryInterface
             ->whereDate('attendance_date', $date)
             ->first();
     }
+
+    public function openBreakForUser(User $user, CarbonInterface $date): ?stdClass
+    {
+        if (! Schema::hasTable('attendance_breaks') || ! Schema::hasTable('attendance')) {
+            return null;
+        }
+
+        return DB::table('attendance_breaks')
+            ->join('attendance', 'attendance.id', '=', 'attendance_breaks.attendance_id')
+            ->where('attendance.user_id', $user->id)
+            ->whereDate('attendance.attendance_date', $date)
+            ->whereNull('attendance_breaks.end_time')
+            ->select('attendance_breaks.*')
+            ->first();
+    }
 }
