@@ -8,6 +8,7 @@ use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\IvrCallAction;
 use App\Models\Order;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SupportTicket;
 use App\Models\User;
@@ -348,6 +349,82 @@ class ChannelDashboardTest extends TestCase
             ->json('summary');
 
         $this->assertSame(1, $summary['not_handled']);
+    }
+
+    public function test_ivr_executive_can_search_customer_globally_across_assignments(): void
+    {
+        $this->seed(CrmPermissionSeeder::class);
+
+        $executive = User::factory()->create(['name' => 'Searching Executive']);
+        $otherExecutive = User::factory()->create(['name' => 'Other Executive']);
+        $role = Role::where('name', 'order_staff')->firstOrFail();
+        $executive->roles()->syncWithoutDetaching([$role->id]);
+
+        $customer = Customer::create([
+            'name' => 'Global Search Customer',
+            'email' => 'global-search@example.com',
+            'phone' => '+919999888877',
+        ]);
+        IvrCall::create([
+            'customer_id' => $customer->id,
+            'call_reference' => 'CALL-GLOBAL-CUSTOMER',
+            'status' => 'answered',
+            'assigned_to' => $otherExecutive->id,
+            'customer_number' => '+919999888877',
+            'started_at' => now(),
+        ]);
+
+        $this->actingAs($executive)
+            ->get(route('ecommerce.calling-queue', ['search' => 'Global Search Customer']))
+            ->assertOk()
+            ->assertSee('CALL-GLOBAL-CUSTOMER')
+            ->assertSee('Global Search Customer');
+
+        $this->actingAs($executive)
+            ->getJson(route('ivr.search-suggestions', ['q' => '9999888877']))
+            ->assertOk()
+            ->assertJsonFragment([
+                'name' => 'Global Search Customer',
+                'phone' => '+919999888877',
+            ]);
+    }
+
+    public function test_ivr_customer_picker_is_global_for_order_creation(): void
+    {
+        $this->seed(CrmPermissionSeeder::class);
+
+        $executive = User::factory()->create(['name' => 'Customer Picker Executive']);
+        $role = Role::where('name', 'order_staff')->firstOrFail();
+        $role->permissions()->syncWithoutDetaching(
+            Permission::query()->whereIn('name', ['orders.verify'])->pluck('id')->all()
+        );
+        $executive->roles()->syncWithoutDetaching([$role->id]);
+
+        Customer::create([
+            'name' => 'Unassigned Picker Customer',
+            'email' => 'picker@example.com',
+            'phone' => '+918888777766',
+        ]);
+        IvrCall::create([
+            'call_reference' => 'CALL-PICKER-BASE',
+            'status' => 'answered',
+            'assigned_to' => $executive->id,
+            'customer_number' => '+917777666655',
+            'started_at' => now(),
+        ]);
+
+        $this->actingAs($executive)
+            ->get(route('ecommerce.calling-queue'))
+            ->assertOk()
+            ->assertSee('Unassigned Picker Customer');
+
+        $this->actingAs($executive)
+            ->getJson(route('ivr.search-suggestions', ['type' => 'customers', 'q' => 'picker@example.com']))
+            ->assertOk()
+            ->assertJsonFragment([
+                'name' => 'Unassigned Picker Customer',
+                'email' => 'picker@example.com',
+            ]);
     }
 
     public function test_follow_up_queue_shows_latest_follow_up_context(): void

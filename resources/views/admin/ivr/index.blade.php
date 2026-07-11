@@ -2723,6 +2723,35 @@
                 refreshSelect2(customerSelect, form, {
                     tags: true,
                     placeholder: customerSelect?.dataset.placeholder,
+                    ajax: {
+                        url: '{{ route('ivr.search-suggestions') }}',
+                        dataType: 'json',
+                        delay: 250,
+                        data: function (params) {
+                            return {
+                                type: 'customers',
+                                q: params.term || ''
+                            };
+                        },
+                        processResults: function (data) {
+                            return {
+                                results: (data.results || []).map(function (customer) {
+                                    const label = [
+                                        customer.name || 'Customer',
+                                        customer.phone || '-',
+                                        customer.email || '-'
+                                    ].join(' | ');
+
+                                    return {
+                                        id: customer.id,
+                                        text: label,
+                                        customer: customer
+                                    };
+                                })
+                            };
+                        },
+                        cache: true
+                    },
                     createTag: function (params) {
                         const term = jQuery.trim(params.term);
 
@@ -2787,6 +2816,23 @@
                     form.querySelector('.ivr-city').value = customer.address.city || '';
                     form.querySelector('.ivr-state').value = customer.address.state || '';
                     form.querySelector('.ivr-pincode').value = customer.address.pincode || '';
+                }
+            }
+
+            function resetOrderChoiceForSelectedCustomer(form, customerId) {
+                const currentCustomerId = form.querySelector('.ivr-customer-id')?.defaultValue || '';
+                const orderIdInput = form.querySelector('.ivr-order-id-input');
+
+                if (String(customerId || '') === String(currentCustomerId || '')) {
+                    return;
+                }
+
+                form.querySelectorAll('.ivr-order-mode-radio').forEach((radio) => {
+                    radio.checked = radio.value === 'new';
+                });
+
+                if (orderIdInput) {
+                    orderIdInput.value = '';
                 }
             }
 
@@ -2963,12 +3009,19 @@
 
                 jQuery(customerSelect).on('change', function () {
                     const value = String(this.value || '');
-                    const customer = customers.find((item) => String(item.id) === value);
+                    const selectedData = jQuery(this).select2('data')?.[0];
+                    const customer = selectedData?.customer || customers.find((item) => String(item.id) === value);
 
                     if (customer) {
+                        if (!customers.find((item) => String(item.id) === String(customer.id))) {
+                            customers.push(customer);
+                        }
+
                         fillCustomer(form, customer);
+                        resetOrderChoiceForSelectedCustomer(form, customer.id);
                     } else if (value.startsWith('new:')) {
                         inferNewCustomer(form, value.slice(4));
+                        resetOrderChoiceForSelectedCustomer(form, '');
                     }
                 });
 

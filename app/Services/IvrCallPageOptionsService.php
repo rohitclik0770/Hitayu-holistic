@@ -6,7 +6,6 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Auth;
 
 class IvrCallPageOptionsService
 {
@@ -49,38 +48,69 @@ class IvrCallPageOptionsService
             ->all();
     }
 
-    public function customerOptions(StaffDataScopeService $staffDataScope): array
+    public function customerOptions(): array
     {
-        $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
-
         return Customer::query()
             ->with(['addresses' => fn ($query) => $query->latest('id')])
-            ->when(! $staffDataScope->canViewAll(Auth::user()), function (Builder $query) use ($visibleUserIds): void {
-                $query->where(function (Builder $query) use ($visibleUserIds): void {
-                    $query
-                        ->whereHas('orders', fn (Builder $order): Builder => $order->whereIn('orders.assigned_to', $visibleUserIds))
-                        ->orWhereHas('orders.ivrCalls', fn (Builder $call): Builder => $call->whereIn('ivr_calls.assigned_to', $visibleUserIds));
-                });
-            })
             ->orderBy('name')
             ->limit(500)
             ->get(['id', 'name', 'email', 'phone', 'alternate_phone'])
-            ->map(fn (Customer $customer): array => [
-                'id' => $customer->id,
-                'name' => $customer->name,
-                'email' => $customer->email,
-                'phone' => $customer->phone,
-                'alternate_phone' => $customer->alternate_phone,
-                'address' => $customer->addresses->first() ? [
-                    'address1' => $customer->addresses->first()->address1,
-                    'address2' => $customer->addresses->first()->address2,
-                    'city' => $customer->addresses->first()->city,
-                    'state' => $customer->addresses->first()->state,
-                    'pincode' => $customer->addresses->first()->pincode,
-                ] : null,
-            ])
+            ->map(fn (Customer $customer): array => $this->customerOption($customer))
             ->values()
             ->all();
+    }
+
+    public function searchCustomers(string $term, int $limit = 20): array
+    {
+        $term = trim($term);
+        $digits = preg_replace('/\D+/', '', $term) ?: '';
+
+        if (mb_strlen($term) < 2 && mb_strlen($digits) < 2) {
+            return [];
+        }
+
+        return Customer::query()
+            ->with(['addresses' => fn ($query) => $query->latest('id')])
+            ->where(function (Builder $query) use ($term, $digits): void {
+                $query
+                    ->where('name', 'like', "%{$term}%")
+                    ->orWhere('email', 'like', "%{$term}%")
+                    ->orWhere('phone', 'like', "%{$term}%")
+                    ->orWhere('alternate_phone', 'like', "%{$term}%")
+                    ->orWhereHas('orders', fn (Builder $order): Builder => $order->where('order_number', 'like', "%{$term}%"));
+
+                if ($digits !== '') {
+                    $query
+                        ->orWhere('phone', 'like', "%{$digits}%")
+                        ->orWhere('alternate_phone', 'like', "%{$digits}%");
+                }
+            })
+            ->orderBy('name')
+            ->limit($limit)
+            ->get(['id', 'name', 'email', 'phone', 'alternate_phone'])
+            ->map(fn (Customer $customer): array => $this->customerOption($customer))
+            ->values()
+            ->all();
+    }
+
+    private function customerOption(Customer $customer): array
+    {
+        $address = $customer->addresses->first();
+
+        return [
+            'id' => $customer->id,
+            'name' => $customer->name,
+            'email' => $customer->email,
+            'phone' => $customer->phone,
+            'alternate_phone' => $customer->alternate_phone,
+            'address' => $address ? [
+                'address1' => $address->address1,
+                'address2' => $address->address2,
+                'city' => $address->city,
+                'state' => $address->state,
+                'pincode' => $address->pincode,
+            ] : null,
+        ];
     }
 
     private function variantAvailableForSale(ProductVariant $variant): bool

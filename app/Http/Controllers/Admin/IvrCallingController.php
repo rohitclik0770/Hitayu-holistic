@@ -113,7 +113,7 @@ class IvrCallingController extends Controller
             'workspaceSummary' => $workspaceSummary,
             'refreshSnapshot' => $queueFilter->refreshSnapshot($summary, $queueSnapshot, $ongoingSnapshot),
             'productCatalog' => $pageOptions->productCatalog(),
-            'customerOptions' => $pageOptions->customerOptions($staffDataScope),
+            'customerOptions' => $pageOptions->customerOptions(),
             'filters' => $filters,
         ]);
     }
@@ -155,7 +155,7 @@ class IvrCallingController extends Controller
 
     public function recordAction(RecordIvrCallActionRequest $request, IvrCall $ivrCall, IvrCallService $ivrCallService, StaffDataScopeService $staffDataScope): RedirectResponse
     {
-        abort_unless($staffDataScope->canViewAll(Auth::user()) || $staffDataScope->visibleUserIds(Auth::user())->contains((int) $ivrCall->assigned_to), 403);
+        abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
 
         $data = $request->validated();
         $permission = match ($data['action']) {
@@ -242,22 +242,27 @@ class IvrCallingController extends Controller
             ->get();
     }
 
-    public function searchSuggestions(Request $request, StaffDataScopeService $staffDataScope, IvrCallQueueFilterService $queueFilter): JsonResponse
+    public function searchSuggestions(Request $request, StaffDataScopeService $staffDataScope, IvrCallQueueFilterService $queueFilter, IvrCallPageOptionsService $pageOptions): JsonResponse
     {
         abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
 
         $term = trim((string) $request->query('q', ''));
+        $type = (string) $request->query('type', 'queue');
 
         if (mb_strlen($term) < 2) {
             return response()->json(['results' => []]);
         }
 
+        if ($type === 'customers') {
+            return response()->json(['results' => $pageOptions->searchCustomers($term)]);
+        }
+
         $filters = $queueFilter->filters($request);
         unset($filters['search']);
+        $filters = ['status' => ''] + $filters + ['search' => $term];
 
-        $calls = $queueFilter->filteredCallsQuery(['status' => ''] + $filters, $staffDataScope)
+        $calls = $queueFilter->filteredCallsQuery($filters, $staffDataScope)
             ->with('customer', 'order')
-            ->tap(fn (Builder $query): Builder => $queueFilter->applySearchFilter($query, $term))
             ->orderByDesc('started_at')
             ->limit(30)
             ->get();
@@ -285,6 +290,26 @@ class IvrCallingController extends Controller
             if (count($results) >= 8) {
                 break;
             }
+        }
+
+        foreach ($pageOptions->searchCustomers($term, 8) as $customer) {
+            if (count($results) >= 8) {
+                break;
+            }
+
+            $key = 'customer-'.$customer['id'];
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+
+            $results[] = [
+                'name' => $customer['name'] ?: 'Unknown customer',
+                'phone' => $customer['phone'],
+                'order' => null,
+                'reference' => 'Customer',
+                'value' => $customer['phone'] ?: ($customer['email'] ?: $customer['name']),
+            ];
         }
 
         return response()->json(['results' => $results]);

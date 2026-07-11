@@ -58,10 +58,10 @@ class IvrOrderMutationService
         }
 
         if (! empty($data['order_id'])) {
-            return Order::query()->where('customer_id', $customer->id)->find($data['order_id']) ?: $call->order;
+            return Order::query()->where('customer_id', $customer->id)->find($data['order_id']);
         }
 
-        return $call->order;
+        return $call->order?->customer_id === $customer->id ? $call->order : null;
     }
 
     public function markCod(Order $order, string $remarks): Order

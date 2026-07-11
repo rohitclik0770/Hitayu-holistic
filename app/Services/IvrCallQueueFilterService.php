@@ -57,12 +57,13 @@ class IvrCallQueueFilterService
     public function filteredCallsQuery(array $filters, StaffDataScopeService $staffDataScope): Builder
     {
         $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
+        $hasSearch = ($filters['search'] ?? '') !== '';
 
         return IvrCall::query()
             // Calls classified as support interactions belong exclusively in
             // Support Tickets, not in the sales IVR calling queue or its counts.
             ->whereDoesntHave('supportTicket')
-            ->when(! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
+            ->when(! $hasSearch && ! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
             ->when($filters['assigned_to'] !== '' && $visibleUserIds->contains((int) $filters['assigned_to']), fn (Builder $query): Builder => $query->where('assigned_to', (int) $filters['assigned_to']))
             ->when($filters['status'] === 'follow_up' && ($filters['date_from'] !== '' || $filters['date_to'] !== ''), fn (Builder $query): Builder => $this->applyFollowUpDateFilter($query, $filters))
             ->when($filters['status'] !== 'follow_up' && $filters['date_from'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '>=', $filters['date_from']))
@@ -98,11 +99,22 @@ class IvrCallQueueFilterService
             $query->where('call_reference', 'like', "%{$term}%")
                 ->orWhere('executive_number', 'like', "%{$term}%")
                 ->orWhereHas('customer', fn (Builder $c): Builder => $c->where('name', 'like', "%{$term}%")
-                    ->orWhere('email', 'like', "%{$term}%"))
-                ->orWhereHas('order', fn (Builder $o): Builder => $o->where('order_number', 'like', "%{$term}%"));
+                    ->orWhere('email', 'like', "%{$term}%")
+                    ->orWhere('phone', 'like', "%{$term}%")
+                    ->orWhere('alternate_phone', 'like', "%{$term}%"))
+                ->orWhereHas('order', fn (Builder $o): Builder => $o->where('order_number', 'like', "%{$term}%")
+                    ->orWhereHas('customer', fn (Builder $c): Builder => $c->where('name', 'like', "%{$term}%")
+                        ->orWhere('email', 'like', "%{$term}%")
+                        ->orWhere('phone', 'like', "%{$term}%")
+                        ->orWhere('alternate_phone', 'like', "%{$term}%")));
 
             if ($digits !== '') {
-                $query->orWhere('customer_number', 'like', "%{$digits}%");
+                $query
+                    ->orWhere('customer_number', 'like', "%{$digits}%")
+                    ->orWhereHas('customer', fn (Builder $c): Builder => $c->where('phone', 'like', "%{$digits}%")
+                        ->orWhere('alternate_phone', 'like', "%{$digits}%"))
+                    ->orWhereHas('order.customer', fn (Builder $c): Builder => $c->where('phone', 'like', "%{$digits}%")
+                        ->orWhere('alternate_phone', 'like', "%{$digits}%"));
             }
 
             return $query;
