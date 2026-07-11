@@ -54,11 +54,13 @@ class PayUCheckoutController extends Controller
                 ],
             );
 
-            $paymentLink->update([
-                'status' => $isPaid ? 'paid' : 'failed',
-                'paid_at' => $isPaid ? now() : null,
-                'raw_response' => $payload,
-            ]);
+            if ($isPaid || $paymentLink->status !== 'paid') {
+                $paymentLink->update([
+                    'status' => $isPaid ? 'paid' : 'failed',
+                    'paid_at' => $isPaid ? now() : null,
+                    'raw_response' => $payload,
+                ]);
+            }
 
             if ($isPaid) {
                 $paymentSettlementService->settleSuccessfulPayment($order, $payment);

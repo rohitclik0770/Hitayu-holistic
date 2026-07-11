@@ -32,6 +32,18 @@ class ShiprocketApiClient
     }
 
     /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function updateCustomOrder(array $payload): array
+    {
+        return $this->request()
+            ->post('orders/update/adhoc', $payload)
+            ->throw()
+            ->json();
+    }
+
+    /**
      * @param  list<string>  $orderIds
      * @return array<string, mixed>
      */

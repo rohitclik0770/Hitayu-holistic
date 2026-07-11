@@ -13,6 +13,14 @@ class ShiprocketOrderPayloadBuilder
     /**
      * @return array<string, mixed>
      */
+    public function buildForUpdate(Order $order, string $shiprocketOrderId): array
+    {
+        return array_merge($this->build($order), ['order_id' => $shiprocketOrderId]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     public function build(Order $order): array
     {
         $address = $order->shippingAddress;

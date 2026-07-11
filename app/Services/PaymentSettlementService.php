@@ -19,7 +19,7 @@ class PaymentSettlementService
     public function settleSuccessfulPayment(Order $order, Payment $payment): Order
     {
         $order = $order->fresh(['payments']) ?: $order;
-        $collected = $this->collectedAmount($order);
+        $collected = $order->collectedAmount();
         $total = (float) $order->grand_total;
 
         if ($total <= 0 || $collected + 0.01 >= $total) {
@@ -82,12 +82,5 @@ class PaymentSettlementService
                 'shiprocket_shipment_id' => $shipment->shipment_id,
             ],
         );
-    }
-
-    private function collectedAmount(Order $order): float
-    {
-        return (float) $order->payments()
-            ->whereIn('status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])
-            ->sum('amount');
     }
 }

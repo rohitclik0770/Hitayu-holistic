@@ -48,6 +48,52 @@ class ShiprocketService
         return $this->applyCreateOrderResponse($shipment, $response);
     }
 
+    /**
+     * Pushes an item/amount/address change to the same Shiprocket order instead of
+     * creating a new one. Only meaningful once a Shiprocket order id already exists and
+     * the shipment hasn't been picked up yet — callers must check
+     * ShipmentStatus::isShipped() before invoking this.
+     */
+    public function syncShipmentUpdate(Order $order): ?Shipment
+    {
+        $shipment = $order->shipment ?: Shipment::query()->where('order_id', $order->id)->first();
+
+        if (! $shipment instanceof Shipment || ! $shipment->shiprocket_order_id) {
+            return $shipment;
+        }
+
+        if (! $this->client->configured()) {
+            $shipment->forceFill([
+                'last_synced_at' => now(),
+                'sync_error' => 'Shiprocket update skipped: API credentials are not configured.',
+            ])->save();
+
+            return $shipment->refresh();
+        }
+
+        try {
+            $orderForPayload = $order->fresh(['customer', 'shippingAddress', 'items'])
+                ?: $order->loadMissing(['customer', 'shippingAddress', 'items']);
+            $payload = $this->payloadBuilder->buildForUpdate($orderForPayload, (string) $shipment->shiprocket_order_id);
+            $response = $this->client->updateCustomOrder($payload);
+        } catch (Throwable $exception) {
+            $shipment->forceFill([
+                'last_synced_at' => now(),
+                'sync_error' => str('Shiprocket update failed: '.$exception->getMessage())->limit(1000),
+            ])->save();
+
+            return $shipment->refresh();
+        }
+
+        $shipment->forceFill([
+            'raw_response' => $response,
+            'last_synced_at' => now(),
+            'sync_error' => null,
+        ])->save();
+
+        return $shipment->refresh();
+    }
+
     public function cancelOrderShipment(Order $order, ?string $reason = null): ?Shipment
     {
         $shipment = $order->shipment ?: Shipment::query()->where('order_id', $order->id)->first();

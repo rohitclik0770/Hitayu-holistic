@@ -102,6 +102,18 @@ class Order extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function collectedAmount(): float
+    {
+        return round((float) $this->payments()
+            ->whereIn('status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])
+            ->sum('amount'), 2);
+    }
+
+    public function pendingAmount(): float
+    {
+        return round(max(0, (float) $this->grand_total - $this->collectedAmount()), 2);
+    }
+
     /**
      * @return HasMany<PaymentLink, $this>
      */

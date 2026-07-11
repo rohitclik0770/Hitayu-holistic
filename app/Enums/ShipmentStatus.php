@@ -130,4 +130,26 @@ enum ShipmentStatus: string
             default => 'Track Order',
         };
     }
+
+    /**
+     * True once the courier has physically taken possession of the shipment (or it has
+     * reached a terminal state after that point) — items/amount can no longer be edited
+     * or pushed as a Shiprocket order update past this point.
+     */
+    public function isShipped(): bool
+    {
+        return in_array($this, [
+            self::PickedUp,
+            self::InTransit,
+            self::OutForDelivery,
+            self::ReachedDestinationHub,
+            self::Undelivered,
+            self::Delivered,
+            self::Ndr,
+            self::Rto,
+            self::RtoInTransit,
+            self::RtoDelivered,
+            self::Exception,
+        ], true);
+    }
 }

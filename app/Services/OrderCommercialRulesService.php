@@ -47,8 +47,17 @@ class OrderCommercialRulesService
             return 'Partial payment is not available for orders of INR 5,000.00 or above. Use Pay Now for full payment.';
         }
 
-        if ($amount >= $total) {
-            return 'Partial payment amount must be less than the order total.';
+        $pending = $order->pendingAmount();
+
+        if ($pending <= 0.01) {
+            return 'This order is already fully paid.';
+        }
+
+        if ($amount >= $pending) {
+            return sprintf(
+                'Partial payment amount must be less than the pending balance (INR %s).',
+                number_format($pending, 2),
+            );
         }
 
         $minimum = $this->minimumPartialAmount($order);

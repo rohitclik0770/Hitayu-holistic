@@ -11,6 +11,7 @@ use App\Models\IvrCall;
 use App\Models\User;
 use App\Services\IvrCallPageOptionsService;
 use App\Services\IvrCallQueueFilterService;
+use App\Services\IvrCallSearchSuggestionService;
 use App\Services\IvrCallService;
 use App\Services\StaffDataScopeService;
 use Illuminate\Database\Eloquent\Builder;
@@ -254,76 +255,10 @@ class IvrCallingController extends Controller
             ->get();
     }
 
-    public function searchSuggestions(Request $request, StaffDataScopeService $staffDataScope, IvrCallQueueFilterService $queueFilter, IvrCallPageOptionsService $pageOptions): JsonResponse
+    public function searchSuggestions(Request $request, IvrCallSearchSuggestionService $searchSuggestionService): JsonResponse
     {
         abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
 
-        $term = trim((string) $request->query('q', ''));
-        $type = (string) $request->query('type', 'queue');
-
-        if (mb_strlen($term) < 2) {
-            return response()->json(['results' => []]);
-        }
-
-        if ($type === 'customers') {
-            return response()->json(['results' => $pageOptions->searchCustomers($term)]);
-        }
-
-        $filters = $queueFilter->filters($request);
-        unset($filters['search']);
-        $filters = ['status' => ''] + $filters + ['search' => $term];
-
-        $calls = $queueFilter->filteredCallsQuery($filters, $staffDataScope)
-            ->with('customer', 'order')
-            ->orderByDesc('started_at')
-            ->limit(30)
-            ->get();
-
-        $seen = [];
-        $results = [];
-
-        foreach ($calls as $call) {
-            $key = $call->customer_number ?: 'call-'.$call->id;
-
-            if (isset($seen[$key])) {
-                continue;
-            }
-
-            $seen[$key] = true;
-
-            $results[] = [
-                'name' => $call->customer?->name ?: 'Unknown customer',
-                'phone' => $call->customer_number,
-                'order' => $call->order?->order_number,
-                'reference' => $call->call_reference,
-                'value' => $call->customer_number ?: (string) $call->call_reference,
-            ];
-
-            if (count($results) >= 8) {
-                break;
-            }
-        }
-
-        foreach ($pageOptions->searchCustomers($term, 8) as $customer) {
-            if (count($results) >= 8) {
-                break;
-            }
-
-            $key = 'customer-'.$customer['id'];
-
-            if (isset($seen[$key])) {
-                continue;
-            }
-
-            $results[] = [
-                'name' => $customer['name'] ?: 'Unknown customer',
-                'phone' => $customer['phone'],
-                'order' => null,
-                'reference' => 'Customer',
-                'value' => $customer['phone'] ?: ($customer['email'] ?: $customer['name']),
-            ];
-        }
-
-        return response()->json(['results' => $results]);
+        return response()->json(['results' => $searchSuggestionService->suggestions($request)]);
     }
 }

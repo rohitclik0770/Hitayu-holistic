@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\ShipmentStatus;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\IvrCall;
@@ -29,21 +30,27 @@ class IvrOrderMutationService
     public function createOrUpdate(IvrCall $call, Customer $customer, array $data, bool $createWhenMissing): ?Order
     {
         $order = $this->resolveSelectedOrder($call, $customer, $data);
+        $isExistingOrder = $order instanceof Order;
 
-        if (! $order instanceof Order && ! $createWhenMissing) {
+        if (! $isExistingOrder && ! $createWhenMissing) {
             return null;
         }
 
         $address = $this->shippingAddress($customer, $data, $order);
-        $order = $order instanceof Order ? $this->updateOrder($order, $customer, $address, $data) : $this->createOrder($call, $customer, $address, $data);
+        $order = $isExistingOrder ? $this->updateOrder($order, $customer, $address, $data) : $this->createOrder($call, $customer, $address, $data);
+        $itemsSubmitted = ($data['lead_type'] ?? null) === 'product_buying';
 
-        if (($data['lead_type'] ?? null) === 'product_buying') {
+        if ($itemsSubmitted) {
             $this->replaceItems($order, $this->productItems($data));
         }
 
         app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), 'IVR Order', null, [
             'ivr_call_id' => $call->id,
         ]);
+
+        if ($isExistingOrder && $itemsSubmitted && $this->hasShiprocketOrder($order)) {
+            $this->shiprocketService->syncShipmentUpdate($order->fresh(['items', 'shippingAddress', 'customer']));
+        }
 
         return $order->fresh(['items', 'customer', 'shippingAddress']);
     }
@@ -85,7 +92,7 @@ class IvrOrderMutationService
 
     public function recordPaymentLinkIntent(Order $order, string $action, string $remarks, PaymentLink $paymentLink): Order
     {
-        $total = (float) $order->grand_total;
+        $pendingBeforeLink = $order->pendingAmount();
         $paymentOption = $action === 'partial_payment' ? 'partial_payment' : 'pay_now';
         $linkAmount = (float) $paymentLink->amount;
 
@@ -106,7 +113,7 @@ class IvrOrderMutationService
             }
 
             $rawPayload['partial_payment_requested_amount'] = $linkAmount;
-            $rawPayload['balance_amount'] = max(0, $total - $linkAmount);
+            $rawPayload['balance_amount'] = max(0, round($pendingBeforeLink - $linkAmount, 2));
         }
 
         $order->forceFill([
@@ -179,8 +186,8 @@ class IvrOrderMutationService
     {
         $items = ($data['lead_type'] ?? null) === 'product_buying' ? $this->productItems($data) : [];
 
-        if ($items !== [] && $this->isDispatchedToShiprocket($order)) {
-            throw new InvalidArgumentException('This order has already been dispatched to Shiprocket. Items and amount can no longer be edited from the IVR console.');
+        if ($items !== [] && $this->isShippedOrder($order)) {
+            throw new InvalidArgumentException('This order has already been shipped and can no longer be edited from the IVR console.');
         }
 
         $totals = $items === []
@@ -193,7 +200,7 @@ class IvrOrderMutationService
             ]
             : $this->totalsForItems($items);
 
-        $amountPaid = round((float) $order->payments()->sum('amount'), 2);
+        $amountPaid = $order->collectedAmount();
 
         if ($amountPaid > 0 && (float) $totals['grand_total'] < $amountPaid) {
             throw new InvalidArgumentException(sprintf(
@@ -456,11 +463,20 @@ class IvrOrderMutationService
         return in_array($paymentStatus, [PaymentStatus::Paid->value, PaymentStatus::Authorized->value], true);
     }
 
-    private function isDispatchedToShiprocket(Order $order): bool
+    private function isShippedOrder(Order $order): bool
     {
         $shipment = $order->shipment;
+        $status = $shipment?->current_status;
 
         return $shipment instanceof Shipment
-            && ($shipment->shiprocket_order_id || $shipment->shipment_id || $shipment->awb_code);
+            && $status instanceof ShipmentStatus
+            && $status->isShipped();
+    }
+
+    private function hasShiprocketOrder(Order $order): bool
+    {
+        $shipment = $order->shipment ?: $order->loadMissing('shipment')->shipment;
+
+        return $shipment instanceof Shipment && filled($shipment->shiprocket_order_id);
     }
 }

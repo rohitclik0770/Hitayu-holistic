@@ -69,7 +69,7 @@ class PaymentReceivedNotification extends Notification
             $label,
             number_format($this->collectedAmount, 2),
             $this->order->order_number,
-            $this->order->customer?->name ?? 'the customer',
+            $this->order->customer->name ?? 'the customer',
         );
     }
 

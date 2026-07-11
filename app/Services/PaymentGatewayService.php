@@ -72,7 +72,7 @@ class PaymentGatewayService
             ]
         );
 
-        if ($paymentLink) {
+        if ($paymentLink && ($status === PaymentStatus::Paid || $paymentLink->status !== 'paid')) {
             $paymentLink->update([
                 'status' => $status === PaymentStatus::Paid
                     ? 'paid'
