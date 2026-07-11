@@ -466,8 +466,10 @@ class PaymentGatewayTest extends TestCase
         $this->assertSame(OrderStatus::ShipmentCreated, $order->status);
         Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
             && $request['payment_method'] === 'COD'
+            && (float) $request['sub_total'] === 700.00
             && (float) $request['total_discount'] === 0.0
             && str_contains((string) $request['comment'], 'Advance paid: Rs.299')
+            && str_contains((string) $request['comment'], 'Balance to collect (COD): Rs.700')
             && ! isset($request['cod_amount']));
 
         $event = PaymentWebhookEvent::create([
@@ -1032,6 +1034,24 @@ class PaymentGatewayTest extends TestCase
 
     public function test_partial_gateway_payment_creates_cod_shiprocket_handoff_without_marking_order_paid(): void
     {
+        config([
+            'services.shiprocket.base_url' => 'https://shiprocket.test/v1/external',
+            'services.shiprocket.email' => 'api@example.com',
+            'services.shiprocket.password' => 'secret',
+            'services.shiprocket.pickup_location' => 'Home',
+            'services.shiprocket.create_orders_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 53535353,
+                'shipment_id' => 54545454,
+                'status' => 'NEW',
+                'status_code' => 1,
+            ]),
+        ]);
+
         $order = Order::factory()->create([
             'grand_total' => 999.00,
             'payment_status' => PaymentStatus::Pending,
@@ -1066,6 +1086,11 @@ class PaymentGatewayTest extends TestCase
         ]);
         $this->assertSame(PaymentStatus::Authorized, $order->refresh()->payment_status);
         $this->assertSame(OrderStatus::ShipmentCreated, $order->status);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && $request['payment_method'] === 'COD'
+            && (float) $request['sub_total'] === 700.00
+            && str_contains((string) $request['comment'], 'Advance paid: Rs.299')
+            && str_contains((string) $request['comment'], 'Balance to collect (COD): Rs.700'));
     }
 
     public function test_payu_response_does_not_mark_paid_when_amount_is_tampered(): void

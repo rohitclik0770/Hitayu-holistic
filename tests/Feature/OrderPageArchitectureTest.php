@@ -1044,14 +1044,54 @@ class OrderPageArchitectureTest extends TestCase
 
     public function test_cod_partial_payment_records_collection_and_creates_shipment_handoff(): void
     {
+        config()->set('services.shiprocket.base_url', 'https://shiprocket.test/v1/external');
+        config()->set('services.shiprocket.email', 'api@example.com');
+        config()->set('services.shiprocket.password', 'secret');
+        config()->set('services.shiprocket.pickup_location', 'Home');
+        config()->set('services.shiprocket.create_orders_enabled', true);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 56565656,
+                'shipment_id' => 57575757,
+                'status' => 'NEW',
+                'status_code' => 1,
+            ]),
+        ]);
+
         $user = $this->crmAdminUser();
+        $customer = Customer::create(['name' => 'Partial COD Customer', 'phone' => '+919876543210']);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'type' => 'shipping',
+            'name' => 'Partial COD Customer',
+            'phone' => '+919876543210',
+            'address1' => 'MG Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411001',
+        ]);
         $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
             'payment_status' => 'pending',
+            'subtotal' => 1500.00,
             'grand_total' => 1500.00,
             'source' => 'shopify',
             'raw_payload' => [
                 'payment_gateway_names' => ['Cash on Delivery (COD)'],
             ],
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'name' => 'Partial COD Product',
+            'sku' => 'PARTIAL-COD-1',
+            'quantity' => 1,
+            'unit_price' => 1500.00,
+            'line_total' => 1500.00,
+            'raw_payload' => ['grams' => 500],
         ]);
 
         $this->actingAs($user)
@@ -1077,7 +1117,14 @@ class OrderPageArchitectureTest extends TestCase
         $this->assertDatabaseHas('shipments', [
             'order_id' => $order->id,
             'current_status' => 'created',
+            'shiprocket_order_id' => '56565656',
+            'shipment_id' => '57575757',
         ]);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
+            && $request['payment_method'] === 'COD'
+            && (float) $request['sub_total'] === 1000.00
+            && str_contains((string) $request['comment'], 'Advance paid: Rs.500')
+            && str_contains((string) $request['comment'], 'Balance to collect (COD): Rs.1000'));
     }
 
     private function crmAdminUser(): User

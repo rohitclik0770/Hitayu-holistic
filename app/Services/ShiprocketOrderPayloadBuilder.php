@@ -19,6 +19,7 @@ class ShiprocketOrderPayloadBuilder
         $customer = $order->customer;
         $name = $this->nameParts($address?->name ?: $customer?->name ?: 'Customer');
         ['items' => $orderItems, 'sub_total' => $shiprocketSubTotal] = $this->orderItemsPayload($order);
+        $subTotal = $this->shiprocketSubTotal($order, $shiprocketSubTotal);
 
         return [
             'order_id' => $this->shiprocketReference($order),
@@ -42,7 +43,7 @@ class ShiprocketOrderPayloadBuilder
             'giftwrap_charges' => 0,
             'transaction_charges' => 0,
             'total_discount' => 0.0,
-            'sub_total' => $shiprocketSubTotal > 0 ? $shiprocketSubTotal : (float) ($order->grand_total ?: $order->subtotal),
+            'sub_total' => $subTotal,
             'length' => (float) config('services.shiprocket.default_length', 10),
             'breadth' => (float) config('services.shiprocket.default_breadth', 10),
             'height' => (float) config('services.shiprocket.default_height', 10),
@@ -196,16 +197,53 @@ class ShiprocketOrderPayloadBuilder
     private function orderComment(Order $order): string
     {
         $notes = trim((string) $order->notes);
-        $advancePaid = round(max(0, (float) data_get($order->raw_payload, 'partial_paid_amount', 0.0)), 2);
+        $advancePaid = $this->partialPaidAmount($order);
 
         if ($advancePaid <= 0) {
             return $notes;
         }
 
-        $balanceDue = round(max(0, (float) $order->grand_total - $advancePaid), 2);
+        $balanceDue = $this->balanceAmount($order, $advancePaid) ?? round(max(0, (float) $order->grand_total - $advancePaid), 2);
         $advanceNote = "Advance paid: Rs.{$advancePaid}. Balance to collect (COD): Rs.{$balanceDue}.";
 
         return $notes !== '' ? $notes.' | '.$advanceNote : $advanceNote;
+    }
+
+    private function shiprocketSubTotal(Order $order, float $orderItemsSubTotal): float
+    {
+        $defaultSubTotal = round($orderItemsSubTotal > 0 ? $orderItemsSubTotal : (float) ($order->grand_total ?: $order->subtotal), 2);
+        $advancePaid = $this->partialPaidAmount($order);
+        $balanceAmount = $this->balanceAmount($order, $advancePaid);
+
+        if ($advancePaid <= 0 || $balanceAmount === null) {
+            return $defaultSubTotal;
+        }
+
+        $grandTotal = round(max(0, (float) $order->grand_total), 2);
+
+        return $balanceAmount > 0 && ($grandTotal <= 0 || $balanceAmount < $grandTotal)
+            ? $balanceAmount
+            : $defaultSubTotal;
+    }
+
+    private function partialPaidAmount(Order $order): float
+    {
+        return round(max(0, (float) data_get($order->raw_payload, 'partial_paid_amount', 0.0)), 2);
+    }
+
+    private function balanceAmount(Order $order, float $advancePaid): ?float
+    {
+        $rawBalance = $this->nullableFloat(data_get($order->raw_payload, 'balance_amount'));
+
+        if ($rawBalance !== null) {
+            return round(max(0, $rawBalance), 2);
+        }
+
+        if ($advancePaid <= 0) {
+            return null;
+        }
+
+        return round(max(0, (float) $order->grand_total - $advancePaid), 2);
     }
 
     private function orderWeight(Order $order): float
