@@ -2660,7 +2660,7 @@
                 const percent = total >= 4000 && total < fullPaymentThreshold
                     ? 50
                     : (total < 3000
-                        ? 0.01
+                        ? 30
                         : (total < 4000
                             ? Number.parseFloat(commercialRules.partialMinimumBelow4000Percent || 0)
                             : Number.parseFloat(commercialRules.partialMinimumAbove4000Percent || 0)));
