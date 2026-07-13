@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\RecordIvrCallActionRequest;
-use App\Http\Requests\StoreManualIvrCallRequest;
 use App\Http\Requests\StoreIvrAgentRequest;
+use App\Http\Requests\StoreManualIvrCallRequest;
 use App\Http\Requests\UpdateIvrAvailabilityRequest;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
