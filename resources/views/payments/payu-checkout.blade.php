@@ -15,7 +15,36 @@
                         <h4 class="mb-2">PayU Checkout</h4>
                         <p class="text-muted mb-4">{{ $order->order_number }} / Rs. {{ number_format($paymentLink->amount, 2) }}</p>
 
-                        @if ($isConfigured)
+                        @php
+                            $rawResponse = is_array($paymentLink->raw_response) ? $paymentLink->raw_response : [];
+                            $transactionId = $payment?->trackingReference() ?: (string) data_get($rawResponse, 'mihpayid', '');
+                            $linkReference = $paymentLink->providerReference();
+                            $isAlreadyPaid = ($payment ?? null) || ($orderAlreadyPaid ?? false) || $paymentLink->effectiveStatus() === 'paid';
+                        @endphp
+
+                        @if ($isAlreadyPaid)
+                            <div class="rounded-circle d-inline-flex align-items-center justify-content-center bg-success text-white mb-3" style="width: 64px; height: 64px;">
+                                OK
+                            </div>
+                            <h6 class="mb-2 text-success">This payment link has already been used successfully.</h6>
+                            <p class="text-muted mb-3">Payment Status: Successful</p>
+                            <div class="border rounded-3 text-start p-3 bg-light">
+                                <div class="d-flex justify-content-between gap-3 mb-2">
+                                    <span class="text-muted">PayU Transaction ID</span>
+                                    <strong>{{ $transactionId !== '' ? $transactionId : '-' }}</strong>
+                                </div>
+                                <div class="d-flex justify-content-between gap-3">
+                                    <span class="text-muted">Link Reference</span>
+                                    <strong>{{ $linkReference }}</strong>
+                                </div>
+                            </div>
+                        @elseif ($isExpired ?? false)
+                            <h6 class="mb-2 text-danger">Payment link expired</h6>
+                            <p class="text-muted mb-0">This payment link was valid for 1 hour. Please contact support for a fresh link.</p>
+                        @elseif (! ($canOpenForPayment ?? true))
+                            <h6 class="mb-2 text-danger">Payment link not available</h6>
+                            <p class="text-muted mb-0">This link is {{ strtolower($paymentLink->statusLabel()) }} and can only be opened while payment is pending.</p>
+                        @elseif ($isConfigured)
                             <h6 class="mb-2">Redirecting to secure payment...</h6>
                             <p class="text-muted">Please wait while PayU opens.</p>
                             <form id="payuCheckoutForm" method="POST" action="{{ $payuUrl }}">
@@ -36,7 +65,7 @@
         </div>
     </main>
 
-    @if ($isConfigured)
+    @if ($isConfigured && ($canOpenForPayment ?? true) && ! ($isExpired ?? false))
         <script>
             document.addEventListener('DOMContentLoaded', function() {
                 document.getElementById('payuCheckoutForm').submit();

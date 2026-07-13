@@ -32,16 +32,36 @@ class Payment extends Model
         return (string) ($this->provider_payment_id ?: $this->provider_order_id ?: $this->id);
     }
 
+    public function mihpayid(): string
+    {
+        return (string) ($this->provider_payment_id ?: data_get($this->raw_payload, 'mihpayid', ''));
+    }
+
+    public function bankReferenceNumber(): string
+    {
+        return (string) (
+            data_get($this->raw_payload, 'bank_ref_num')
+            ?: data_get($this->raw_payload, 'bank_ref_no')
+            ?: data_get($this->raw_payload, 'bank_ref')
+            ?: data_get($this->raw_payload, 'bank_reference')
+            ?: ''
+        );
+    }
+
     public function trackingSummary(): string
     {
         $references = [];
 
-        if ($this->provider_payment_id) {
-            $references[] = str($this->provider)->upper().' Payment ID: '.$this->provider_payment_id;
+        if ($this->mihpayid() !== '') {
+            $references[] = str($this->provider)->upper().' mihpayid: '.$this->mihpayid();
         }
 
         if ($this->provider_order_id && $this->provider_order_id !== $this->provider_payment_id) {
             $references[] = str($this->provider)->upper().' Txn ID: '.$this->provider_order_id;
+        }
+
+        if ($this->bankReferenceNumber() !== '') {
+            $references[] = 'Bank Ref: '.$this->bankReferenceNumber();
         }
 
         return implode(' | ', $references) ?: 'Payment #'.$this->id;

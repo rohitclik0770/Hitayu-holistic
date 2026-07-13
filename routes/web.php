@@ -94,6 +94,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/ecommerce.cancel-with-remarks', [IvrCallingController::class, 'index'])->defaults('action', 'cancel')->name('ecommerce.cancel-with-remarks');
     Route::post('/ivr/agents', [IvrCallingController::class, 'storeAgent'])->middleware('permission:ivr.agents.manage,users.permissions')->name('ivr.agents.store');
     Route::post('/ivr/availability', [IvrCallingController::class, 'toggleAvailability'])->name('ivr.availability');
+    Route::post('/ivr/manual-calls', [IvrCallingController::class, 'storeManualCall'])->middleware('permission:leads.ivr.view,leads.view')->name('ivr.manual-calls.store');
     Route::post('/ivr/calls/{ivrCall}/actions', [IvrCallingController::class, 'recordAction'])->middleware('permission:orders.verify,leads.followups.manage,leads.cancel,leads.edit')->name('ivr.calls.actions.store');
     Route::get('/admin/ivr/call/{ivrCall}/detail', [IvrCallingController::class, 'callDetail'])->middleware('permission:leads.ivr.view,leads.view')->name('ivr.call.detail');
     Route::get('/admin/ivr/search-suggestions', [IvrCallingController::class, 'searchSuggestions'])->middleware('permission:leads.ivr.view,leads.view')->name('ivr.search-suggestions');

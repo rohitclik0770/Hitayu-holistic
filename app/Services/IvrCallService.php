@@ -140,9 +140,6 @@ class IvrCallService
         ];
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
     public function recordAction(IvrCall $call, User $user, array $data): IvrCallAction
     {
         return DB::transaction(function () use ($call, $user, $data): IvrCallAction {

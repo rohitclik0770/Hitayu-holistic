@@ -15,6 +15,9 @@
         title="Today Followups">
         <i class="ti ti-calendar-time me-1"></i>Today Followups
     </a>
+    <button type="button" class="btn btn-success ivr-filter-btn" data-bs-toggle="modal" data-bs-target="#manualIvrCallModal">
+        <i class="ti ti-phone-plus me-1"></i>Manual Call
+    </button>
     @if (user_can('users.permissions'))
         <button type="button" class="btn btn-outline-success ivr-filter-btn" data-bs-toggle="modal" data-bs-target="#ivrAgentModal">
             <i class="ti ti-users-plus me-1"></i>Executives
@@ -147,6 +150,63 @@
             color: #b42318;
             border-color: #ffd0ca;
             background: #fff5f3;
+        }
+
+        .manual-call-modal .modal-content {
+            border: 0;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 24px 70px rgba(15, 23, 42, 0.22);
+        }
+
+        .manual-call-modal .modal-header {
+            border: 0;
+            color: #ffffff;
+            background: linear-gradient(135deg, #16a34a 0%, #0f766e 100%);
+            padding: 18px 20px;
+        }
+
+        .manual-call-modal .modal-title,
+        .manual-call-modal .btn-close {
+            color: #ffffff;
+        }
+
+        .manual-call-modal .btn-close {
+            filter: invert(1) grayscale(100%) brightness(200%);
+        }
+
+        .manual-call-hero {
+            border: 1px solid rgba(22, 163, 74, 0.12);
+            border-radius: 12px;
+            background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 70%);
+            padding: 14px;
+        }
+
+        .manual-call-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #16a34a;
+            background: #dcfce7;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+
+        .manual-call-section {
+            border: 1px solid #e9edf5;
+            border-radius: 12px;
+            background: #ffffff;
+            padding: 14px;
+        }
+
+        .manual-call-section-title {
+            color: #0f172a;
+            font-size: 13px;
+            font-weight: 800;
+            margin-bottom: 10px;
         }
 
         /* Modal tweaks for the IVR call details */
@@ -648,6 +708,14 @@
 
         .ivr-products-table {
             background: #ffffff;
+        }
+
+        .ivr-order-products-select {
+            width: min(320px, 52vw);
+            border-color: rgba(34, 197, 94, 0.22);
+            color: #0f172a;
+            font-size: 12px;
+            font-weight: 700;
         }
 
         .ivr-products-table th {
@@ -1214,6 +1282,119 @@
             border-top: none !important;
         }
 
+        .ivr-recent-orders-carousel .carousel-inner {
+            overflow: hidden;
+            border-radius: 12px;
+        }
+
+        .ivr-recent-order-slide {
+            padding: 0.85rem;
+            border: 1px solid rgba(148, 163, 184, 0.16) !important;
+            border-radius: 12px;
+            background: #f8fbff;
+        }
+
+        .ivr-recent-orders-carousel__controls {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .ivr-recent-orders-carousel__controls .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            border-radius: 8px;
+        }
+
+        .ivr-recent-orders-carousel__count {
+            min-width: 86px;
+            color: #475569;
+            font-size: 12px;
+            font-weight: 800;
+            text-align: center;
+        }
+
+        .ivr-address-carousel .carousel-inner {
+            overflow: hidden;
+            border-radius: 12px;
+        }
+
+        .ivr-address-slide {
+            min-height: 148px;
+            padding: 0.95rem;
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 12px;
+            background: #f8fbff;
+        }
+
+        .ivr-address-slide__head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 0.75rem;
+        }
+
+        .ivr-address-slide__label {
+            color: #0f172a;
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .ivr-address-slide__body {
+            color: #334155;
+            font-size: 0.95rem;
+            font-weight: 700;
+            line-height: 1.45;
+            overflow-wrap: anywhere;
+        }
+
+        .ivr-address-slide__meta {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 0.75rem;
+            color: #64748b;
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .ivr-address-slide__meta i {
+            color: #16a34a;
+        }
+
+        .ivr-address-carousel__controls {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .ivr-address-carousel__controls .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            border-radius: 8px;
+        }
+
+        .ivr-address-carousel__count {
+            min-width: 104px;
+            color: #475569;
+            font-size: 12px;
+            font-weight: 800;
+            text-align: center;
+        }
+
         .ivr-order-meta {
             display: flex;
             flex-wrap: wrap;
@@ -1256,6 +1437,223 @@
 
         .ivr-order-meta-sep {
             color: #94a3b8;
+        }
+
+        .ivr-order-payment-info {
+            margin-top: 9px;
+            padding: 9px;
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-left: 3px solid #16a34a;
+            border-radius: 8px;
+            background: #f8fafc;
+        }
+
+        .ivr-order-payment-info__head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .ivr-order-payment-info__title {
+            color: #0f172a;
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1.2;
+        }
+
+        .ivr-order-payment-info__grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
+        }
+
+        .ivr-order-payment-info__summary {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 8px;
+            border: 1px solid rgba(15, 23, 42, 0.06);
+            border-radius: 8px;
+            background: #ffffff;
+            color: #0f172a;
+            font-size: 11px;
+            font-weight: 800;
+        }
+
+        .ivr-order-payment-info__summary span {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .ivr-order-payment-info__summary a {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            color: #16a34a;
+            font-weight: 900;
+            text-decoration: none;
+            overflow-wrap: anywhere;
+        }
+
+        .ivr-order-payment-info__summary a:hover {
+            color: #15803d;
+            text-decoration: underline;
+        }
+
+        .ivr-order-payment-info__refs {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        .ivr-order-payment-info__refs span {
+            min-width: 0;
+            padding: 6px 8px;
+            border: 1px solid rgba(15, 23, 42, 0.06);
+            border-radius: 8px;
+            background: #ffffff;
+            color: #334155;
+            font-size: 10.5px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .ivr-order-payment-info__refs strong {
+            color: #64748b;
+            font-weight: 800;
+        }
+
+        .ivr-order-payment-info__breakdown span {
+            font-size: 11px;
+        }
+
+        .ivr-order-payment-info__breakdown strong {
+            color: #0f172a;
+        }
+
+        .ivr-payment-details-toggle {
+            display: inline-flex;
+            align-items: center;
+            margin-top: 8px;
+            font-size: 11px;
+            font-weight: 800;
+        }
+
+        .ivr-order-payment-info__field {
+            min-width: 0;
+            padding: 7px 8px;
+            border: 1px solid rgba(15, 23, 42, 0.06);
+            border-radius: 8px;
+            background: #fff;
+        }
+
+        .ivr-order-payment-info__label {
+            display: block;
+            color: #64748b;
+            font-size: 9.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+
+        .ivr-order-payment-info__value {
+            display: block;
+            margin-top: 2px;
+            color: #0f172a;
+            font-size: 11.5px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .ivr-recent-order-products {
+            margin-top: 9px;
+            padding: 9px;
+            border: 1px solid rgba(34, 197, 94, 0.14);
+            border-radius: 8px;
+            background: #fbfefc;
+        }
+
+        .ivr-recent-order-products__head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 8px;
+            color: #14532d;
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .ivr-recent-order-products__head span:first-child {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .ivr-recent-order-products__list {
+            display: grid;
+            gap: 6px;
+            max-height: 156px;
+            overflow-y: auto;
+            padding-right: 2px;
+        }
+
+        .ivr-recent-order-products__item {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px;
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 8px;
+            background: #ffffff;
+        }
+
+        .ivr-recent-order-products__name {
+            color: #0f172a;
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1.3;
+        }
+
+        .ivr-recent-order-products__meta {
+            color: #64748b;
+            font-size: 10.5px;
+            font-weight: 700;
+            line-height: 1.35;
+            margin-top: 2px;
+        }
+
+        .ivr-recent-order-products__amount {
+            color: #14532d;
+            font-size: 11.5px;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        @media (max-width: 575.98px) {
+            .ivr-order-payment-info__grid {
+                grid-template-columns: 1fr;
+            }
+
+            .ivr-order-payment-info__summary {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .ivr-recent-order-products__item {
+                flex-direction: column;
+            }
+
+            .ivr-recent-order-products__amount {
+                white-space: normal;
+            }
         }
 
         .call-action-modal .modal-content {
@@ -1581,8 +1979,33 @@
                 $productsCollapseId = 'callProducts'.$call->id;
                 $displayedCallTime = ($call->started_at ?: $call->created_at)?->timezone(config('app.timezone'));
                 $customerOrders = $customer?->orders?->sortByDesc(fn ($o) => $o->ordered_at)->values() ?? collect();
-                $recentOrders = $customerOrders->take(3);
+                $recentOrders = $customerOrders;
                 $lastOrder = $customerOrders->first();
+                $productSourceOrders = $customerOrders->isNotEmpty() ? $customerOrders : collect([$order])->filter();
+                $priceDisplayService = app(\App\Services\OrderItemPriceDisplayService::class);
+                $productDetailsByOrderId = $productSourceOrders->mapWithKeys(function ($productOrder) use ($priceDisplayService) {
+                    $items = ($productOrder?->items ?? collect())->map(function ($item) use ($productOrder, $priceDisplayService) {
+                        $displayPrice = $priceDisplayService->forItem($item, $productOrder);
+
+                        return [
+                            'name' => $item->name ?: $item->productVariant?->name ?: $item->product?->name ?: 'Product',
+                            'sku' => $item->sku ?: $item->productVariant?->sku ?: $item->product?->sku ?: '-',
+                            'quantity' => (int) $item->quantity,
+                            'unit' => (float) $displayPrice['unit_price'],
+                            'discount' => (float) $displayPrice['discount_total'],
+                            'gst_rate' => $displayPrice['gst_rate'],
+                            'tax_included' => (bool) $displayPrice['tax_included'],
+                            'tax' => (float) $displayPrice['tax_total'],
+                            'total' => (float) $displayPrice['total'],
+                        ];
+                    })->values()->all();
+
+                    return [(string) $productOrder->id => [
+                        'order_number' => $productOrder->order_number,
+                        'item_count' => count($items),
+                        'items' => $items,
+                    ]];
+                })->all();
                 $paidPaymentStatuses = [\App\Enums\PaymentStatus::Paid->value, \App\Enums\PaymentStatus::Authorized->value];
                 $totalSpent = $customerOrders->sum(fn ($o) => $o->payments->sum(function ($payment) use ($paidPaymentStatuses): float {
                     $status = $payment->status instanceof \BackedEnum ? $payment->status->value : (string) $payment->status;
@@ -1862,7 +2285,8 @@
                                             @if($recentOrders->isEmpty())
                                                 <div class="text-muted">No previous orders found for this customer.</div>
                                             @else
-                                                <ul class="list-group list-group-flush">
+                                                <div id="recentOrdersCarousel{{ $call->id }}" class="carousel slide ivr-recent-orders-carousel" data-bs-ride="false" data-bs-interval="false">
+                                                    <div class="carousel-inner">
                                                     @foreach($recentOrders as $recentOrder)
                                                         @php
                                                             $linkAction = $recentOrder->actions
@@ -1870,8 +2294,20 @@
                                                                 ->whereNotNull('payment_link_id')
                                                                 ->sortByDesc('created_at')
                                                                 ->first();
+                                                            $recentPaymentLink = $linkAction?->paymentLink;
+                                                            $recentPayment = $recentOrder->payments->sortByDesc('created_at')->first();
+                                                            $recentPaymentStatus = $recentPayment?->status instanceof \BackedEnum
+                                                                ? $recentPayment->status->value
+                                                                : (string) ($recentPayment?->status ?? '');
+                                                            $recentPaidAmount = (float) $recentOrder->payments->sum('amount');
+                                                            $recentOrderTotal = (float) $recentOrder->grand_total;
+                                                            $recentBalanceAmount = max(0, $recentOrderTotal - $recentPaidAmount);
+                                                            $isRecentPartialPaid = $recentPaidAmount > 0 && $recentBalanceAmount > 0;
+                                                            $canOpenRecentPaymentLink = $recentPaymentLink?->canOpenForPayment() ?? false;
+                                                            $paymentDetailsCollapseId = 'recentPaymentDetails'.$call->id.'_'.$recentOrder->id;
                                                         @endphp
-                                                        <li class="list-group-item px-0 py-3 border-0 ivr-order-history-item">
+                                                        <div class="carousel-item {{ $loop->first ? 'active' : '' }}">
+                                                            <div class="ivr-order-history-item ivr-recent-order-slide">
                                                             <a href="{{ route('orders.show', $recentOrder) }}" class="d-flex justify-content-between align-items-start text-decoration-none text-body">
                                                                 <div>
                                                                     <div class="fw-semibold">{{ $recentOrder->order_number }}</div>
@@ -1896,15 +2332,143 @@
                                                                     </span>
                                                                 @endif
                                                             </div>
-                                                        </li>
+                                                            @php
+                                                                $recentOrderItems = $recentOrder->items ?? collect();
+                                                            @endphp
+                                                            <div class="ivr-recent-order-products">
+                                                                <div class="ivr-recent-order-products__head">
+                                                                    <span><i class="ti ti-package"></i>Order products</span>
+                                                                    <span class="badge bg-light text-success border">{{ $recentOrderItems->count() }} item{{ $recentOrderItems->count() === 1 ? '' : 's' }}</span>
+                                                                </div>
+                                                                @if ($recentOrderItems->isEmpty())
+                                                                    <div class="text-muted small">No products added to this order.</div>
+                                                                @else
+                                                                    <div class="ivr-recent-order-products__list">
+                                                                        @foreach ($recentOrderItems as $recentOrderItem)
+                                                                            @php
+                                                                                $recentItemName = $recentOrderItem->name
+                                                                                    ?: $recentOrderItem->productVariant?->name
+                                                                                    ?: $recentOrderItem->product?->name
+                                                                                    ?: 'Product';
+                                                                                $recentItemSku = $recentOrderItem->sku
+                                                                                    ?: $recentOrderItem->productVariant?->sku
+                                                                                    ?: $recentOrderItem->product?->sku
+                                                                                    ?: '-';
+                                                                                $recentItemQuantity = (int) $recentOrderItem->quantity;
+                                                                                $recentItemTotal = (float) ($recentOrderItem->line_total ?: ((float) $recentOrderItem->unit_price * max(1, $recentItemQuantity)));
+                                                                            @endphp
+                                                                            <div class="ivr-recent-order-products__item">
+                                                                                <div class="min-w-0">
+                                                                                    <div class="ivr-recent-order-products__name">{{ $recentItemName }}</div>
+                                                                                    <div class="ivr-recent-order-products__meta">SKU: {{ $recentItemSku }} &middot; Qty: {{ $recentItemQuantity }}</div>
+                                                                                </div>
+                                                                                <div class="ivr-recent-order-products__amount">Rs. {{ number_format($recentItemTotal, 2) }}</div>
+                                                                            </div>
+                                                                        @endforeach
+                                                                    </div>
+                                                                @endif
+                                                            </div>
+                                                            @if ($recentPaymentLink || $recentPayment)
+                                                                <div class="ivr-order-payment-info">
+                                                                    <div class="ivr-order-payment-info__head">
+                                                                        <div>
+                                                                            <div class="ivr-order-payment-info__title">Payment tracking</div>
+                                                                            <div class="text-muted small">
+                                                                                {{ $recentPaymentLink ? 'Link generated '.$recentPaymentLink->created_at?->format('d M Y, h:i A') : 'Gateway payment recorded' }}
+                                                                            </div>
+                                                                        </div>
+                                                                        @if ($recentPaymentLink)
+                                                                            <span class="badge bg-{{ $recentPaymentLink->statusClass() }}">{{ $recentPaymentLink->statusLabel() }}</span>
+                                                                    @elseif ($recentPayment)
+                                                                        <span class="badge bg-success">{{ str($recentPaymentStatus)->replace('_', ' ')->title() }}</span>
+                                                                    @endif
+                                                                </div>
+                                                                    <div class="ivr-order-payment-info__summary">
+                                                                        @if ($canOpenRecentPaymentLink)
+                                                                            <a href="{{ $recentPaymentLink->url }}" target="_blank" rel="noopener" title="Open pending payment link">
+                                                                                <i class="ti ti-link"></i>{{ $recentPaymentLink->providerReference() }}
+                                                                            </a>
+                                                                        @else
+                                                                            <span><i class="ti ti-receipt"></i>{{ $recentPaymentLink?->providerReference() ?: ($recentPayment?->provider_order_id ?: '-') }}</span>
+                                                                        @endif
+                                                                        <span>{{ $recentPayment ? ($recentPayment->currency ?: 'INR').' '.number_format((float) $recentPayment->amount, 2) : ($recentPaymentLink ? 'Rs. '.number_format((float) $recentPaymentLink->amount, 2) : '-') }}</span>
+                                                                    </div>
+                                                                    <div class="ivr-order-payment-info__refs">
+                                                                        <span><strong>mihpayid:</strong> {{ $recentPayment?->mihpayid() ?: '-' }}</span>
+                                                                        <span><strong>Bank Ref:</strong> {{ $recentPayment?->bankReferenceNumber() ?: '-' }}</span>
+                                                                    </div>
+                                                                    @if ($isRecentPartialPaid)
+                                                                        <div class="ivr-order-payment-info__refs ivr-order-payment-info__breakdown">
+                                                                            <span><strong>Paid:</strong> Rs. {{ number_format($recentPaidAmount, 2) }}</span>
+                                                                            <span><strong>Balance COD:</strong> Rs. {{ number_format($recentBalanceAmount, 2) }}</span>
+                                                                        </div>
+                                                                    @endif
+                                                                    <button class="btn btn-sm btn-outline-success ivr-payment-details-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#{{ $paymentDetailsCollapseId }}" aria-expanded="false" aria-controls="{{ $paymentDetailsCollapseId }}">
+                                                                        <i class="ti ti-list-details me-1"></i>Details
+                                                                    </button>
+                                                                    <div class="collapse mt-2" id="{{ $paymentDetailsCollapseId }}">
+                                                                    <div class="ivr-order-payment-info__grid">
+                                                                        <div class="ivr-order-payment-info__field">
+                                                                            <span class="ivr-order-payment-info__label">PayU Txn / Link Ref</span>
+                                                                            <span class="ivr-order-payment-info__value">{{ $recentPaymentLink?->providerReference() ?: ($recentPayment?->provider_order_id ?: '-') }}</span>
+                                                                        </div>
+                                                                        <div class="ivr-order-payment-info__field">
+                                                                            <span class="ivr-order-payment-info__label">mihpayid</span>
+                                                                            <span class="ivr-order-payment-info__value">{{ $recentPayment?->mihpayid() ?: '-' }}</span>
+                                                                        </div>
+                                                                        <div class="ivr-order-payment-info__field">
+                                                                            <span class="ivr-order-payment-info__label">Bank Ref No.</span>
+                                                                            <span class="ivr-order-payment-info__value">{{ $recentPayment?->bankReferenceNumber() ?: '-' }}</span>
+                                                                        </div>
+                                                                        <div class="ivr-order-payment-info__field">
+                                                                            <span class="ivr-order-payment-info__label">Payment Status</span>
+                                                                            <span class="ivr-order-payment-info__value">{{ $recentPayment ? str($recentPaymentStatus)->replace('_', ' ')->title() : ($recentPaymentLink?->statusLabel() ?? '-') }}</span>
+                                                                        </div>
+                                                                        <div class="ivr-order-payment-info__field">
+                                                                            <span class="ivr-order-payment-info__label">Amount</span>
+                                                                            <span class="ivr-order-payment-info__value">
+                                                                                {{ $recentPayment ? ($recentPayment->currency ?: 'INR').' '.number_format((float) $recentPayment->amount, 2) : ($recentPaymentLink ? 'Rs. '.number_format((float) $recentPaymentLink->amount, 2) : '-') }}
+                                                                            </span>
+                                                                        </div>
+                                                                        <div class="ivr-order-payment-info__field">
+                                                                            <span class="ivr-order-payment-info__label">Paid Amount</span>
+                                                                            <span class="ivr-order-payment-info__value">Rs. {{ number_format($recentPaidAmount, 2) }}</span>
+                                                                        </div>
+                                                                        <div class="ivr-order-payment-info__field">
+                                                                            <span class="ivr-order-payment-info__label">Balance COD Amount</span>
+                                                                            <span class="ivr-order-payment-info__value">Rs. {{ number_format($recentBalanceAmount, 2) }}</span>
+                                                                        </div>
+                                                                        <div class="ivr-order-payment-info__field">
+                                                                            <span class="ivr-order-payment-info__label">Expires</span>
+                                                                            <span class="ivr-order-payment-info__value">{{ $recentPaymentLink?->expires_at?->format('d M Y, h:i A') ?? '-' }}</span>
+                                                                        </div>
+                                                                        <div class="ivr-order-payment-info__field">
+                                                                            <span class="ivr-order-payment-info__label">Paid At</span>
+                                                                            <span class="ivr-order-payment-info__value">{{ $recentPayment?->paid_at?->format('d M Y, h:i A') ?? $recentPaymentLink?->paid_at?->format('d M Y, h:i A') ?? '-' }}</span>
+                                                                        </div>
+                                                                    </div>
+                                                                    </div>
+                                                                </div>
+                                                            @endif
+                                                            </div>
+                                                        </div>
                                                     @endforeach
-                                                </ul>
-                                                @if($customerOrders->count() > 3)
-                                                    <div class="d-flex justify-content-between align-items-center gap-2 mt-2">
-                                                        <span class="text-muted small">Showing 3 of {{ $customerOrders->count() }} orders</span>
-                                                        <a href="{{ $customer?->id ? route('orders', ['customer_id' => $customer->id]) : route('orders', ['search' => $call->customer_number]) }}" class="btn btn-sm btn-outline-success">View all</a>
                                                     </div>
-                                                @endif
+                                                    @if ($recentOrders->count() > 1)
+                                                        <div class="ivr-recent-orders-carousel__controls">
+                                                            <button class="btn btn-sm btn-outline-success" type="button" data-bs-target="#recentOrdersCarousel{{ $call->id }}" data-bs-slide="prev">
+                                                                <i class="ti ti-chevron-left"></i>
+                                                            </button>
+                                                            <span class="ivr-recent-orders-carousel__count">{{ $recentOrders->count() }} orders</span>
+                                                            <button class="btn btn-sm btn-outline-success" type="button" data-bs-target="#recentOrdersCarousel{{ $call->id }}" data-bs-slide="next">
+                                                                <i class="ti ti-chevron-right"></i>
+                                                            </button>
+                                                        </div>
+                                                    @endif
+                                                </div>
+                                                <div class="d-flex justify-content-end mt-2">
+                                                    <a href="{{ $customer?->id ? route('orders', ['customer_id' => $customer->id]) : route('orders', ['search' => $call->customer_number]) }}" class="btn btn-sm btn-outline-success">Open orders page</a>
+                                                </div>
                                             @endif
                                         </div>
                                     </div>
@@ -1940,18 +2504,38 @@
                                             @if($customerAddresses->isEmpty())
                                                 <div class="text-muted">No saved addresses for this customer.</div>
                                             @else
-                                                @foreach($customerAddresses->take(2) as $address)
-                                                    <div class="mb-3">
-                                                        <div class="fw-semibold small">{{ ucfirst($address->label ?: 'Address') }}</div>
-                                                        <div class="text-muted small">
-                                                            {{ $address->address1 }}{{ $address->address2 ? ', '.$address->address2 : '' }}<br>
-                                                            {{ $address->city }}, {{ $address->state }} {{ $address->pincode }}
-                                                        </div>
+                                                <div id="addressesCarousel{{ $call->id }}" class="carousel slide ivr-address-carousel" data-bs-ride="false" data-bs-interval="false">
+                                                    <div class="carousel-inner">
+                                                        @foreach($customerAddresses as $address)
+                                                            <div class="carousel-item {{ $loop->first ? 'active' : '' }}">
+                                                                <div class="ivr-address-slide">
+                                                                    <div class="ivr-address-slide__head">
+                                                                        <span class="ivr-address-slide__label">{{ ucfirst($address->label ?: 'Address') }}</span>
+                                                                        <span class="badge bg-light text-success border">{{ $loop->iteration }} / {{ $customerAddresses->count() }}</span>
+                                                                    </div>
+                                                                    <div class="ivr-address-slide__body">
+                                                                        {{ $address->address1 }}{{ $address->address2 ? ', '.$address->address2 : '' }}
+                                                                    </div>
+                                                                    <div class="ivr-address-slide__meta">
+                                                                        <i class="ti ti-map-pin"></i>
+                                                                        <span>{{ $address->city ?: '-' }}, {{ $address->state ?: '-' }} {{ $address->pincode ?: '' }}</span>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        @endforeach
                                                     </div>
-                                                @endforeach
-                                                @if($customerAddresses->count() > 2)
-                                                    <div class="text-muted small">Showing 2 of {{ $customerAddresses->count() }} addresses</div>
-                                                @endif
+                                                    @if($customerAddresses->count() > 1)
+                                                        <div class="ivr-address-carousel__controls">
+                                                            <button class="btn btn-sm btn-outline-success" type="button" data-bs-target="#addressesCarousel{{ $call->id }}" data-bs-slide="prev">
+                                                                <i class="ti ti-chevron-left"></i>
+                                                            </button>
+                                                            <span class="ivr-address-carousel__count">{{ $customerAddresses->count() }} addresses</span>
+                                                            <button class="btn btn-sm btn-outline-success" type="button" data-bs-target="#addressesCarousel{{ $call->id }}" data-bs-slide="next">
+                                                                <i class="ti ti-chevron-right"></i>
+                                                            </button>
+                                                        </div>
+                                                    @endif
+                                                </div>
                                             @endif
                                         </div>
                                     </div>
@@ -1969,8 +2553,17 @@
                                             <small class="text-muted">All line items for this order</small>
                                         </div>
                                     </div>
-                                        <div class="d-flex align-items-center gap-2">
-                                        <span class="badge bg-light text-success border">{{ $orderItemCount }} item{{ $orderItemCount === 1 ? '' : 's' }}</span>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+                                        @if ($productSourceOrders->count() > 1)
+                                            <select class="form-select form-select-sm ivr-order-products-select" data-call-id="{{ $call->id }}" aria-label="Select order to view products">
+                                                @foreach ($productSourceOrders as $productOrder)
+                                                    <option value="{{ $productOrder->id }}" @selected((int) $productOrder->id === (int) $order->id)>
+                                                        {{ $productOrder->order_number }} / Rs. {{ number_format((float) $productOrder->grand_total, 2) }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        @endif
+                                        <span class="badge bg-light text-success border ivr-order-products-count" data-call-id="{{ $call->id }}">{{ $orderItemCount }} item{{ $orderItemCount === 1 ? '' : 's' }}</span>
                                         <button class="btn btn-sm btn-outline-success ivr-collapse-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#orderProductsCollapse{{ $call->id }}" aria-expanded="false" aria-controls="orderProductsCollapse{{ $call->id }}">
                                             <i class="ti ti-chevron-down"></i>
                                         </button>
@@ -1978,6 +2571,7 @@
                                 </div>
                                 <div class="collapse" id="orderProductsCollapse{{ $call->id }}">
                                     <div class="card-body">
+                                        <script type="application/json" class="ivr-order-products-data" data-call-id="{{ $call->id }}">@json($productDetailsByOrderId)</script>
                                         <div class="table-responsive">
                                             <table class="table table-sm table-bordered mb-0 ivr-products-table">
                                                 <thead class="table-light">
@@ -1992,7 +2586,7 @@
                                                         <th class="text-end">Total</th>
                                                     </tr>
                                                 </thead>
-                                                <tbody>
+                                                <tbody class="ivr-order-products-tbody" data-call-id="{{ $call->id }}">
                                                     @forelse ($orderItems as $item)
                                                         @php
                                                             $displayPrice = app(\App\Services\OrderItemPriceDisplayService::class)->forItem($item, $order);
@@ -2047,6 +2641,91 @@
         $ivrProductCatalog = $productCatalog ?? [];
         $ivrCustomerOptions = $customerOptions ?? [];
     @endphp
+
+    <div class="modal fade manual-call-modal" id="manualIvrCallModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title mb-1">Create Manual Call</h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form method="POST" action="{{ route('ivr.manual-calls.store') }}" id="manualIvrCallForm">
+                    @csrf
+                    <div class="modal-body bg-light">
+                        @if ($errors->any())
+                            <div class="alert alert-danger py-2">
+                                <strong>Unable to create manual call.</strong> Please check the highlighted fields.
+                            </div>
+                        @endif
+
+                        <div class="manual-call-section mb-3">
+                            <div class="manual-call-section-title">Customer</div>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Existing Customer</label>
+                                    <select name="customer_id" id="manualCallCustomerId" class="form-select">
+                                        <option value="">New customer / enter phone manually</option>
+                                        @foreach ($ivrCustomerOptions as $customerOption)
+                                            <option
+                                                value="{{ $customerOption['id'] }}"
+                                                data-name="{{ $customerOption['name'] }}"
+                                                data-email="{{ $customerOption['email'] }}"
+                                                data-phone="{{ $customerOption['phone'] }}"
+                                                @selected((string) old('customer_id') === (string) $customerOption['id'])
+                                            >
+                                                {{ $customerOption['name'] }} / {{ $customerOption['phone'] ?: $customerOption['email'] ?: 'No contact' }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Phone Number <span class="text-danger">*</span></label>
+                                    <input type="text" name="customer_phone" id="manualCallPhone" class="form-control @error('customer_phone') is-invalid @enderror" value="{{ old('customer_phone') }}" placeholder="+91XXXXXXXXXX">
+                                    @error('customer_phone')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Customer Name</label>
+                                    <input type="text" name="customer_name" id="manualCallName" class="form-control" value="{{ old('customer_name') }}" placeholder="Customer name">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Email</label>
+                                    <input type="email" name="customer_email" id="manualCallEmail" class="form-control @error('customer_email') is-invalid @enderror" value="{{ old('customer_email') }}" placeholder="customer@example.com">
+                                    @error('customer_email')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="manual-call-section">
+                            <div class="manual-call-section-title">Assignment</div>
+                            <div class="row g-3">
+                                <div class="col-12">
+                                    <label class="form-label">Assign To</label>
+                                    <select name="assigned_to" class="form-select">
+                                        <option value="">Me</option>
+                                        @foreach ($users as $user)
+                                            <option value="{{ $user->id }}" @selected((string) old('assigned_to') === (string) $user->id)>{{ $user->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-0">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-success">
+                            <i class="ti ti-phone-plus me-1"></i>Create Manual Call
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
     @if (user_can('users.permissions'))
     <div class="modal fade" id="ivrAgentModal" tabindex="-1" aria-hidden="true">
@@ -2215,8 +2894,24 @@
             $addressLocked = in_array($modalPaymentStatusValue, ['paid', 'authorized'], true);
             $address = $order?->shippingAddress ?: $customer?->addresses?->first();
             $firstItem = $order?->items?->first();
-            $defaultAction = $canCreateOrderOutcome && $firstItem ? 'pay_now' : ($canFollowUpOutcome ? 'follow_up' : ($canCancelOutcome ? 'cancel' : ''));
             $modalCustomerOrders = $customer?->orders?->sortByDesc(fn ($o) => $o->ordered_at)->values() ?? collect();
+            $fallbackAction = $canCreateOrderOutcome && $firstItem ? 'pay_now' : ($canFollowUpOutcome ? 'follow_up' : ($canCancelOutcome ? 'cancel' : ''));
+            $allowedModalActions = array_values(array_filter([
+                $canCreateOrderOutcome ? 'pay_now' : null,
+                $canCreateOrderOutcome ? 'partial_payment' : null,
+                $canCreateOrderOutcome ? 'pay_later' : null,
+                $canFollowUpOutcome ? 'follow_up' : null,
+                $canCancelOutcome ? 'cancel' : null,
+            ]));
+            $lastActionForOrder = function ($o) use ($allowedModalActions): ?string {
+                $savedAction = $o?->actions
+                    ?->whereIn('action', $allowedModalActions)
+                    ->sortByDesc(fn ($action) => $action->created_at)
+                    ->first()
+                    ?->action;
+
+                return is_string($savedAction) && in_array($savedAction, $allowedModalActions, true) ? $savedAction : null;
+            };
             $itemsForOrder = fn ($o) => $o?->items?->map(fn ($item) => [
                 'product_id' => $item->product_id,
                 'product_variant_id' => $item->product_variant_id,
@@ -2228,6 +2923,9 @@
             $orderItemsByOrderId = $modalCustomerOrders->mapWithKeys(fn ($o) => [(string) $o->id => $itemsForOrder($o)])->all();
             $orderItemsByOrderId['new'] = [];
             $defaultOrderId = $order?->id ?? $modalCustomerOrders->first()?->id;
+            $actionByOrderId = $modalCustomerOrders->mapWithKeys(fn ($o) => [(string) $o->id => $lastActionForOrder($o) ?? ($o->items?->isNotEmpty() && $canCreateOrderOutcome ? 'pay_now' : $fallbackAction)])->all();
+            $actionByOrderId['new'] = $fallbackAction ?: ($canCreateOrderOutcome ? 'pay_now' : '');
+            $defaultAction = (string) ($defaultOrderId ? ($actionByOrderId[(string) $defaultOrderId] ?? $fallbackAction) : $fallbackAction);
             $modalCustomerInitials = $customer?->name
                 ? collect(preg_split('/\s+/', trim($customer->name)))->filter()->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->take(2)->implode('')
                 : '?';
@@ -2351,6 +3049,7 @@
                                 </div>
                                 <div class="ivr-product-rows" data-next-index="0">
                                     <script type="application/json" class="ivr-initial-items" data-default-order-id="{{ $defaultOrderId }}">@json($orderItemsByOrderId)</script>
+                                    <script type="application/json" class="ivr-initial-actions">@json($actionByOrderId)</script>
                                 </div>
                                 <div class="ivr-order-summary-strip">
                                     <span class="chip"><i class="ti ti-sum"></i>Subtotal Rs. <span class="ivr-order-subtotal">0.00</span></span>
@@ -2501,6 +3200,33 @@
             const catalog = window.ivrProductCatalog || [];
             const customers = window.ivrCustomerOptions || [];
             const commercialRules = window.ivrCommercialRules || {};
+            const manualCallForm = document.getElementById('manualIvrCallForm');
+
+            if (manualCallForm) {
+                const customerSelect = manualCallForm.querySelector('#manualCallCustomerId');
+                const phoneInput = manualCallForm.querySelector('#manualCallPhone');
+                const nameInput = manualCallForm.querySelector('#manualCallName');
+                const emailInput = manualCallForm.querySelector('#manualCallEmail');
+
+                customerSelect?.addEventListener('change', function () {
+                    const selected = customerSelect.selectedOptions[0];
+
+                    if (!selected || !selected.value) {
+                        return;
+                    }
+
+                    if (nameInput) nameInput.value = selected.dataset.name || '';
+                    if (emailInput) emailInput.value = selected.dataset.email || '';
+                    if (phoneInput) phoneInput.value = selected.dataset.phone || '';
+                });
+
+                @if ($errors->any())
+                    const manualCallModal = document.getElementById('manualIvrCallModal');
+                    if (manualCallModal && window.bootstrap) {
+                        bootstrap.Modal.getOrCreateInstance(manualCallModal).show();
+                    }
+                @endif
+            }
 
             jQuery('.collapse[id^="callProducts"]').on('show.bs.collapse hide.bs.collapse', function (event) {
                 const isOpening = event.type === 'show';
@@ -2517,6 +3243,68 @@
 
                 $btn.attr('aria-expanded', isOpening ? 'true' : 'false');
                 $btn.find('i.ti-chevron-down').toggleClass('ivr-rotated', isOpening);
+            });
+
+            function escapeProductHtml(value) {
+                return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;',
+                }[char]));
+            }
+
+            function formatProductMoney(value) {
+                return Number.parseFloat(value || 0).toLocaleString('en-IN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                });
+            }
+
+            function renderOrderProducts(callId, orderId) {
+                const dataScript = document.querySelector('.ivr-order-products-data[data-call-id="' + callId + '"]');
+                const tbody = document.querySelector('.ivr-order-products-tbody[data-call-id="' + callId + '"]');
+                const countBadge = document.querySelector('.ivr-order-products-count[data-call-id="' + callId + '"]');
+
+                if (!dataScript || !tbody) {
+                    return;
+                }
+
+                const orders = JSON.parse(dataScript.textContent || '{}');
+                const selected = orders[String(orderId)] || { item_count: 0, items: [] };
+                const items = Array.isArray(selected.items) ? selected.items : [];
+
+                if (countBadge) {
+                    countBadge.textContent = selected.item_count + ' item' + (selected.item_count === 1 ? '' : 's');
+                }
+
+                if (items.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">No products added to this order.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = items.map((item) => {
+                    const gst = item.gst_rate === null || item.gst_rate === undefined
+                        ? '-'
+                        : formatProductMoney(item.gst_rate) + '% ' + (item.tax_included ? 'Incl' : 'Excl');
+
+                    return '<tr>' +
+                        '<td>' + escapeProductHtml(item.name) + '</td>' +
+                        '<td>' + escapeProductHtml(item.sku || '-') + '</td>' +
+                        '<td class="text-center">' + escapeProductHtml(item.quantity || 0) + '</td>' +
+                        '<td class="text-end">Rs. ' + formatProductMoney(item.unit) + '</td>' +
+                        '<td class="text-end">Rs. ' + formatProductMoney(item.discount) + '</td>' +
+                        '<td class="text-end">' + escapeProductHtml(gst) + '</td>' +
+                        '<td class="text-end">Rs. ' + formatProductMoney(item.tax) + '</td>' +
+                        '<td class="text-end">Rs. ' + formatProductMoney(item.total) + '</td>' +
+                    '</tr>';
+                }).join('');
+            }
+
+            document.querySelectorAll('.ivr-order-products-select').forEach((select) => {
+                renderOrderProducts(select.dataset.callId || '', select.value);
+                select.addEventListener('change', () => renderOrderProducts(select.dataset.callId || '', select.value));
             });
 
             function findProduct(id) {
@@ -3149,6 +3937,8 @@
 
                 const initialScript = productRows.querySelector('.ivr-initial-items');
                 const itemsByOrderId = initialScript ? JSON.parse(initialScript.textContent || '{}') : {};
+                const initialActionsScript = productRows.querySelector('.ivr-initial-actions');
+                const actionsByOrderId = initialActionsScript ? JSON.parse(initialActionsScript.textContent || '{}') : {};
                 const defaultOrderId = initialScript?.dataset.defaultOrderId || '';
                 const orderIdInput = form.querySelector('.ivr-order-id-input');
 
@@ -3164,6 +3954,9 @@
                 }
 
                 resetProductRows(itemsByOrderId[defaultOrderId] || []);
+                if (defaultOrderId && actionsByOrderId[defaultOrderId]) {
+                    setAction(actionsByOrderId[defaultOrderId]);
+                }
 
                 orderModeRadios.forEach((radio) => {
                     radio.addEventListener('change', () => {
@@ -3178,6 +3971,13 @@
                         }
 
                         resetProductRows(radio.value === 'existing' ? (itemsByOrderId[orderId] || []) : []);
+                        const mappedAction = radio.value === 'existing'
+                            ? actionsByOrderId[orderId]
+                            : actionsByOrderId.new;
+
+                        if (mappedAction) {
+                            setAction(mappedAction);
+                        }
                     });
                 });
 

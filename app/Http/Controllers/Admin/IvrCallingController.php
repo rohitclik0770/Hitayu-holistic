@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\RecordIvrCallActionRequest;
+use App\Http\Requests\StoreManualIvrCallRequest;
 use App\Http\Requests\StoreIvrAgentRequest;
 use App\Http\Requests\UpdateIvrAvailabilityRequest;
 use App\Models\IvrAgentProfile;
@@ -13,6 +14,7 @@ use App\Services\IvrCallPageOptionsService;
 use App\Services\IvrCallQueueFilterService;
 use App\Services\IvrCallSearchSuggestionService;
 use App\Services\IvrCallService;
+use App\Services\ManualIvrCallService;
 use App\Services\StaffDataScopeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -54,7 +56,8 @@ class IvrCallingController extends Controller
         $baseQuery = $queueFilter->filteredCallsQuery($filters, $staffDataScope);
 
         $callsQuery = $baseQuery->with([
-            'customer.orders.items',
+            'customer.orders.items.product',
+            'customer.orders.items.productVariant',
             'customer.orders.payments',
             'customer.orders.assignee',
             'customer.orders.actions.user',
@@ -155,6 +158,18 @@ class IvrCallingController extends Controller
         return back()->with('success', 'Your IVR availability has been updated.');
     }
 
+    public function storeManualCall(StoreManualIvrCallRequest $request, ManualIvrCallService $manualIvrCallService): RedirectResponse
+    {
+        abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
+
+        $call = $manualIvrCallService->create(Auth::user(), $request->validated());
+
+        return redirect()
+            ->route('ecommerce.calling-queue', ['status' => 'all'])
+            ->with('success', 'Manual call created. Open Handle Call to create order, follow-up, payment link, COD, or shipment.')
+            ->with('manual_call_id', $call->id);
+    }
+
     public function recordAction(RecordIvrCallActionRequest $request, IvrCall $ivrCall, IvrCallService $ivrCallService, StaffDataScopeService $staffDataScope): RedirectResponse|JsonResponse
     {
         abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
@@ -213,7 +228,21 @@ class IvrCallingController extends Controller
         abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
 
         $call = IvrCall::query()
-            ->with(['customer', 'order.items.product', 'order.items.productVariant', 'assignee', 'fallbackFrom', 'actions.user', 'order.shipment.trackingEvents'])
+            ->with([
+                'customer.orders.items.product',
+                'customer.orders.items.productVariant',
+                'customer.orders.payments',
+                'customer.orders.shippingAddress',
+                'customer.orders.shipment.trackingEvents',
+                'order.items.product',
+                'order.items.productVariant',
+                'order.payments',
+                'assignee',
+                'fallbackFrom',
+                'actions.user',
+                'actions.paymentLink',
+                'order.shipment.trackingEvents',
+            ])
             ->findOrFail($ivrCall->id);
 
         $callHistory = $this->customerCallHistory($call);

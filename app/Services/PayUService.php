@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Models\PaymentLink;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PayUService
@@ -29,15 +30,27 @@ class PayUService
     {
         $key = (string) config('services.payu.key');
         $salt = (string) config('services.payu.salt');
-        $txnid = $paymentLink->link_id ?: 'payu-'.$paymentLink->id.'-'.Str::random(8);
+        $paymentLink = DB::transaction(function () use ($paymentLink): PaymentLink {
+            $lockedPaymentLink = PaymentLink::query()
+                ->whereKey($paymentLink->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedPaymentLink instanceof PaymentLink) {
+                return $paymentLink;
+            }
+
+            if (! $lockedPaymentLink->link_id) {
+                $lockedPaymentLink->update(['link_id' => 'payu-'.$lockedPaymentLink->id.'-'.Str::random(8)]);
+            }
+
+            return $lockedPaymentLink;
+        });
+        $txnid = (string) $paymentLink->link_id;
         $amount = number_format((float) $paymentLink->amount, 2, '.', '');
         $productInfo = 'Order '.$order->order_number;
         $firstname = $order->customer?->name ?: 'Customer';
         $email = $order->customer?->email ?: 'customer'.$order->id.'@example.com';
-
-        if (! $paymentLink->link_id) {
-            $paymentLink->update(['link_id' => $txnid]);
-        }
 
         return [
             'key' => $key,

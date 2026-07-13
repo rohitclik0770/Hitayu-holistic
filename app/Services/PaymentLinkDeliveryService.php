@@ -160,7 +160,7 @@ class PaymentLinkDeliveryService
         }
 
         try {
-            return Carbon::parse((string) $paymentLink->expires_at)->format('d M Y');
+            return Carbon::parse((string) $paymentLink->expires_at)->format('d M Y, h:i A');
         } catch (\Throwable) {
             return 'today';
         }

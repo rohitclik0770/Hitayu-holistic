@@ -7,6 +7,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Lead;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\PaymentLink;
 use App\Models\PaymentTransaction;
 use App\Models\Shipment;
@@ -122,7 +123,7 @@ class ErpModuleService
                 $this->card('Pending', PaymentLink::query()->where('status', 'created')->count(), 'ti ti-clock', 'warning'),
             ],
             filters: ['Provider', 'Payment Mode', 'Status', 'Date Range'],
-            headers: ['Reference', 'Provider', 'Mode', 'Amount', 'Status'],
+            headers: ['Txn / Link Ref', 'mihpayid', 'Bank Ref No.', 'Amount', 'Status'],
             rows: $this->paymentRows(),
             actions: $this->actions(['Generate Link', 'Resend Link', 'Manual Payment', 'Refund']),
         );
@@ -253,16 +254,16 @@ class ErpModuleService
      */
     private function paymentRows(): array
     {
-        return PaymentTransaction::query()
+        return Payment::query()
             ->latest()
             ->limit(10)
             ->get()
-            ->map(fn (PaymentTransaction $transaction): array => [
-                'first' => $transaction->transaction_id,
-                'second' => $transaction->provider,
-                'third' => $transaction->payment_mode,
-                'fourth' => $transaction->amount,
-                'fifth' => $transaction->status,
+            ->map(fn (Payment $payment): array => [
+                'first' => $payment->provider_order_id ?: '-',
+                'second' => $payment->mihpayid() ?: '-',
+                'third' => $payment->bankReferenceNumber() ?: '-',
+                'fourth' => ($payment->currency ?: 'INR').' '.number_format((float) $payment->amount, 2),
+                'fifth' => $payment->status,
             ])
             ->values()
             ->all();
