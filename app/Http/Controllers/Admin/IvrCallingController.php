@@ -99,10 +99,7 @@ class IvrCallingController extends Controller
             ->withQueryString();
 
         $summary = $queueFilter->queueSummary($filters, $staffDataScope, $executiveUsers->pluck('id'));
-        $workspaceSummary = $queueFilter->queueSummary($queueFilter->withoutDateFilters($filters), $staffDataScope, $executiveUsers->pluck('id'));
-        if ($filters['status'] === 'follow_up' && ($filters['date_from'] !== '' || $filters['date_to'] !== '')) {
-            $workspaceSummary['follow_up'] = $summary['follow_up'] ?? 0;
-        }
+        $workspaceSummary = $summary;
         $queueSnapshot = $queueFilter->queueSnapshot($filters, $staffDataScope);
         $ongoingSnapshot = $queueFilter->ongoingSnapshot($filters, $staffDataScope);
 

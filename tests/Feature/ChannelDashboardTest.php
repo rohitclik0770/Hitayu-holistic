@@ -525,7 +525,7 @@ class ChannelDashboardTest extends TestCase
                 'date_to' => now()->toDateString(),
             ]))
             ->assertOk()
-            ->assertSeeInOrder(['Call Answered', '2', 'Missed Calls', '0', 'Follow Up', '1'])
+            ->assertSeeInOrder(['Call Answered', '0', 'Missed Calls', '0', 'Follow Up', '1'])
             ->assertSee('Follow-up Brief')
             ->assertSee($followupAt->timezone(config('app.timezone'))->format('d M Y, h:i A'))
             ->assertSee('Customer asked for a callback after checking payment approval.')

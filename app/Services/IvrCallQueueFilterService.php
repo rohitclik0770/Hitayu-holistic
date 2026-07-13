@@ -230,18 +230,6 @@ class IvrCallQueueFilterService
 
     /**
      * @param  array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}  $filters
-     * @return array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}
-     */
-    public function withoutDateFilters(array $filters): array
-    {
-        return array_merge($filters, [
-            'date_from' => '',
-            'date_to' => '',
-        ]);
-    }
-
-    /**
-     * @param  array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}  $filters
      * @return array{total_calls: int, latest_id: int, latest_call_at: string, latest_updated_at: string}
      */
     public function queueSnapshot(array $filters, StaffDataScopeService $staffDataScope): array
