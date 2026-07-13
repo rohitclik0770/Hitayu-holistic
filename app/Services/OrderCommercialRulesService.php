@@ -26,7 +26,7 @@ class OrderCommercialRulesService
     {
         return match (true) {
             $subtotal >= 4000 && $subtotal < self::PARTIAL_PAYMENT_FULL_PAYMENT_THRESHOLD => 50.0,
-            $subtotal < 3000 => 30.0,
+            $subtotal < 3000 => 0.01,
             $subtotal < 4000 => $this->percentageSetting(self::PARTIAL_MINIMUM_BELOW_4000_PERCENT_KEY),
             default => $this->percentageSetting(self::PARTIAL_MINIMUM_ABOVE_4000_PERCENT_KEY),
         };

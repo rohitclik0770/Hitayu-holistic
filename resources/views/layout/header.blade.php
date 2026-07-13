@@ -553,6 +553,181 @@
             background: #f8fafc;
         }
 
+        .call-notif-panel .notification-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 17px;
+        }
+
+        .call-notif-panel .notification-icon.is-success {
+            background: #e8f5ee;
+            color: #198754;
+        }
+
+        .call-notif-panel .notification-icon.is-danger {
+            background: #fdecec;
+            color: #dc3545;
+        }
+
+        .call-notif-panel .notification-icon.is-info {
+            background: #eef5ff;
+            color: #0d6efd;
+        }
+
+        .call-notif-panel .notification-title {
+            color: #0f172a;
+            font-size: 12.5px;
+            font-weight: 700;
+            line-height: 1.25;
+        }
+
+        .call-notif-panel .notification-message {
+            color: #475569;
+            font-size: 12px;
+            line-height: 1.35;
+        }
+
+        .payment-alert-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 1088;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            background: rgba(15, 23, 42, 0.36);
+            backdrop-filter: blur(2px);
+        }
+
+        .payment-alert-card {
+            width: min(460px, 100%);
+            overflow: hidden;
+            border: 1px solid rgba(25, 135, 84, 0.18);
+            border-radius: 8px;
+            background: #fff;
+            box-shadow: 0 24px 70px rgba(15, 23, 42, 0.28);
+            animation: payment-alert-in 180ms ease-out;
+        }
+
+        .payment-alert-head {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 18px 18px 14px;
+            border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+        }
+
+        .payment-alert-icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+            background: #e8f5ee;
+            color: #198754;
+            font-size: 22px;
+        }
+
+        .payment-alert-title {
+            margin: 0;
+            color: #0f172a;
+            font-size: 17px;
+            font-weight: 800;
+            line-height: 1.2;
+        }
+
+        .payment-alert-subtitle {
+            margin: 4px 0 0;
+            color: #64748b;
+            font-size: 12.5px;
+            line-height: 1.35;
+        }
+
+        .payment-alert-close {
+            margin-left: auto;
+            border: 0;
+            background: transparent;
+            color: #64748b;
+            font-size: 20px;
+            line-height: 1;
+        }
+
+        .payment-alert-body {
+            display: grid;
+            gap: 10px;
+            padding: 16px 18px;
+        }
+
+        .payment-alert-reference,
+        .payment-alert-metric {
+            border: 1px solid rgba(15, 23, 42, 0.08);
+            border-radius: 8px;
+            background: #f8fafc;
+            padding: 10px 12px;
+        }
+
+        .payment-alert-reference {
+            border-color: rgba(25, 135, 84, 0.22);
+            background: #f2fbf6;
+        }
+
+        .payment-alert-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .payment-alert-label {
+            display: block;
+            color: #64748b;
+            font-size: 10.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+
+        .payment-alert-value {
+            display: block;
+            margin-top: 4px;
+            color: #0f172a;
+            font-size: 14px;
+            font-weight: 800;
+            line-height: 1.25;
+            overflow-wrap: anywhere;
+        }
+
+        .payment-alert-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            padding: 12px 18px 18px;
+        }
+
+        @keyframes payment-alert-in {
+            from {
+                opacity: 0;
+                transform: translateY(8px) scale(0.98);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @media (max-width: 575.98px) {
+            .payment-alert-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
         @media (min-width: 1400px) {
             .permission-section .col-xl-3 {
                 width: 20%;
@@ -1050,7 +1225,7 @@
                         </a>
                         <div class="dropdown-menu dropdown-menu-end call-notif-panel" style="width: 340px; max-height: 420px; overflow-y: auto; padding: 0;">
                             <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
-                                <span class="fw-semibold">Call Notifications</span>
+                                <span class="fw-semibold">Notifications</span>
                                 <a href="javascript:void(0);" class="small call-notif-mark-all">Mark all read</a>
                             </div>
                             <div class="call-notif-list list-group list-group-flush">
@@ -1768,6 +1943,124 @@
                     return $('<div>').text(value || '').html();
                 }
 
+                function moneyValue(value, fallback) {
+                    if (typeof value === 'string' && value.trim() !== '') {
+                        return value;
+                    }
+
+                    if (typeof fallback === 'number' && !Number.isNaN(fallback)) {
+                        return 'Rs. ' + fallback.toLocaleString('en-IN', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2
+                        });
+                    }
+
+                    return 'Rs. 0.00';
+                }
+
+                function notificationMeta(notification) {
+                    if (notification.event === 'payment_received') {
+                        return {
+                            title: notification.is_full_payment ? 'Payment Received' : 'Partial Payment Received',
+                            icon: 'ti-currency-rupee',
+                            tone: 'is-success',
+                            toastType: 'success',
+                            message: notification.message || 'Payment received for an order.',
+                        };
+                    }
+
+                    if (notification.event === 'call_missed') {
+                        return {
+                            title: 'Missed Call',
+                            icon: 'ti-phone-x',
+                            tone: 'is-danger',
+                            toastType: 'error',
+                            message: notification.message || 'Missed call notification.',
+                        };
+                    }
+
+                    if (notification.event === 'call_answered') {
+                        return {
+                            title: 'Call Answered',
+                            icon: 'ti-phone-check',
+                            tone: 'is-info',
+                            toastType: 'info',
+                            message: notification.message || 'Call answered notification.',
+                        };
+                    }
+
+                    return {
+                        title: 'Notification',
+                        icon: 'ti-bell',
+                        tone: '',
+                        toastType: 'info',
+                        message: notification.message || 'New notification.',
+                    };
+                }
+
+                function showPaymentAlert(notification, meta) {
+                    $('.payment-alert-backdrop').remove();
+
+                    const received = moneyValue(notification.formatted_amount, Number(notification.amount || 0));
+                    const pending = moneyValue(notification.formatted_balance_amount, Number(notification.balance_amount || 0));
+                    const reference = notification.payment_tracking_summary || notification.provider_payment_id || notification.provider_order_id || '';
+                    const url = notification.url || '';
+                    const alert = $(
+                        '<div class="payment-alert-backdrop" role="dialog" aria-modal="true" aria-label="' + escapeHtml(meta.title) + '">' +
+                            '<div class="payment-alert-card">' +
+                                '<div class="payment-alert-head">' +
+                                    '<span class="payment-alert-icon"><i class="ti ti-currency-rupee"></i></span>' +
+                                    '<div>' +
+                                        '<h5 class="payment-alert-title">' + escapeHtml(meta.title) + '</h5>' +
+                                        '<p class="payment-alert-subtitle">' + escapeHtml(meta.message) + '</p>' +
+                                    '</div>' +
+                                    '<button type="button" class="payment-alert-close" aria-label="Close">&times;</button>' +
+                                '</div>' +
+                                '<div class="payment-alert-body">' +
+                                    (reference ? '<div class="payment-alert-reference">' +
+                                        '<span class="payment-alert-label">Tracking Reference</span>' +
+                                        '<span class="payment-alert-value">' + escapeHtml(reference) + '</span>' +
+                                    '</div>' : '') +
+                                    '<div class="payment-alert-grid">' +
+                                        '<div class="payment-alert-metric">' +
+                                            '<span class="payment-alert-label">Received</span>' +
+                                            '<span class="payment-alert-value text-success">' + escapeHtml(received) + '</span>' +
+                                        '</div>' +
+                                        '<div class="payment-alert-metric">' +
+                                            '<span class="payment-alert-label">Balance Amount</span>' +
+                                            '<span class="payment-alert-value">' + escapeHtml(pending) + '</span>' +
+                                        '</div>' +
+                                    '</div>' +
+                                '</div>' +
+                                '<div class="payment-alert-footer">' +
+                                    '<button type="button" class="btn btn-light btn-sm payment-alert-dismiss">Close</button>' +
+                                    (url ? '<button type="button" class="btn btn-success btn-sm payment-alert-view"><i class="ti ti-eye me-1"></i>View Order</button>' : '') +
+                                '</div>' +
+                            '</div>' +
+                        '</div>'
+                    );
+
+                    alert.on('click', '.payment-alert-close, .payment-alert-dismiss', function () {
+                        alert.remove();
+                    });
+
+                    alert.on('click', '.payment-alert-view', function () {
+                        window.location.href = url;
+                    });
+
+                    alert.on('click', function (event) {
+                        if (event.target === alert[0]) {
+                            alert.remove();
+                        }
+                    });
+
+                    const activeModal = $('.modal.show').last();
+                    (activeModal.length ? activeModal : $('body')).append(alert);
+                    setTimeout(function () {
+                        alert.fadeOut(200, function () { alert.remove(); });
+                    }, 12000);
+                }
+
                 function render(notifications) {
                     if (!notifications.length) {
                         list.html(empty);
@@ -1775,13 +2068,16 @@
                     }
 
                     list.html(notifications.map(function (n) {
-                        const icon = n.event === 'call_missed' ? 'ti-phone-x text-danger' : 'ti-phone-check text-success';
+                        const meta = notificationMeta(n);
                         const unreadClass = n.read ? '' : 'bg-light';
+                        const reference = n.payment_tracking_summary || n.provider_payment_id || n.provider_order_id || '';
                         return '<a href="' + (n.url || 'javascript:void(0);') + '" class="list-group-item list-group-item-action call-notif-item ' + unreadClass + '" data-id="' + n.id + '">' +
                             '<div class="d-flex align-items-start gap-2">' +
-                                '<i class="ti ' + icon + ' mt-1"></i>' +
+                                '<span class="notification-icon ' + meta.tone + '"><i class="ti ' + meta.icon + '"></i></span>' +
                                 '<div class="flex-grow-1">' +
-                                    '<div class="small">' + escapeHtml(n.message) + '</div>' +
+                                    '<div class="notification-title">' + escapeHtml(meta.title) + '</div>' +
+                                    '<div class="notification-message">' + escapeHtml(meta.message) + '</div>' +
+                                    (reference ? '<div class="text-success fw-semibold" style="font-size: 11px;">' + escapeHtml(reference) + '</div>' : '') +
                                     '<div class="text-muted" style="font-size: 11px;">' + escapeHtml(n.created_at) + '</div>' +
                                 '</div>' +
                             '</div>' +
@@ -1790,16 +2086,24 @@
                 }
 
                 function popupToast(notification) {
+                    const meta = notificationMeta(notification);
+
+                    if (notification.event === 'payment_received') {
+                        showPaymentAlert(notification, meta);
+                        return;
+                    }
+
                     if (typeof toastr === 'undefined') {
                         return;
                     }
 
-                    const title = notification.event === 'call_missed' ? 'Missed Call' : 'Call Answered';
+                    const toast = toastr[meta.toastType] || toastr.info;
 
-                    toastr.info(notification.message || 'New call notification', title, {
+                    toast(meta.message, meta.title, {
                         timeOut: 8000,
                         extendedTimeOut: 4000,
                         closeButton: true,
+                        escapeHtml: true,
                         tapToDismiss: false,
                         onclick: function () {
                             if (notification.url) {

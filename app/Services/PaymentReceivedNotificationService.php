@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\User;
 use App\Notifications\PaymentReceivedNotification;
 use Illuminate\Support\Collection;
@@ -16,7 +17,7 @@ class PaymentReceivedNotificationService
      * an order, so staff see the payment status change without waiting on
      * the next queue poll/page reload.
      */
-    public function notify(Order $order, float $collectedAmount, float $balanceAmount): void
+    public function notify(Order $order, float $collectedAmount, float $balanceAmount, ?Payment $payment = null): void
     {
         $recipients = $this->recipients($order->assignee);
 
@@ -24,7 +25,7 @@ class PaymentReceivedNotificationService
             return;
         }
 
-        NotificationFacade::send($recipients, new PaymentReceivedNotification($order, $collectedAmount, $balanceAmount));
+        NotificationFacade::send($recipients, new PaymentReceivedNotification($order, $collectedAmount, $balanceAmount, $payment));
     }
 
     /**

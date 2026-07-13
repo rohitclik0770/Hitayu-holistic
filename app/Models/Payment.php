@@ -26,4 +26,24 @@ class Payment extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+    public function trackingReference(): string
+    {
+        return (string) ($this->provider_payment_id ?: $this->provider_order_id ?: $this->id);
+    }
+
+    public function trackingSummary(): string
+    {
+        $references = [];
+
+        if ($this->provider_payment_id) {
+            $references[] = str($this->provider)->upper().' Payment ID: '.$this->provider_payment_id;
+        }
+
+        if ($this->provider_order_id && $this->provider_order_id !== $this->provider_payment_id) {
+            $references[] = str($this->provider)->upper().' Txn ID: '.$this->provider_order_id;
+        }
+
+        return implode(' | ', $references) ?: 'Payment #'.$this->id;
+    }
 }

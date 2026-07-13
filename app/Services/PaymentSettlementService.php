@@ -20,11 +20,12 @@ class PaymentSettlementService
     {
         $order = $order->fresh(['payments']) ?: $order;
         $collected = $order->collectedAmount();
+        $received = (float) $payment->amount;
         $total = (float) $order->grand_total;
 
         if ($total <= 0 || $collected + 0.01 >= $total) {
             $order->forceFill(['payment_status' => PaymentStatus::Paid])->save();
-            $this->paymentReceivedNotificationService->notify($order, $collected, 0.0);
+            $this->paymentReceivedNotificationService->notify($order, $received, 0.0, $payment);
 
             if ($order->shipment()->exists()) {
                 $order = $order->refresh();
@@ -62,7 +63,7 @@ class PaymentSettlementService
                 'balance_amount' => $balance,
             ]),
         ])->save();
-        $this->paymentReceivedNotificationService->notify($order, $collected, $balance);
+        $this->paymentReceivedNotificationService->notify($order, $received, $balance, $payment);
 
         $shipment = $this->shiprocketService->createShipmentHandoff($order->refresh());
         $order = $order->refresh();
