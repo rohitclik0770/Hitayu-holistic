@@ -354,7 +354,13 @@ class SupportTicketService
         $email = trim((string) ($data['email'] ?? '')) ?: null;
 
         $ticket->loadMissing(['customer', 'ivrCall.customer']);
-        $customer = $ticket->customer ?: $ticket->ivrCall?->customer;
+        $ticketCustomer = $ticket->customer;
+        $customer = $ticketCustomer instanceof Customer ? $ticketCustomer : null;
+        $ivrCall = $ticket->ivrCall;
+        if (! $customer && $ivrCall instanceof IvrCall) {
+            $ivrCustomer = $ivrCall->customer;
+            $customer = $ivrCustomer instanceof Customer ? $ivrCustomer : null;
+        }
         $customer ??= $this->resolveCustomer([
             'customer_name' => $name,
             'phone' => $phone,
