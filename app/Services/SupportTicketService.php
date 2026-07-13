@@ -92,6 +92,7 @@ class SupportTicketService
                 'resolve' => $this->resolveTicket($ticket, $data, $actor),
                 'close' => $this->closeTicket($ticket, $data, $actor),
                 'note' => $this->activity($ticket, 'note_added', $data['remarks'] ?? 'Note added.', $data, $actor),
+                'update_customer' => $this->updateCustomerDetails($ticket, $data, $actor),
                 default => null,
             };
 
@@ -341,6 +342,53 @@ class SupportTicketService
     {
         $ticket->update(['status' => 'closed', 'closed_at' => now(), 'last_remark' => $data['remarks'] ?? $ticket->last_remark]);
         $this->activity($ticket, 'closed', $data['remarks'] ?? 'Ticket closed.', $data, $actor);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function updateCustomerDetails(SupportTicket $ticket, array $data, ?User $actor): void
+    {
+        $name = trim((string) ($data['customer_name'] ?? ''));
+        $phone = $this->normalizePhone($data['phone'] ?? null);
+        $email = trim((string) ($data['email'] ?? '')) ?: null;
+
+        $ticket->loadMissing(['customer', 'ivrCall.customer']);
+        $customer = $ticket->customer ?: $ticket->ivrCall?->customer;
+        $customer ??= $this->resolveCustomer([
+            'customer_name' => $name,
+            'phone' => $phone,
+            'email' => $email,
+        ]);
+
+        if ($customer) {
+            $customer->update([
+                'name' => $name,
+                'phone' => $phone,
+                'email' => $email,
+            ]);
+        }
+
+        $ticket->update([
+            'customer_id' => $customer?->id ?: $ticket->customer_id,
+            'customer_name' => $name,
+            'phone' => $phone,
+            'email' => $email,
+            'last_remark' => $data['remarks'] ?? $ticket->last_remark,
+        ]);
+
+        $this->activity(
+            $ticket,
+            'customer_details_updated',
+            $data['remarks'] ?? 'Customer details updated.',
+            [
+                'customer_name' => $name,
+                'phone' => $phone,
+                'email' => $email,
+                'customer_id' => $customer?->id,
+            ],
+            $actor,
+        );
     }
 
     /**

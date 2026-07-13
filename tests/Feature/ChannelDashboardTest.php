@@ -309,6 +309,65 @@ class ChannelDashboardTest extends TestCase
         $this->assertSame(1, $summary['answered']);
     }
 
+    public function test_support_ticket_customer_details_can_be_updated(): void
+    {
+        $user = $this->crmAdminUser();
+        $customer = Customer::create([
+            'name' => 'Support Customer',
+            'phone' => '+919279500009',
+            'email' => null,
+        ]);
+        $ticket = SupportTicket::create([
+            'ticket_number' => 'TCKT-CUSTOMER-EDIT',
+            'customer_id' => $customer->id,
+            'source' => 'ivr',
+            'source_reference' => 'CALL-CUSTOMER-EDIT',
+            'customer_name' => 'Support Customer',
+            'phone' => '+919279500009',
+            'email' => null,
+            'subject' => 'IVR call - answered',
+            'status' => 'open',
+            'category' => 'general',
+            'priority' => 'medium',
+            'assigned_to' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('support.show', $ticket))
+            ->assertOk()
+            ->assertSee('Edit Customer')
+            ->assertSee('Edit Customer Details')
+            ->assertSee('Support Customer');
+
+        $this->actingAs($user)
+            ->post(route('support.action', $ticket), [
+                'action' => 'update_customer',
+                'customer_name' => 'Rohit Customer',
+                'phone' => '9876543210',
+                'email' => 'rohit.customer@example.test',
+                'remarks' => 'Corrected from support call.',
+            ])
+            ->assertRedirect(route('support.show', $ticket));
+
+        $this->assertDatabaseHas('customers', [
+            'id' => $customer->id,
+            'name' => 'Rohit Customer',
+            'phone' => '+919876543210',
+            'email' => 'rohit.customer@example.test',
+        ]);
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $ticket->id,
+            'customer_name' => 'Rohit Customer',
+            'phone' => '+919876543210',
+            'email' => 'rohit.customer@example.test',
+        ]);
+        $this->assertDatabaseHas('support_ticket_activities', [
+            'support_ticket_id' => $ticket->id,
+            'event' => 'customer_details_updated',
+            'description' => 'Corrected from support call.',
+        ]);
+    }
+
     public function test_ivr_calls_not_handled_filter_matches_the_not_handled_summary_count(): void
     {
         $user = $this->crmAdminUser();

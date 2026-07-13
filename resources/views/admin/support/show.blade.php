@@ -13,7 +13,14 @@
             <div class="card">
                 <div class="card-header d-flex align-items-center justify-content-between">
                     <h5 class="mb-0">Ticket Details</h5>
-                    <span class="badge bg-primary-transparent text-primary">{{ $statuses[$ticket->status] ?? str($ticket->status)->replace('_', ' ')->title() }}</span>
+                    <div class="d-flex align-items-center gap-2">
+                        @if (user_can('support.edit'))
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#supportCustomerEditModal">
+                                Edit Customer
+                            </button>
+                        @endif
+                        <span class="badge bg-primary-transparent text-primary">{{ $statuses[$ticket->status] ?? str($ticket->status)->replace('_', ' ')->title() }}</span>
+                    </div>
                 </div>
                 <div class="card-body">
                     <div class="row g-3">
@@ -34,6 +41,43 @@
                     </div>
                 </div>
             </div>
+
+            @if (user_can('support.edit'))
+                <div class="modal fade" id="supportCustomerEditModal" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <form class="modal-content" method="POST" action="{{ route('support.action', $ticket) }}">
+                            @csrf
+                            <input type="hidden" name="action" value="update_customer">
+                            <div class="modal-header">
+                                <h5 class="modal-title">Edit Customer Details</h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="mb-3">
+                                    <label class="form-label">Customer Name</label>
+                                    <input type="text" name="customer_name" class="form-control" value="{{ old('customer_name', $ticket->customer_name ?: $ticket->customer?->name) }}" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Phone</label>
+                                    <input type="text" name="phone" class="form-control" value="{{ old('phone', $ticket->phone ?: $ticket->customer?->phone) }}">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Email</label>
+                                    <input type="email" name="email" class="form-control" value="{{ old('email', $ticket->email ?: $ticket->customer?->email) }}">
+                                </div>
+                                <div class="mb-0">
+                                    <label class="form-label">Remarks</label>
+                                    <textarea name="remarks" class="form-control" rows="3">{{ old('remarks') }}</textarea>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-primary">Save Customer</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            @endif
 
             @if ($ticket->order)
                 <div class="card">
@@ -109,6 +153,7 @@
                     'status' => user_can('support.edit') ? 'Change Status' : null,
                     'resolve' => user_can('support.resolve') ? 'Resolve Ticket' : null,
                     'close' => user_can('support.resolve') ? 'Close Ticket' : null,
+                    'update_customer' => user_can('support.edit') ? 'Edit Customer Details' : null,
                     'note' => user_can('support.edit') ? 'Add Note' : null,
                 ]);
             @endphp
@@ -116,16 +161,32 @@
             <div class="card">
                 <div class="card-header"><h5 class="mb-0">Ticket Actions</h5></div>
                 <div class="card-body">
-                    <form method="POST" action="{{ route('support.action', $ticket) }}">
+                    <form method="POST" action="{{ route('support.action', $ticket) }}" id="supportTicketActionForm">
                         @csrf
                         <div class="mb-3">
                             <label class="form-label">Action</label>
-                            <select name="action" class="form-select" required>
+                            <select name="action" class="form-select" id="supportTicketActionSelect" required>
                                 @foreach ($ticketActionOptions as $value => $label)
                                     <option value="{{ $value }}">{{ $label }}</option>
                                 @endforeach
                             </select>
                         </div>
+                        @if (user_can('support.edit'))
+                        <div class="support-customer-action-fields d-none">
+                            <div class="mb-3">
+                                <label class="form-label">Customer Name</label>
+                                <input type="text" name="customer_name" class="form-control" value="{{ old('customer_name', $ticket->customer_name ?: $ticket->customer?->name) }}">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Phone</label>
+                                <input type="text" name="phone" class="form-control" value="{{ old('phone', $ticket->phone ?: $ticket->customer?->phone) }}">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Email</label>
+                                <input type="email" name="email" class="form-control" value="{{ old('email', $ticket->email ?: $ticket->customer?->email) }}">
+                            </div>
+                        </div>
+                        @endif
                         @if (user_can('support.assign'))
                         <div class="mb-3">
                             <label class="form-label">Assign To</label>
@@ -178,4 +239,29 @@
             </div>
         </div>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const form = document.getElementById('supportTicketActionForm');
+            const actionSelect = document.getElementById('supportTicketActionSelect');
+            const customerFields = form?.querySelector('.support-customer-action-fields');
+            const customerName = form?.querySelector('[name="customer_name"]');
+            const remarks = form?.querySelector('[name="remarks"]');
+
+            function syncActionFields() {
+                const editingCustomer = actionSelect?.value === 'update_customer';
+
+                customerFields?.classList.toggle('d-none', !editingCustomer);
+                if (customerName) {
+                    customerName.required = editingCustomer;
+                }
+                if (remarks) {
+                    remarks.required = !editingCustomer;
+                }
+            }
+
+            actionSelect?.addEventListener('change', syncActionFields);
+            syncActionFields();
+        });
+    </script>
 @endsection
