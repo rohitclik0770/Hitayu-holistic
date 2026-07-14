@@ -201,6 +201,12 @@
             </button>
         </li>
         <li class="nav-item" role="presentation">
+            <button class="nav-link" id="hierarchy-tab-btn" data-bs-toggle="tab" data-bs-target="#hierarchy-tab" type="button" role="tab">
+                <i class="ti ti-sitemap me-2"></i>User Hierarchy
+                <span class="badge rounded-pill bg-light text-dark ms-2">{{ $users->count() }}</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
             <button class="nav-link" id="permissions-tab-btn" data-bs-toggle="tab" data-bs-target="#permissions-tab" type="button" role="tab">
                 <i class="ti ti-key me-2"></i>Permission Catalog
                 <span class="badge rounded-pill bg-light text-dark ms-2">{{ $permissions->count() }}</span>
@@ -216,6 +222,9 @@
         </div>
         <div class="tab-pane fade" id="roles-tab" role="tabpanel">
             @include('admin.rbac.partials.roles-tab')
+        </div>
+        <div class="tab-pane fade" id="hierarchy-tab" role="tabpanel">
+            @include('admin.rbac.partials.user-hierarchy-tab')
         </div>
         <div class="tab-pane fade" id="permissions-tab" role="tabpanel">
             <div class="um-section-card">

@@ -143,6 +143,51 @@ class ChannelDashboardTest extends TestCase
             ->assertSee('Recent Calls');
     }
 
+    public function test_ivr_executive_edit_payload_and_update_path_work(): void
+    {
+        $user = $this->crmAdminUser();
+        $agent = User::factory()->create(['name' => 'Editable Executive']);
+        $ivrRole = Role::firstOrCreate(
+            ['name' => 'ivr_staff'],
+            ['label' => 'IVR Staff']
+        );
+        $agent->roles()->syncWithoutDetaching([$ivrRole->id]);
+        IvrAgentProfile::create([
+            'user_id' => $agent->id,
+            'executive_number' => '7973108145',
+            'priority' => 100,
+            'max_open_calls' => 100,
+            'is_available' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'))
+            ->assertOk()
+            ->assertSee('Editable Executive')
+            ->assertSee('class="btn btn-sm btn-outline-primary ivr-agent-edit-btn"', false)
+            ->assertSee('data-user-id="'.$agent->id.'"', false)
+            ->assertSee('data-executive-number="7973108145"', false);
+
+        $this->actingAs($user)
+            ->post(route('ivr.agents.store'), [
+                'user_id' => $agent->id,
+                'executive_number' => '7087449879',
+                'priority' => 25,
+                'max_open_calls' => 12,
+                'is_available' => '0',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseCount('ivr_agent_profiles', 1);
+        $this->assertDatabaseHas('ivr_agent_profiles', [
+            'user_id' => $agent->id,
+            'executive_number' => '7087449879',
+            'priority' => 25,
+            'max_open_calls' => 12,
+            'is_available' => false,
+        ]);
+    }
+
     public function test_ivr_dashboard_ajax_poll_returns_rendered_content_partial(): void
     {
         $user = $this->crmAdminUser();

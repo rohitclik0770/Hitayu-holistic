@@ -18,7 +18,7 @@
     <button type="button" class="btn btn-success ivr-filter-btn" data-bs-toggle="modal" data-bs-target="#manualIvrCallModal">
         <i class="ti ti-phone-plus me-1"></i>Manual Call
     </button>
-    @if (user_can('users.permissions'))
+    @if (user_can(['ivr.agents.manage', 'users.permissions']))
         <button type="button" class="btn btn-outline-success ivr-filter-btn" data-bs-toggle="modal" data-bs-target="#ivrAgentModal">
             <i class="ti ti-users-plus me-1"></i>Executives
         </button>
@@ -2727,7 +2727,7 @@
         </div>
     </div>
 
-    @if (user_can('users.permissions'))
+    @if (user_can(['ivr.agents.manage', 'users.permissions']))
     <div class="modal fade" id="ivrAgentModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
@@ -2781,14 +2781,22 @@
                                 </thead>
                                 <tbody>
                                     @forelse ($agents as $agent)
-                                        <tr class="ivr-agent-row" data-user-id="{{ $agent->user_id }}" data-executive-number="{{ $agent->executive_number }}" data-priority="{{ $agent->priority }}" data-max-open="{{ $agent->max_open_calls }}" data-available="{{ $agent->is_available ? 1 : 0 }}">
+                                        <tr class="ivr-agent-row" data-user-id="{{ $agent->user_id }}">
                                             <td>{{ $agent->user?->name }}</td>
                                             <td>{{ $agent->executive_number ?: '-' }}</td>
                                             <td>{{ $agent->priority }}</td>
                                             <td>{{ $agent->max_open_calls }}</td>
                                             <td><span class="badge bg-{{ $agent->is_available ? 'success' : 'secondary' }}">{{ $agent->is_available ? 'Available' : 'Offline' }}</span></td>
                                             <td>
-                                                <button type="button" class="btn btn-sm btn-outline-primary ivr-agent-edit-btn">Edit</button>
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-sm btn-outline-primary ivr-agent-edit-btn"
+                                                    data-user-id="{{ $agent->user_id }}"
+                                                    data-executive-number="{{ e($agent->executive_number ?? '') }}"
+                                                    data-priority="{{ $agent->priority }}"
+                                                    data-max-open="{{ $agent->max_open_calls }}"
+                                                    data-available="{{ $agent->is_available ? 1 : 0 }}"
+                                                >Edit</button>
                                             </td>
                                         </tr>
                                     @empty
@@ -2808,6 +2816,80 @@
             </div>
         </div>
     </div>
+    <script>
+        (function () {
+            const agentModal = document.getElementById('ivrAgentModal');
+            const agentForm = document.getElementById('ivrAgentForm');
+
+            if (!agentModal || !agentForm) {
+                return;
+            }
+
+            const userSelect = document.getElementById('ivrAgentUser');
+            const executiveInput = document.getElementById('ivrAgentExecutiveNumber');
+            const priorityInput = document.getElementById('ivrAgentPriority');
+            const maxOpenInput = document.getElementById('ivrAgentMaxOpen');
+            const availableInput = document.getElementById('ivrAgentIsAvailable');
+            const submitButton = agentForm.querySelector('button[type="submit"]');
+
+            function resetAgentForm() {
+                agentForm.reset();
+
+                if (priorityInput) {
+                    priorityInput.value = 100;
+                }
+                if (maxOpenInput) {
+                    maxOpenInput.value = 10;
+                }
+                if (availableInput) {
+                    availableInput.checked = true;
+                }
+                agentModal.querySelectorAll('.ivr-agent-row.is-editing').forEach((row) => row.classList.remove('is-editing'));
+
+                if (submitButton) {
+                    submitButton.textContent = 'Save Executive';
+                }
+            }
+
+            agentModal.addEventListener('click', function (event) {
+                const button = event.target.closest('.ivr-agent-edit-btn');
+
+                if (!button) {
+                    return;
+                }
+
+                const row = button.closest('.ivr-agent-row');
+                const userId = button.dataset.userId || row?.dataset.userId || '';
+
+                agentModal.querySelectorAll('.ivr-agent-row.is-editing').forEach((item) => item.classList.remove('is-editing'));
+                row?.classList.add('is-editing');
+
+                if (userSelect) {
+                    userSelect.value = userId;
+                    userSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (executiveInput) {
+                    executiveInput.value = button.dataset.executiveNumber || '';
+                    executiveInput.focus();
+                    executiveInput.select();
+                }
+                if (priorityInput) {
+                    priorityInput.value = button.dataset.priority || '100';
+                }
+                if (maxOpenInput) {
+                    maxOpenInput.value = button.dataset.maxOpen || '10';
+                }
+                if (availableInput) {
+                    availableInput.checked = button.dataset.available === '1';
+                }
+                if (submitButton) {
+                    submitButton.textContent = 'Update Executive';
+                }
+            });
+
+            agentModal.addEventListener('hidden.bs.modal', resetAgentForm);
+        })();
+    </script>
     @endif
 
     <div class="modal fade" id="ivrCancelFollowupModal" tabindex="-1" aria-labelledby="ivrCancelFollowupModalTitle" aria-hidden="true">
@@ -4327,74 +4409,6 @@
             });
         })();
 
-        (function () {
-            const agentModal = document.getElementById('ivrAgentModal');
-            const agentForm = document.getElementById('ivrAgentForm');
-            const userSelect = document.getElementById('ivrAgentUser');
-            const executiveInput = document.getElementById('ivrAgentExecutiveNumber');
-            const priorityInput = document.getElementById('ivrAgentPriority');
-            const maxOpenInput = document.getElementById('ivrAgentMaxOpen');
-            const availableInput = document.getElementById('ivrAgentIsAvailable');
-            const submitButton = agentForm?.querySelector('button[type="submit"]');
-            const agentTable = agentModal?.querySelector('table');
-
-            function resetAgentForm() {
-                if (!agentForm) return;
-
-                agentForm.reset();
-                priorityInput.value = 100;
-                maxOpenInput.value = 10;
-                availableInput.checked = true;
-                agentModal?.querySelectorAll('.ivr-agent-row.is-editing').forEach((row) => row.classList.remove('is-editing'));
-                if (submitButton) {
-                    submitButton.textContent = 'Save Executive';
-                }
-            }
-
-            agentTable?.addEventListener('click', function (event) {
-                const button = event.target.closest('.ivr-agent-edit-btn');
-
-                if (!button) return;
-
-                const row = button.closest('tr');
-                if (!row) return;
-
-                const userId = row.dataset.userId;
-                const executiveNumber = row.dataset.executiveNumber ?? '';
-                const priority = row.dataset.priority ?? '100';
-                const maxOpen = row.dataset.maxOpen ?? '10';
-                const available = row.dataset.available === '1';
-
-                agentModal?.querySelectorAll('.ivr-agent-row.is-editing').forEach((item) => item.classList.remove('is-editing'));
-                row.classList.add('is-editing');
-
-                if (userSelect) {
-                    userSelect.value = userId;
-                    userSelect.dispatchEvent(new Event('change', { bubbles: true }));
-                }
-                if (executiveInput) {
-                    executiveInput.value = executiveNumber;
-                    executiveInput.focus();
-                    executiveInput.select();
-                }
-                if (priorityInput) {
-                    priorityInput.value = priority;
-                }
-                if (maxOpenInput) {
-                    maxOpenInput.value = maxOpen;
-                }
-                if (availableInput) {
-                    availableInput.checked = available;
-                }
-                if (submitButton) {
-                    submitButton.textContent = 'Update Executive';
-                }
-            });
-
-            if (agentModal) {
-                agentModal.addEventListener('hidden.bs.modal', resetAgentForm);
-            }
-        })();
     </script>
 
     <script>

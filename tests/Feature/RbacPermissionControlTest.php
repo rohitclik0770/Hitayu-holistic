@@ -77,6 +77,65 @@ class RbacPermissionControlTest extends TestCase
             ->assertSee('User Management');
     }
 
+    public function test_rbac_screen_shows_user_hierarchy_from_reporting_managers(): void
+    {
+        $admin = User::factory()->create();
+        $manager = User::factory()->create(['name' => 'North Sales Manager']);
+        $executive = User::factory()->create([
+            'name' => 'Field Sales Executive',
+            'reporting_manager_id' => $manager->id,
+        ]);
+        $adminRole = Role::create(['name' => 'admin_role', 'label' => 'Admin Role']);
+        $viewUsers = Permission::create([
+            'name' => 'users.view',
+            'label' => 'View users',
+            'module' => 'Users',
+            'action' => 'view',
+        ]);
+        $salesRole = Role::create(['name' => 'sales_executive', 'label' => 'Sales Executive']);
+
+        $adminRole->permissions()->attach($viewUsers);
+        $admin->roles()->attach($adminRole);
+        $executive->roles()->attach($salesRole);
+
+        $this->actingAs($admin)
+            ->get(route('erp.rbac.index'))
+            ->assertOk()
+            ->assertSee('User Hierarchy')
+            ->assertSee('North Sales Manager')
+            ->assertSee('Field Sales Executive')
+            ->assertSee('Sales Executive')
+            ->assertSee('1 direct');
+    }
+
+    public function test_unassigned_admin_is_displayed_under_superadmin_in_hierarchy(): void
+    {
+        $viewer = User::factory()->create();
+        $superAdmin = User::factory()->create(['name' => 'Super Admin']);
+        $adminUser = User::factory()->create(['name' => 'Admin']);
+        $viewerRole = Role::create(['name' => 'viewer_role', 'label' => 'Viewer Role']);
+        $viewUsers = Permission::create([
+            'name' => 'users.view',
+            'label' => 'View users',
+            'module' => 'Users',
+            'action' => 'view',
+        ]);
+        $superAdminRole = Role::create(['name' => 'superadmin', 'label' => 'Super Administrator']);
+        $adminRole = Role::create(['name' => 'admin', 'label' => 'Administrator']);
+
+        $viewerRole->permissions()->attach($viewUsers);
+        $viewer->roles()->attach($viewerRole);
+        $superAdmin->roles()->attach($superAdminRole);
+        $adminUser->roles()->attach($adminRole);
+
+        $this->actingAs($viewer)
+            ->get(route('erp.rbac.index'))
+            ->assertOk()
+            ->assertSee('Super Admin')
+            ->assertSee('Admin')
+            ->assertSee('1 direct');
+    }
+
     public function test_authorized_user_can_create_user_with_roles(): void
     {
         $admin = User::factory()->create();
