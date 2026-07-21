@@ -58,44 +58,6 @@
                                 </td>
                             </tr>
 
-                            <div class="modal fade" id="editStaffModal{{ $profile->id }}" tabindex="-1" aria-hidden="true">
-                                <div class="modal-dialog modal-dialog-centered">
-                                    <form class="modal-content" method="POST" action="{{ route('support.staff.action', $profile) }}">
-                                        @csrf
-                                        <input type="hidden" name="action" value="update">
-                                        <div class="modal-header">
-                                            <h5 class="modal-title">Edit {{ $profile->user?->name }}</h5>
-                                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                        </div>
-                                        <div class="modal-body">
-                                            <div class="mb-3">
-                                                <label class="form-label">IVR Number</label>
-                                                <input type="text" name="ivr_number" class="form-control" value="{{ $profile->ivr_number }}">
-                                            </div>
-                                            <div class="mb-3">
-                                                <label class="form-label">Department</label>
-                                                <input type="text" name="department" class="form-control" value="{{ $profile->department }}">
-                                            </div>
-                                            <div class="mb-3">
-                                                <label class="form-label">Priority</label>
-                                                <input type="number" name="priority" class="form-control" value="{{ $profile->priority }}" min="1" max="1000">
-                                            </div>
-                                            <div class="mb-3">
-                                                <label class="form-label">Max Open Tickets</label>
-                                                <input type="number" name="max_open_tickets" class="form-control" value="{{ $profile->max_open_tickets }}" min="1" max="1000">
-                                            </div>
-                                            <div class="mb-3">
-                                                <label class="form-label">Remarks</label>
-                                                <textarea name="remarks" class="form-control" rows="2">{{ $profile->remarks }}</textarea>
-                                            </div>
-                                        </div>
-                                        <div class="modal-footer">
-                                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                                            <button type="submit" class="btn btn-primary">Save Changes</button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
                         @empty
                             <tr>
                                 <td colspan="8" class="text-center text-muted py-4">No support staff added yet.</td>
@@ -109,6 +71,47 @@
 @endsection
 
 @section('modals')
+    @foreach ($staff as $profile)
+        <div class="modal fade" id="editStaffModal{{ $profile->id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form class="modal-content" method="POST" action="{{ route('support.staff.action', $profile) }}">
+                    @csrf
+                    <input type="hidden" name="action" value="update">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Edit {{ $profile->user?->name }}</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">IVR Number</label>
+                            <input type="text" name="ivr_number" class="form-control" value="{{ $profile->ivr_number }}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Department</label>
+                            <input type="text" name="department" class="form-control" value="{{ $profile->department }}">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Priority</label>
+                            <input type="number" name="priority" class="form-control" value="{{ $profile->priority }}" min="1" max="1000">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Max Open Tickets</label>
+                            <input type="number" name="max_open_tickets" class="form-control" value="{{ $profile->max_open_tickets }}" min="1" max="1000">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Remarks</label>
+                            <textarea name="remarks" class="form-control" rows="2">{{ $profile->remarks }}</textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endforeach
+
     <div class="modal fade" id="addStaffModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <form class="modal-content" method="POST" action="{{ route('support.staff.store') }}">
