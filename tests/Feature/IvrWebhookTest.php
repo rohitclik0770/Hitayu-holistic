@@ -275,4 +275,42 @@ class IvrWebhookTest extends TestCase
             'source_reference' => 'CALL-SUPPORT-ASSIGNMENT-1',
         ]);
     }
+
+    public function test_api_ivr_call_status_does_not_create_lead_for_support_call(): void
+    {
+        $supportUser = User::factory()->create(['name' => 'API Support Executive']);
+        SupportStaff::create([
+            'user_id' => $supportUser->id,
+            'ivr_number' => '9000000003',
+            'is_available' => true,
+            'max_open_tickets' => 10,
+        ]);
+
+        $this->postJson('/api/webhooks/ivr/call-status', [
+            'mobileno' => '9810244068',
+            'VMN' => '01140000000',
+            'EXENO' => '9000000003',
+            'RFN' => 'CALL-API-SUPPORT-NO-LEAD-1',
+            'STAT' => 'answered',
+        ])->assertOk()
+            ->assertJson([
+                'lead_id' => null,
+                'lead_number' => null,
+                'assigned_to' => 'API Support Executive',
+            ])
+            ->assertJsonStructure([
+                'ticket_id',
+                'ticket_number',
+            ]);
+
+        $this->assertDatabaseHas('support_tickets', [
+            'source' => 'ivr',
+            'source_reference' => 'CALL-API-SUPPORT-NO-LEAD-1',
+            'assigned_to' => $supportUser->id,
+        ]);
+        $this->assertDatabaseMissing('leads', [
+            'source' => 'ivr',
+            'source_reference' => 'CALL-API-SUPPORT-NO-LEAD-1',
+        ]);
+    }
 }

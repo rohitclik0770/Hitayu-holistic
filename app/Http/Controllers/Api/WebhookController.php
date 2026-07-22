@@ -11,6 +11,7 @@ use App\Services\LeadManagementService;
 use App\Services\PaymentGatewayService;
 use App\Services\ShiprocketTrackingDispatchService;
 use App\Services\ShopifyWebhookService;
+use App\Services\SupportTicketService;
 use App\Services\WebhookLogService;
 use Illuminate\Http\JsonResponse;
 use Throwable;
@@ -257,17 +258,21 @@ class WebhookController extends Controller
         return response()->json(['status' => 'queued']);
     }
 
-    public function ivrCallStatus(WebhookRequest $request, WebhookLogService $webhookLogService, IvrCallService $ivrCallService, LeadManagementService $leadManagementService): JsonResponse
+    public function ivrCallStatus(WebhookRequest $request, WebhookLogService $webhookLogService, IvrCallService $ivrCallService, LeadManagementService $leadManagementService, SupportTicketService $supportTicketService): JsonResponse
     {
         $webhookLogService->record($request, 'ivr', 'call-status');
         $call = $ivrCallService->receiveWebhook($request->payload());
-        $lead = $leadManagementService->createOrUpdateFromIvr($call);
+        $ticket = $supportTicketService->createOrUpdateFromIvr($call);
+        $lead = $ticket ? null : $leadManagementService->createOrUpdateFromIvr($call);
+        $call = $call->fresh(['assignee']) ?: $call;
 
         return response()->json([
             'status' => 'received',
             'call_id' => $call->id,
-            'lead_id' => $lead->id,
-            'lead_number' => $lead->lead_number,
+            'lead_id' => $lead?->id,
+            'lead_number' => $lead?->lead_number,
+            'ticket_id' => $ticket?->id,
+            'ticket_number' => $ticket?->ticket_number,
             'assigned_to' => $call->assignee?->name,
         ]);
     }
