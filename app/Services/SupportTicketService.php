@@ -162,8 +162,11 @@ class SupportTicketService
      */
     public function staffWorkload(): Collection
     {
+        $visibleUserIds = $this->staffDataScope->visibleUserIds();
+
         return SupportStaff::query()
             ->with('user')
+            ->whereIn('user_id', $visibleUserIds)
             ->orderBy('priority')
             ->get()
             ->map(fn (SupportStaff $profile): array => [

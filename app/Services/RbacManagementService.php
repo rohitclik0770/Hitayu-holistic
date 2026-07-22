@@ -29,6 +29,16 @@ class RbacManagementService
             'trashedRoles' => Role::onlyTrashed()->orderBy('label')->get(),
             'permissions' => Permission::query()->orderBy('module')->orderBy('action')->get(),
             'groupedPermissions' => $this->permissionService->groupedPermissions(),
+            'dashboardPermissions' => Permission::query()
+                ->whereIn('name', [
+                    'dashboard.ivr',
+                    'dashboard.support',
+                    'dashboard.shopify',
+                    'dashboard.shiprocket',
+                    'dashboard.inventory',
+                ])
+                ->orderByRaw("CASE name WHEN 'dashboard.ivr' THEN 1 WHEN 'dashboard.support' THEN 2 WHEN 'dashboard.shopify' THEN 3 WHEN 'dashboard.shiprocket' THEN 4 WHEN 'dashboard.inventory' THEN 5 ELSE 99 END")
+                ->get(),
             'users' => $users,
             'userHierarchy' => $this->userHierarchy($users),
             'trashedUsers' => User::onlyTrashed()->orderBy('name')->get(),

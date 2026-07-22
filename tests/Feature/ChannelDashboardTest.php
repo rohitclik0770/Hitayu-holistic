@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\SupportStaff;
 use App\Models\SupportTicket;
 use App\Models\User;
 use Database\Seeders\CrmPermissionSeeder;
@@ -464,6 +465,149 @@ class ChannelDashboardTest extends TestCase
             ->assertSee('TCKT-ALL-CLOSED')
             ->assertSee('Open Support Customer')
             ->assertSee('Closed Support Customer');
+    }
+
+    public function test_support_dashboard_permission_sees_only_own_support_tickets_for_non_admin_staff(): void
+    {
+        $permission = Permission::create([
+            'name' => 'dashboard.support',
+            'label' => 'Open support dashboard',
+            'module' => 'Dashboard',
+            'action' => 'support',
+        ]);
+        $role = Role::create([
+            'name' => 'support_dashboard_viewer',
+            'label' => 'Support Dashboard Viewer',
+        ]);
+        $role->permissions()->attach($permission);
+        $viewer = User::factory()->create(['name' => 'Support Viewer']);
+        $viewer->roles()->attach($role);
+        $otherStaff = User::factory()->create(['name' => 'Other Support Staff']);
+
+        SupportTicket::create([
+            'ticket_number' => 'TCKT-OWN-VISIBLE',
+            'source' => 'ivr',
+            'source_reference' => 'CALL-OWN-VISIBLE',
+            'customer_name' => 'Own Support Customer',
+            'phone' => '+919000000112',
+            'subject' => 'Visible to assigned support user',
+            'status' => 'open',
+            'category' => 'general',
+            'priority' => 'medium',
+            'assigned_to' => $viewer->id,
+        ]);
+        SupportTicket::create([
+            'ticket_number' => 'TCKT-OTHER-HIDDEN',
+            'source' => 'ivr',
+            'source_reference' => 'CALL-OTHER-HIDDEN',
+            'customer_name' => 'Other Support Customer',
+            'phone' => '+919000000111',
+            'subject' => 'Hidden from other support users',
+            'status' => 'open',
+            'category' => 'general',
+            'priority' => 'medium',
+            'assigned_to' => $otherStaff->id,
+        ]);
+
+        $this->actingAs($viewer)
+            ->get(route('support.segment', 'all'))
+            ->assertOk()
+            ->assertSee('1 ticket in this view')
+            ->assertSee('TCKT-OWN-VISIBLE')
+            ->assertSee('Own Support Customer')
+            ->assertDontSee('TCKT-OTHER-HIDDEN')
+            ->assertDontSee('Other Support Customer');
+    }
+
+    public function test_support_dashboard_cards_and_workload_follow_staff_reporting_scope(): void
+    {
+        $permission = Permission::create([
+            'name' => 'dashboard.support',
+            'label' => 'Open support dashboard',
+            'module' => 'Dashboard',
+            'action' => 'support',
+        ]);
+        $role = Role::create([
+            'name' => 'support_dashboard_viewer',
+            'label' => 'Support Dashboard Viewer',
+        ]);
+        $role->permissions()->attach($permission);
+
+        $manager = User::factory()->create(['name' => 'Support Manager']);
+        $staff = User::factory()->create([
+            'name' => 'Scoped Support Staff',
+            'reporting_manager_id' => $manager->id,
+        ]);
+        $outsideStaff = User::factory()->create(['name' => 'Outside Support Staff']);
+        $manager->roles()->attach($role);
+        $staff->roles()->attach($role);
+
+        SupportStaff::create(['user_id' => $staff->id, 'is_available' => true]);
+        SupportStaff::create(['user_id' => $outsideStaff->id, 'is_available' => true]);
+
+        SupportTicket::create([
+            'ticket_number' => 'TCKT-SCOPED-OWN',
+            'source' => 'ivr',
+            'source_reference' => 'CALL-SCOPED-OWN',
+            'customer_name' => 'Scoped Customer',
+            'phone' => '+919000000113',
+            'subject' => 'Scoped ticket',
+            'status' => 'open',
+            'category' => 'general',
+            'priority' => 'medium',
+            'assigned_to' => $staff->id,
+        ]);
+        SupportTicket::create([
+            'ticket_number' => 'TCKT-SCOPED-OUTSIDE',
+            'source' => 'ivr',
+            'source_reference' => 'CALL-SCOPED-OUTSIDE',
+            'customer_name' => 'Outside Customer',
+            'phone' => '+919000000114',
+            'subject' => 'Outside ticket',
+            'status' => 'open',
+            'category' => 'general',
+            'priority' => 'medium',
+            'assigned_to' => $outsideStaff->id,
+        ]);
+
+        $this->actingAs($staff)
+            ->get(route('support.index'))
+            ->assertOk()
+            ->assertSee('1 new tickets')
+            ->assertSee('Scoped Support Staff')
+            ->assertDontSee('Outside Support Staff');
+
+        $this->actingAs($manager)
+            ->get(route('support.index'))
+            ->assertOk()
+            ->assertSee('1 new tickets')
+            ->assertSee('Scoped Support Staff')
+            ->assertDontSee('Outside Support Staff');
+    }
+
+    public function test_adding_support_staff_grants_support_dashboard_permission(): void
+    {
+        $admin = $this->crmAdminUser();
+        $staff = User::factory()->create([
+            'name' => 'New Support Dashboard Staff',
+            'email' => 'new-support-dashboard@example.test',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('support.staff.store'), [
+                'user_id' => $staff->id,
+                'ivr_number' => '9876500011',
+                'department' => 'Support',
+                'max_open_tickets' => 10,
+                'priority' => 100,
+            ])
+            ->assertRedirect(route('support.staff.index'));
+
+        $this->assertTrue(
+            $staff->fresh()->roles()
+                ->whereHas('permissions', fn ($query) => $query->where('name', 'dashboard.support'))
+                ->exists()
+        );
     }
 
     public function test_ivr_calls_not_handled_filter_matches_the_not_handled_summary_count(): void

@@ -27,9 +27,13 @@ class InventoryController extends Controller
             return redirect(route('erp.inventory.index', ['segment' => 'current-stock']).'#crmStockLaunch');
         }
 
-        abort_unless(user_can(['inventory.current_stock', 'inventory.stock_ledger', 'orders.view']), 403);
-
         $segment = in_array($segment, ['dashboard', 'current-stock', 'warehouses', 'stock-activity'], true) ? $segment : 'dashboard';
+        abort_unless(
+            $segment === 'dashboard'
+                ? user_can('dashboard.inventory')
+                : user_can(['inventory.current_stock', 'inventory.stock_ledger', 'orders.view']),
+            403
+        );
         $channelId = $channelService->selectedId($request);
 
         return view('admin.inventory.index', $inventoryService->data($request, $segment, $channelId) + [

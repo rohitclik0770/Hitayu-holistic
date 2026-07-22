@@ -68,8 +68,29 @@
 
                 <div class="um-offcanvas-section-title mt-3"><i class="ti ti-key me-2 text-warning"></i>Permission Overrides</div>
                 <p class="text-muted small mb-2">Inherit follows the user's role permissions. Force allow/deny overrides the role for this user only. Modules with an active override expand automatically.</p>
+                @if (($dashboardPermissions ?? collect())->isNotEmpty())
+                    <div class="permission-override-dashboard mb-3">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                            <span class="fw-semibold">Dashboard Access</span>
+                            <span class="badge bg-light text-dark">{{ $dashboardPermissions->count() }} dashboards</span>
+                        </div>
+                        @foreach ($dashboardPermissions as $permission)
+                            <div class="permission-override-row">
+                                <div class="permission-override-label">
+                                    <span class="fw-semibold">{{ $permission->label }}</span>
+                                    <small class="text-muted d-block">{{ $permission->name }}</small>
+                                </div>
+                                <select name="overrides[{{ $permission->id }}]" class="form-select form-select-sm user-override-select" data-permission-id="{{ $permission->id }}" data-module="dashboard">
+                                    <option value="inherit">Inherit</option>
+                                    <option value="allow">Force allow</option>
+                                    <option value="deny">Force deny</option>
+                                </select>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
                 <div class="accordion accordion-flush um-override-accordion" id="userOverrideAccordion">
-                    @foreach ($groupedPermissions as $module => $modulePermissions)
+                    @foreach ($groupedPermissions->reject(fn ($permissions, $module) => strcasecmp((string) $module, 'Dashboard') === 0) as $module => $modulePermissions)
                         @php $moduleKey = \Illuminate\Support\Str::slug($module); @endphp
                         <div class="accordion-item" data-override-module="{{ $moduleKey }}">
                             <h2 class="accordion-header">
@@ -189,6 +210,13 @@
     .permission-override-row .user-override-select {
         flex: 0 0 auto;
         width: 150px;
+    }
+
+    .permission-override-dashboard {
+        padding: 10px;
+        border: 1px solid rgba(15, 23, 42, .08);
+        border-radius: 8px;
+        background: #f8fafc;
     }
 
     .permission-override-row:has(.user-override-select[data-overridden="true"]) {

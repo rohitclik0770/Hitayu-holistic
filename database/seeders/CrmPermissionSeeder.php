@@ -5,7 +5,9 @@ namespace Database\Seeders;
 use App\Models\NotificationTemplate;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\SupportStaff;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Schema;
 
 class CrmPermissionSeeder extends Seeder
 {
@@ -13,6 +15,11 @@ class CrmPermissionSeeder extends Seeder
     {
         $permissions = [
             'dashboard.view' => ['Dashboard', 'View CRM dashboard'],
+            'dashboard.ivr' => ['Dashboard', 'Open IVR calling dashboard'],
+            'dashboard.support' => ['Dashboard', 'Open support dashboard'],
+            'dashboard.shopify' => ['Dashboard', 'Open Shopify orders dashboard'],
+            'dashboard.shiprocket' => ['Dashboard', 'Open Shiprocket dashboard'],
+            'dashboard.inventory' => ['Dashboard', 'Open inventory dashboard'],
             'orders.view' => ['Orders', 'View orders'],
             'orders.verify' => ['Orders', 'Verify orders'],
             'orders.assign' => ['Orders', 'Assign orders to staff'],
@@ -76,6 +83,7 @@ class CrmPermissionSeeder extends Seeder
             Role::firstOrCreate(['name' => 'superadmin'], ['label' => 'Super Administrator']),
         ]);
         $orderStaffRole = Role::firstOrCreate(['name' => 'order_staff'], ['label' => 'Order Staff']);
+        $supportStaffRole = Role::firstOrCreate(['name' => 'support_staff'], ['label' => 'Support Staff']);
 
         foreach ($permissions as $name => [$module, $label]) {
             $permission = Permission::firstOrCreate(
@@ -90,6 +98,17 @@ class CrmPermissionSeeder extends Seeder
             ->whereIn('name', ['dashboard.view', 'orders.view', 'leads.view', 'leads.ivr.view', 'leads.followups.manage'])
             ->pluck('id')
             ->whenNotEmpty(fn ($permissionIds) => $orderStaffRole->permissions()->syncWithoutDetaching($permissionIds->all()));
+
+        Permission::query()
+            ->whereIn('name', ['dashboard.support', 'support.view', 'support.create', 'support.edit', 'support.resolve'])
+            ->pluck('id')
+            ->whenNotEmpty(fn ($permissionIds) => $supportStaffRole->permissions()->syncWithoutDetaching($permissionIds->all()));
+
+        if (Schema::hasTable('support_staff')) {
+            SupportStaff::query()
+                ->pluck('user_id')
+                ->whenNotEmpty(fn ($userIds) => $supportStaffRole->users()->syncWithoutDetaching($userIds->all()));
+        }
 
         // Attendance punching applies to every employee regardless of function, so grant it
         // to every role that already exists rather than only the admin/order-staff roles above.
@@ -106,6 +125,12 @@ class CrmPermissionSeeder extends Seeder
         $this->grantToRolesHoldingAnyOf(['orders.view', 'settings.integrations'], 'products.view');
         $this->grantToRolesHoldingAnyOf(['settings.integrations'], 'settings.integrations.view');
         $this->grantToRolesHoldingAnyOf(['settings.integrations'], 'settings.integrations.manage');
+        $this->grantToRolesHoldingAnyOf(['leads.ivr.view', 'leads.view'], 'dashboard.ivr');
+        $this->grantToRolesHoldingAnyOf(['dashboard.view', 'support.view'], 'dashboard.support');
+        $this->grantToRolesHoldingAnyOf(['dashboard.view', 'orders.view'], 'dashboard.shopify');
+        $this->grantToRolesHoldingAnyOf(['dashboard.view', 'shipments.view'], 'dashboard.shiprocket');
+        $this->grantToRolesHoldingAnyOf(['dashboard.view', 'inventory.current_stock', 'inventory.stock_ledger', 'orders.view'], 'dashboard.inventory');
+        $this->removeFromRole('support_staff', 'dashboard.ivr');
 
         foreach ([
             ['whatsapp', 'order_created', 'Order Created', 'Thank you for your order {{ order_number }}. Our team will verify it shortly.'],
@@ -138,5 +163,17 @@ class CrmPermissionSeeder extends Seeder
             ->whereHas('permissions', fn ($query) => $query->whereIn('name', $sourcePermissionNames))
             ->get()
             ->each(fn (Role $role) => $role->permissions()->syncWithoutDetaching([$target->id]));
+    }
+
+    private function removeFromRole(string $roleName, string $permissionName): void
+    {
+        $role = Role::query()->where('name', $roleName)->first();
+        $permissionId = Permission::query()->where('name', $permissionName)->value('id');
+
+        if (! $role || ! $permissionId) {
+            return;
+        }
+
+        $role->permissions()->detach($permissionId);
     }
 }

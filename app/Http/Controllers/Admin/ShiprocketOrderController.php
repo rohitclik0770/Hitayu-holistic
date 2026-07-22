@@ -34,11 +34,11 @@ class ShiprocketOrderController extends Controller
         EcommerceChannelService $channelService,
         StaffDataScopeService $staffDataScope
     ): View|JsonResponse {
-        abort_unless(user_can('shipments.view'), 403);
-
         $channelId = $channelService->selectedId($request);
 
         if (in_array($segment, ['overview', 'dashboard'], true)) {
+            abort_unless(user_can('dashboard.shiprocket'), 403);
+
             return view('admin.shiprocket.dashboard', [
                 'metrics' => $dashboardService->metrics($channelId),
                 'configured' => $client->configured(),
@@ -46,6 +46,8 @@ class ShiprocketOrderController extends Controller
                 'selectedChannelId' => $channelId,
             ]);
         }
+
+        abort_unless(user_can('shipments.view'), 403);
 
         $stage = $request->string('stage')->toString() ?: $this->stageFromSegment($segment);
         $days = max(1, min((int) $request->input('days', 30), 365));

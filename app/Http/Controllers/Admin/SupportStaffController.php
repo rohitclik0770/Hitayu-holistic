@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreSupportStaffRequest;
 use App\Http\Requests\SupportStaffActionRequest;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\SupportStaff;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -26,11 +28,13 @@ class SupportStaffController extends Controller
 
     public function store(StoreSupportStaffRequest $request): RedirectResponse
     {
-        SupportStaff::create($request->validated() + [
+        $supportStaff = SupportStaff::create($request->validated() + [
             'is_available' => true,
             'priority' => $request->validated('priority') ?: 100,
             'max_open_tickets' => $request->validated('max_open_tickets') ?: 10,
         ]);
+
+        $this->grantSupportStaffAccess($supportStaff->user);
 
         return redirect()->route('support.staff.index')->with('success', 'Support staff added successfully.');
     }
@@ -47,5 +51,21 @@ class SupportStaffController extends Controller
         };
 
         return redirect()->route('support.staff.index')->with('success', 'Support staff updated successfully.');
+    }
+
+    private function grantSupportStaffAccess(?User $user): void
+    {
+        if (! $user instanceof User) {
+            return;
+        }
+
+        $role = Role::firstOrCreate(['name' => 'support_staff'], ['label' => 'Support Staff']);
+
+        Permission::query()
+            ->whereIn('name', ['dashboard.support', 'support.view', 'support.create', 'support.edit', 'support.resolve'])
+            ->pluck('id')
+            ->whenNotEmpty(fn ($permissionIds) => $role->permissions()->syncWithoutDetaching($permissionIds->all()));
+
+        $user->roles()->syncWithoutDetaching([$role->id]);
     }
 }

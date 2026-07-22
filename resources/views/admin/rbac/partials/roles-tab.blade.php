@@ -136,7 +136,30 @@
                                 <form method="POST" action="{{ route('erp.rbac.roles.permissions', $role) }}">
                                     @csrf
                                     @method('PUT')
-                                    @foreach ($groupedPermissions as $module => $modulePermissions)
+                                    @if (($dashboardPermissions ?? collect())->isNotEmpty())
+                                        <div class="permission-section" data-permission-section>
+                                            <div class="permission-section-heading">
+                                                <h6 class="permission-section-title">Dashboard Access</h6>
+                                                <div class="permission-section-actions">
+                                                    <button type="button" class="btn btn-sm permission-select-section">Select all</button>
+                                                    <button type="button" class="btn btn-sm permission-clear-section">Clear</button>
+                                                </div>
+                                            </div>
+                                            <div class="permission-grid">
+                                                @foreach ($dashboardPermissions as $permission)
+                                                    <label class="permission-card form-check">
+                                                        <input class="form-check-input permission-checkbox" type="checkbox" name="permissions[]" value="{{ $permission->id }}" @checked($role->permissions->contains('id', $permission->id))>
+                                                        <span class="permission-card-text">
+                                                            <span class="fw-semibold">{{ $permission->label }}</span>
+                                                            <small class="text-muted">{{ $permission->name }}</small>
+                                                        </span>
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                    @foreach ($groupedPermissions->reject(fn ($permissions, $module) => strcasecmp((string) $module, 'Dashboard') === 0) as $module => $modulePermissions)
                                         <div class="permission-section" data-permission-section>
                                             <div class="permission-section-heading">
                                                 <h6 class="permission-section-title">{{ $module }}</h6>
@@ -207,3 +230,23 @@
         </div>
     </div>
 @endforeach
+
+<script>
+    document.addEventListener('click', function (event) {
+        const selectButton = event.target.closest('.permission-select-section');
+        const clearButton = event.target.closest('.permission-clear-section');
+
+        if (!selectButton && !clearButton) {
+            return;
+        }
+
+        const section = event.target.closest('[data-permission-section]');
+        if (!section) {
+            return;
+        }
+
+        section.querySelectorAll('.permission-checkbox').forEach(function (checkbox) {
+            checkbox.checked = Boolean(selectButton);
+        });
+    });
+</script>

@@ -14,7 +14,7 @@ class ChannelDashboardController extends Controller
 {
     public function ivr(Request $request, IvrDashboardService $service): View|JsonResponse
     {
-        abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
+        abort_unless(user_can('dashboard.ivr'), 403);
 
         $data = $service->data();
 
@@ -29,7 +29,7 @@ class ChannelDashboardController extends Controller
 
     public function shopify(Request $request, ShopifyDashboardService $service, EcommerceChannelService $channelService): View
     {
-        abort_unless(user_can('orders.view'), 403);
+        abort_unless(user_can('dashboard.shopify'), 403);
 
         return view('admin.shopify.dashboard', $service->data($channelService->selectedId($request)));
     }

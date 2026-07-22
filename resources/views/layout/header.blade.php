@@ -875,6 +875,11 @@
         $canManageSettings = user_can('masters.settings');
         $canManageServiceMasters = user_can('masters.service_masters');
         $canViewCrmDashboard = user_can('dashboard.view');
+        $canOpenIvrDashboard = user_can('dashboard.ivr');
+        $canOpenSupportDashboard = user_can('dashboard.support');
+        $canOpenShopifyDashboard = user_can('dashboard.shopify');
+        $canOpenShiprocketDashboard = user_can('dashboard.shiprocket');
+        $canOpenInventoryDashboard = user_can('dashboard.inventory');
         $canViewLeads = user_can('leads.view');
         $canCreateLeads = user_can('leads.create');
         $canViewIvrLeads = user_can(['leads.ivr.view', 'leads.view']);
@@ -924,7 +929,7 @@
                 'short_label' => 'E-com',
                 'icon' => 'ti ti-headset',
                 'url' => route('ivr.dashboard'),
-                'enabled' => $canViewIvrLeads,
+                'enabled' => $canOpenIvrDashboard,
                 'show_in_header' => true,
             ],
             [
@@ -933,7 +938,7 @@
                 'short_label' => 'orders',
                 'icon' => 'ti ti-shopping-cart-check',
                 'url' => route('shopify.dashboard'),
-                'enabled' => $canViewOrders,
+                'enabled' => $canOpenShopifyDashboard,
                 'show_in_header' => true,
             ],
             [
@@ -941,7 +946,7 @@
                 'label' => 'Shiprocket',
                 'icon' => 'ti ti-truck-delivery',
                 'url' => route('erp.shiprocket.segment', 'overview'),
-                'enabled' => $canViewShipments,
+                'enabled' => $canOpenShiprocketDashboard,
                 'show_in_header' => true,
             ],
             [
@@ -949,15 +954,15 @@
                 'label' => 'Inventory',
                 'icon' => 'ti ti-building-warehouse',
                 'url' => route('erp.inventory.index', 'dashboard'),
-                'enabled' => $hasInventoryModule,
+                'enabled' => $canOpenInventoryDashboard,
                 'show_in_header' => true,
             ],
              [
                 'key' => 'support',
                 'label' => 'Support',
                 'icon' => 'ti ti-lifebuoy',
-                'url' => route('support.segment', 'all'),
-                'enabled' => $canViewSupport,
+                'url' => route('support.index'),
+                'enabled' => $canOpenSupportDashboard,
                 'show_in_header' => true,
             ],
             // [
@@ -972,12 +977,12 @@
         $sidebarSections = array_values(array_filter($sidebarSections, fn ($section) => $section['enabled'] ?? true));
         $headerSections = array_values(array_filter($sidebarSections, fn ($section) => $section['show_in_header'] ?? false));
         $currentDashboardSection = match (true) {
-            request()->routeIs('ivr.dashboard') && $canViewIvrLeads => 'ecommerce',
-            request()->routeIs('support.index', 'support.segment', 'support.show', 'support.staff.index') && $canViewSupport => 'support',
-            request()->routeIs('shopify.dashboard') && $canViewOrders => 'orders',
+            request()->routeIs('ivr.dashboard') && $canOpenIvrDashboard => 'ecommerce',
+            request()->routeIs('support.index', 'support.segment', 'support.show', 'support.staff.index') && $canOpenSupportDashboard => 'support',
+            request()->routeIs('shopify.dashboard') && $canOpenShopifyDashboard => 'orders',
             request()->routeIs('sales.*') && $canViewOrders => 'orders',
-            request()->routeIs('erp.shiprocket.segment') && $canViewShipments => 'shiprocket',
-            request()->routeIs('erp.inventory.index') && $hasInventoryModule => 'inventory',
+            request()->routeIs('erp.shiprocket.segment') && $canOpenShiprocketDashboard => 'shiprocket',
+            request()->routeIs('erp.inventory.index') && $canOpenInventoryDashboard => 'inventory',
             default => null,
         };
         $allowedSectionKeys = collect($sidebarSections)->pluck('key')->all();
@@ -985,13 +990,31 @@
         $effectiveDashboardSection = in_array($currentDashboardSection, $allowedSectionKeys, true)
             ? $currentDashboardSection
             : (in_array($savedDashboardSection, $allowedSectionKeys, true) ? $savedDashboardSection : ($headerSections[0]['key'] ?? 'all'));
+        $firstAllowedRoute = match (true) {
+            $canViewSupport => route('support.segment', 'all'),
+            $canViewIvrLeads => route('ecommerce.calling-queue'),
+            $canViewOrders => route('sales.confirmed-orders'),
+            $canViewShipments => route('erp.shiprocket.segment', 'processing'),
+            user_can(['inventory.current_stock', 'inventory.stock_ledger']) => route('erp.inventory.index', 'current-stock'),
+            $canUseAttendance => route('attendance'),
+            $canViewNotifications => route('notifications.index'),
+            $canManageIntegrations => route('settings.integrations'),
+            $canViewCustomers => route('customers'),
+            $canViewProducts => route('products'),
+            user_can('payments.view') => route('erp.payments'),
+            user_can('packing.view') => route('erp.packing'),
+            user_can('reports.view') => route('erp.reports'),
+            user_can('logs.view') => route('erp.logs'),
+            $canViewRbac => route('erp.rbac.index'),
+            default => route('profile'),
+        };
         $dashboardRoute = match($effectiveDashboardSection) {
             'ecommerce' => route('ivr.dashboard'),
             'support' => route('support.segment', 'all'),
             'orders' => route('shopify.dashboard'),
             'shiprocket' => route('erp.shiprocket.segment', 'overview'),
             'inventory' => route('erp.inventory.index', 'dashboard'),
-            default => route('ivr.dashboard'),
+            default => $firstAllowedRoute,
         };
     @endphp
     <!-- Main Wrapper -->

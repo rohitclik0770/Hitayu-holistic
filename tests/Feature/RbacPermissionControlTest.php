@@ -77,6 +77,42 @@ class RbacPermissionControlTest extends TestCase
             ->assertSee('User Management');
     }
 
+    public function test_rbac_screen_has_dedicated_dashboard_access_selection(): void
+    {
+        $user = User::factory()->create();
+        $role = Role::create(['name' => 'admin_role', 'label' => 'Admin Role']);
+        $viewRoles = Permission::create([
+            'name' => 'roles.view',
+            'label' => 'View roles',
+            'module' => 'Roles',
+            'action' => 'view',
+        ]);
+        Permission::create([
+            'name' => 'dashboard.support',
+            'label' => 'Open support dashboard',
+            'module' => 'Dashboard',
+            'action' => 'support',
+        ]);
+        Permission::create([
+            'name' => 'dashboard.ivr',
+            'label' => 'Open IVR calling dashboard',
+            'module' => 'Dashboard',
+            'action' => 'ivr',
+        ]);
+
+        $role->permissions()->attach($viewRoles);
+        $user->roles()->attach($role);
+
+        $this->actingAs($user)
+            ->get(route('erp.rbac.index'))
+            ->assertOk()
+            ->assertSee('Dashboard Access')
+            ->assertSee('Open support dashboard')
+            ->assertSee('dashboard.support')
+            ->assertSee('Open IVR calling dashboard')
+            ->assertSee('dashboard.ivr');
+    }
+
     public function test_rbac_screen_shows_user_hierarchy_from_reporting_managers(): void
     {
         $admin = User::factory()->create();

@@ -41,8 +41,8 @@ Route::get('/cashfree/checkout/{order}', [CashfreeCheckoutController::class, 'ch
 Route::get('/cashfree/return/{order}', [CashfreeCheckoutController::class, 'returned'])->name('cashfree.return');
 
 Route::middleware(['auth', 'record.activity'])->group(function (): void {
-    Route::get('/ivr-dashboard', [ChannelDashboardController::class, 'ivr'])->middleware('permission:leads.ivr.view,leads.view')->name('ivr.dashboard');
-    Route::get('/shopify-dashboard', [ChannelDashboardController::class, 'shopify'])->middleware('permission:orders.view')->name('shopify.dashboard');
+    Route::get('/ivr-dashboard', [ChannelDashboardController::class, 'ivr'])->middleware('permission:dashboard.ivr')->name('ivr.dashboard');
+    Route::get('/shopify-dashboard', [ChannelDashboardController::class, 'shopify'])->middleware('permission:dashboard.shopify')->name('shopify.dashboard');
     Route::put('/user-active-section', [UserPreferenceController::class, 'updateActiveSection'])
         ->name('user.active-section');
     Route::get('/staff-notifications/unread', [StaffNotificationController::class, 'unread'])->name('staff-notifications.unread');
@@ -55,7 +55,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         Route::get('/orders/{segment}', [ErpModuleController::class, 'orders'])->middleware('permission:orders.view')->name('orders.segment');
         Route::get('/calling', [IvrCallingController::class, 'index'])->middleware('permission:leads.ivr.view,leads.view')->name('calling');
         Route::get('/packing', [ErpModuleController::class, 'packing'])->middleware('permission:packing.view')->name('packing');
-        Route::get('/shiprocket/{segment}', [ShiprocketOrderController::class, 'index'])->middleware('permission:shipments.view')->name('shiprocket.segment');
+        Route::get('/shiprocket/{segment}', [ShiprocketOrderController::class, 'index'])->middleware('permission:dashboard.shiprocket,shipments.view')->name('shiprocket.segment');
         Route::post('/shiprocket/sync/all', [ShiprocketOrderController::class, 'syncAll'])->middleware('permission:shipments.manage')->name('shiprocket.sync-all');
         Route::post('/shiprocket/sync/{shipment}', [ShiprocketOrderController::class, 'syncShipment'])->middleware('permission:shipments.manage')->name('shiprocket.sync-shipment');
         Route::get('/inventory/bootstrap-crm-stock', fn () => redirect(route('erp.inventory.index', ['segment' => 'current-stock']).'#crmStockLaunch'))
@@ -63,7 +63,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
             ->name('inventory.bootstrap-crm-stock.open');
         Route::post('/inventory/bootstrap-crm-stock', [InventoryController::class, 'bootstrapCrmStock'])->middleware('permission:inventory.manage,inventory.current_stock,inventory.stock_ledger')->name('inventory.bootstrap-crm-stock');
         Route::post('/inventory/sync-warehouses', [InventoryController::class, 'syncWarehouses'])->middleware('permission:inventory.manage,inventory.warehouses,inventory.current_stock,settings.integrations')->name('inventory.sync-warehouses');
-        Route::get('/inventory/{segment?}', [InventoryController::class, 'index'])->middleware('permission:inventory.current_stock,inventory.stock_ledger,orders.view')->name('inventory.index');
+        Route::get('/inventory/{segment?}', [InventoryController::class, 'index'])->middleware('permission:dashboard.inventory,inventory.current_stock,inventory.stock_ledger,orders.view')->name('inventory.index');
         Route::get('/payments', [ErpModuleController::class, 'payments'])->middleware('permission:payments.view')->name('payments');
         Route::get('/customers', CustomerController::class)->middleware('permission:customers.view,orders.view,leads.view')->name('customers');
         Route::get('/products', ProductMasterController::class)->middleware('permission:products.view,orders.view,settings.integrations')->name('products');
@@ -106,8 +106,8 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/support/staff', [SupportStaffController::class, 'index'])->middleware('permission:support.staff.manage')->name('support.staff.index');
     Route::post('/support/staff', [SupportStaffController::class, 'store'])->middleware('permission:support.staff.manage')->name('support.staff.store');
     Route::post('/support/staff/{supportStaff}/action', [SupportStaffController::class, 'action'])->middleware('permission:support.staff.manage')->name('support.staff.action');
-    Route::get('/support', [SupportTicketController::class, 'index'])->middleware('permission:support.view')->name('support.index');
-    Route::get('/support/segment/{segment}', [SupportTicketController::class, 'index'])->middleware('permission:support.view')->name('support.segment');
+    Route::get('/support', [SupportTicketController::class, 'index'])->middleware('permission:dashboard.support')->name('support.index');
+    Route::get('/support/segment/{segment}', [SupportTicketController::class, 'index'])->middleware('permission:dashboard.support,support.view')->name('support.segment');
     Route::post('/support', [SupportTicketController::class, 'store'])->middleware('permission:support.create')->name('support.store');
     Route::get('/support/{supportTicket}', [SupportTicketController::class, 'show'])->middleware('permission:support.view')->name('support.show');
     Route::post('/support/{supportTicket}/action', [SupportTicketController::class, 'action'])->middleware('permission:support.view')->name('support.action');
