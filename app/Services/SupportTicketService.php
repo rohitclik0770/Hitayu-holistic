@@ -74,6 +74,14 @@ class SupportTicketService
                 $this->assignTo($ticket, $staff->user, null, 'Support ticket assigned to executive number '.$call->executive_number.'.', 'ivr_executive_number');
             }
 
+            if ((int) $call->assigned_to !== $staff->user_id || $call->fallback_from !== null) {
+                $call->update([
+                    'assigned_to' => $staff->user_id,
+                    'fallback_from' => null,
+                    'assigned_at' => $call->assigned_at ?: now(),
+                ]);
+            }
+
             return $ticket->fresh($this->detailRelations());
         });
     }

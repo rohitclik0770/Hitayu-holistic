@@ -27,6 +27,7 @@ class IvrWebhookController extends Controller
         // other call keeps behaving exactly as before and creates/updates a Lead.
         $ticket = $supportTicketService->createOrUpdateFromIvr($call);
         $lead = $ticket ? null : $leadManagementService->createOrUpdateFromIvr($call);
+        $call = $call->fresh(['assignee.ivrAgentProfile']) ?: $call;
 
         return response()->json([
             'status' => 'received',

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\IvrAgentProfile;
 use App\Models\Lead;
+use App\Models\SupportStaff;
 use App\Models\User;
 use App\Models\WebhookLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -220,6 +221,58 @@ class IvrWebhookTest extends TestCase
             'source' => 'ivr',
             'source_reference' => 'CALL-DID-ONLY-1',
             'phone' => '+911206121321',
+        ]);
+    }
+
+    public function test_support_ivr_call_is_assigned_to_support_staff_not_fallback_ivr_agent(): void
+    {
+        $fallbackAgent = User::factory()->create(['name' => 'Sales IVR Agent']);
+        IvrAgentProfile::create([
+            'user_id' => $fallbackAgent->id,
+            'executive_number' => '9000000001',
+            'virtual_number' => '1206121321',
+            'is_available' => true,
+            'max_open_calls' => 5,
+        ]);
+        $supportUser = User::factory()->create(['name' => 'Support Executive']);
+        SupportStaff::create([
+            'user_id' => $supportUser->id,
+            'ivr_number' => '9000000002',
+            'is_available' => true,
+            'max_open_tickets' => 10,
+        ]);
+
+        $this->getJson('/webhook?'.http_build_query([
+            'mobileno' => '9810244068',
+            'VMN' => '01140000000',
+            'EXENO' => '9000000002',
+            'RFN' => 'CALL-SUPPORT-ASSIGNMENT-1',
+            'STAT' => 'answered',
+        ]))->assertOk()
+            ->assertJson([
+                'lead_id' => null,
+                'assigned_to' => 'Support Executive',
+            ]);
+
+        $this->assertDatabaseHas('support_tickets', [
+            'source' => 'ivr',
+            'source_reference' => 'CALL-SUPPORT-ASSIGNMENT-1',
+            'assigned_to' => $supportUser->id,
+        ]);
+        $this->assertDatabaseHas('ivr_calls', [
+            'call_reference' => 'CALL-SUPPORT-ASSIGNMENT-1',
+            'customer_number' => '+919810244068',
+            'executive_number' => '+919000000002',
+            'assigned_to' => $supportUser->id,
+            'fallback_from' => null,
+        ]);
+        $this->assertDatabaseMissing('ivr_calls', [
+            'call_reference' => 'CALL-SUPPORT-ASSIGNMENT-1',
+            'assigned_to' => $fallbackAgent->id,
+        ]);
+        $this->assertDatabaseMissing('leads', [
+            'source' => 'ivr',
+            'source_reference' => 'CALL-SUPPORT-ASSIGNMENT-1',
         ]);
     }
 }

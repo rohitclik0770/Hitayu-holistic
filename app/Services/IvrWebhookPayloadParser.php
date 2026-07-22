@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\IvrAgentProfile;
+use App\Models\SupportStaff;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -119,6 +120,9 @@ class IvrWebhookPayloadParser
             ...IvrAgentProfile::query()
                 ->get(['executive_number', 'virtual_number'])
                 ->flatMap(fn (IvrAgentProfile $profile): array => [$profile->executive_number, $profile->virtual_number])
+                ->all(),
+            ...SupportStaff::query()
+                ->pluck('ivr_number')
                 ->all(),
         ]);
 

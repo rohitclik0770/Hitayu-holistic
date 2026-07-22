@@ -208,14 +208,14 @@
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 mb-3">
                 @foreach ([
-                    'all' => 'All Tickets',
+                    'ivr' => 'IVR Tickets',
                     'open' => 'Open',
                     'in-progress' => 'In Progress',
                     'on-hold' => 'On Hold',
                     'follow-ups' => 'Follow-ups',
-                    'ivr' => 'IVR Tickets',
                     'resolved' => 'Resolved',
                     'closed' => 'Closed',
+                    'all' => 'All Tickets',
                 ] as $key => $label)
                     <a href="{{ route('support.segment', $key) }}" class="btn btn-sm {{ $segment === $key ? 'btn-primary' : 'btn-light' }}">{{ $label }}</a>
                 @endforeach

@@ -1464,11 +1464,11 @@
                                             class="ti ti-lifebuoy fs-16 me-2"></i><span>Support</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        <li><a href="{{ route('support.segment', 'open') }}">Open Tickets</a></li>
+                                        <li><a href="{{ route('support.segment', 'ivr') }}">IVR Tickets</a></li>
+                                        {{-- <li><a href="{{ route('support.segment', 'open') }}">Open Tickets</a></li>
                                         <li><a href="{{ route('support.segment', 'in-progress') }}">In Progress</a></li>
                                         <li><a href="{{ route('support.segment', 'follow-ups') }}">Follow-ups</a></li>
-                                        <li><a href="{{ route('support.segment', 'ivr') }}">IVR Tickets</a></li>
-                                        <li><a href="{{ route('support.segment', 'resolved') }}">Resolved</a></li>
+                                        <li><a href="{{ route('support.segment', 'resolved') }}">Resolved</a></li> --}}
                                         @if ($canManageSupportStaff)
                                         <li><a href="{{ route('support.staff.index') }}">Support Staff</a></li>
                                         @endif
