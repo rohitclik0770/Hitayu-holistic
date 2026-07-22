@@ -282,6 +282,57 @@ class IvrWebhookTest extends TestCase
         Notification::assertNotSentTo($fallbackAgent, CallAnsweredNotification::class);
     }
 
+    public function test_support_ivr_ticket_receives_recording_from_completion_webhook(): void
+    {
+        $supportUser = User::factory()->create(['name' => 'Support Recording Executive']);
+        SupportStaff::create([
+            'user_id' => $supportUser->id,
+            'ivr_number' => '9000000004',
+            'is_available' => true,
+            'max_open_tickets' => 10,
+        ]);
+
+        $firstResponse = $this->getJson('/webhook?'.http_build_query([
+            'mobileno' => '9810244068',
+            'VMN' => '01140000000',
+            'EXENO' => '9000000004',
+            'RFN' => 'CALL-SUPPORT-REC-1',
+        ]))->assertOk();
+
+        $ticketId = $firstResponse->json('ticket_id');
+
+        $this->assertNotNull($ticketId);
+        $this->assertDatabaseHas('ivr_calls', [
+            'call_reference' => 'CALL-SUPPORT-REC-1',
+            'recording_file' => null,
+        ]);
+
+        $secondResponse = $this->getJson('/webhook?'.http_build_query([
+            'mobileno' => '9810244068',
+            'VMN' => '01140000000',
+            'Time' => '2026-07-09 10:00:00',
+            'END' => '2026-07-09 10:03:00',
+            'DURATION' => '180',
+            'EXENO' => '9000000004',
+            'STAT' => 'ANSWERED',
+            'REC' => 'CALL-SUPPORT-REC-1.mp3',
+            'RFN' => 'CALL-SUPPORT-REC-1',
+        ]))->assertOk();
+
+        $this->assertSame($ticketId, $secondResponse->json('ticket_id'));
+        $this->assertDatabaseCount('support_tickets', 1);
+        $this->assertDatabaseHas('ivr_calls', [
+            'call_reference' => 'CALL-SUPPORT-REC-1',
+            'duration_seconds' => 180,
+            'recording_file' => 'https://ivrbox.com/multidtmf-recordings/answered/CALL-SUPPORT-REC-1.mp3',
+        ]);
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $ticketId,
+            'source' => 'ivr',
+            'source_reference' => 'CALL-SUPPORT-REC-1',
+        ]);
+    }
+
     public function test_api_ivr_call_status_does_not_create_lead_for_support_call(): void
     {
         $supportUser = User::factory()->create(['name' => 'API Support Executive']);

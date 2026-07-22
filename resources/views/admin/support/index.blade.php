@@ -599,6 +599,7 @@
                 $callStatus = is_string($ivrCall?->status) ? strtolower($ivrCall->status) : null;
                 $isOngoingCall = $ivrCall && in_array($callStatus, \App\Models\IvrCall::answeredStatuses(), true) && ! $ivrCall->ended_at;
                 $statusClass = 'is-status-'.str($ticket->status ?: 'open')->replace('_', '-')->slug('-');
+                $recordingUrl = $ivrCall?->recording_file;
             @endphp
             <div class="col-12">
                 <div class="card support-ticket-card {{ $statusClass }} {{ $isOngoingCall ? 'is-ongoing' : '' }} {{ $overdue ? 'is-overdue' : '' }} {{ $ticket->priority === 'urgent' ? 'is-urgent' : '' }}">
@@ -676,6 +677,19 @@
                                         <div>Subject: {{ $ticket->subject ?: '-' }}</div>
                                         <div>Source: {{ $sourceLabel }}</div>
                                         <div>Call Status: {{ $ivrCall?->status ? str($ivrCall->status)->replace('-', ' ')->title() : '-' }}</div>
+                                        @if ($ivrCall)
+                                            <div class="mt-2">
+                                                @if ($recordingUrl)
+                                                    <a href="{{ $recordingUrl }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                                        <i class="ti ti-player-play me-1"></i>Recording
+                                                    </a>
+                                                @else
+                                                    <span class="text-muted small">
+                                                        <i class="ti ti-player-pause me-1"></i>Recording not received
+                                                    </span>
+                                                @endif
+                                            </div>
+                                        @endif
                                     </div>
                                 </div>
                             </div>

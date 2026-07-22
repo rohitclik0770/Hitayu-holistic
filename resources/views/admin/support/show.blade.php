@@ -121,7 +121,18 @@
                         <p><strong>Status:</strong> {{ $ticket->ivrCall->status ?: '-' }}</p>
                         <p><strong>Duration:</strong> {{ $ticket->ivrCall->duration_seconds ?: 0 }} sec</p>
                         @if ($ticket->ivrCall->recording_file)
-                            <p class="mb-0"><a href="{{ $ticket->ivrCall->recording_file }}" target="_blank" class="btn btn-sm btn-outline-primary">Call Recording</a></p>
+                            <div class="mb-0">
+                                <audio controls class="w-100 mb-2">
+                                    <source src="{{ $ticket->ivrCall->recording_file }}">
+                                </audio>
+                                <a href="{{ $ticket->ivrCall->recording_file }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                    <i class="ti ti-external-link me-1"></i>Open Recording
+                                </a>
+                            </div>
+                        @else
+                            <p class="mb-0 text-muted">
+                                <i class="ti ti-player-pause me-1"></i>Recording not received from IVR provider yet.
+                            </p>
                         @endif
                     </div>
                 </div>
