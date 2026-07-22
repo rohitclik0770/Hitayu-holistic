@@ -81,6 +81,12 @@ class CallAnsweredNotification extends Notification
 
     private function url(): string
     {
+        $supportTicket = $this->call->supportTicket;
+
+        if ($supportTicket) {
+            return route('support.show', $supportTicket);
+        }
+
         return route('ivr.call.detail', $this->call);
     }
 }

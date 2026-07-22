@@ -27,17 +27,19 @@ class CallStatusNotificationService
             return;
         }
 
-        $notification = match (true) {
-            in_array($call->status, IvrCall::answeredStatuses(), true) => new CallAnsweredNotification($call),
-            in_array($call->status, IvrCall::missedStatuses(), true) => new CallMissedNotification($call),
-            default => null,
+        [$event, $notification] = match (true) {
+            in_array($call->status, IvrCall::answeredStatuses(), true) => ['call_answered', new CallAnsweredNotification($call)],
+            in_array($call->status, IvrCall::missedStatuses(), true) => ['call_missed', new CallMissedNotification($call)],
+            default => [null, null],
         };
 
-        if (! $notification instanceof Notification) {
+        if (! is_string($event) || ! $notification instanceof Notification) {
             return;
         }
 
-        $recipients = $this->recipients($assignee);
+        $recipients = $this->recipients($assignee)
+            ->reject(fn (User $user): bool => $this->alreadyNotified($user, $event, $call))
+            ->values();
 
         if ($recipients->isEmpty()) {
             return;
@@ -67,5 +69,13 @@ class CallStatusNotificationService
         return User::query()
             ->whereHas('roles', fn ($query) => $query->whereIn('name', ['admin', 'superadmin']))
             ->get();
+    }
+
+    private function alreadyNotified(User $user, string $event, IvrCall $call): bool
+    {
+        return $user->notifications()
+            ->where('data->event', $event)
+            ->where('data->ivr_call_id', $call->id)
+            ->exists();
     }
 }

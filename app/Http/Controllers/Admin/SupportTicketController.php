@@ -20,11 +20,13 @@ class SupportTicketController extends Controller
     public function index(Request $request, SupportTicketService $supportTicketService, StaffDataScopeService $staffDataScope, ?string $segment = null): View
     {
         $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
+        $showDashboard = $segment === null;
+        $activeSegment = $segment ?: 'all';
 
         $query = SupportTicket::query()
             ->with(['customer', 'order', 'ivrCall', 'assignee'])
             ->when(true, fn ($query) => $staffDataScope->applyAssignedScope($query, 'support_tickets', user: Auth::user()))
-            ->when($segment && $segment !== 'all', fn ($query) => $this->applySegment($query, $segment))
+            ->when($activeSegment !== 'all', fn ($query) => $this->applySegment($query, $activeSegment))
             ->when($request->filled('source'), fn ($query) => $query->where('source', $request->string('source')))
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
             ->when($request->filled('category'), fn ($query) => $query->where('category', $request->string('category')))
@@ -49,7 +51,8 @@ class SupportTicketController extends Controller
             'stats' => $supportTicketService->stats(),
             'staffWorkload' => $supportTicketService->staffWorkload(),
             'recentTickets' => $supportTicketService->recentTickets(),
-            'segment' => $segment ?: 'all',
+            'segment' => $activeSegment,
+            'showDashboard' => $showDashboard,
             'sources' => SupportTicket::SOURCES,
             'categories' => SupportTicket::CATEGORIES,
             'priorities' => SupportTicket::PRIORITIES,

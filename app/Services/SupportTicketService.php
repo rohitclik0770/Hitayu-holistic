@@ -17,6 +17,7 @@ class SupportTicketService
 {
     public function __construct(
         private readonly StaffDataScopeService $staffDataScope,
+        private readonly CallStatusNotificationService $callStatusNotificationService,
     ) {}
 
     /**
@@ -49,7 +50,7 @@ class SupportTicketService
             return null;
         }
 
-        return DB::transaction(function () use ($call, $staff): SupportTicket {
+        $ticket = DB::transaction(function () use ($call, $staff): SupportTicket {
             $data = [
                 'customer_name' => $call->customer?->name,
                 'phone' => $call->customer?->phone ?: $call->customer_number,
@@ -84,6 +85,14 @@ class SupportTicketService
 
             return $ticket->fresh($this->detailRelations());
         });
+
+        $notifiableCall = $ticket->ivrCall?->fresh(['assignee', 'fallbackFrom', 'customer', 'supportTicket']);
+
+        if ($notifiableCall instanceof IvrCall) {
+            $this->callStatusNotificationService->notify($notifiableCall);
+        }
+
+        return $ticket;
     }
 
     /**

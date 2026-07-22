@@ -32,7 +32,8 @@ class ChannelDashboardTest extends TestCase
             ->assertSee(route('ivr.dashboard'), false)
             ->assertSee(route('shopify.dashboard'), false)
             ->assertSee(route('erp.shiprocket.segment', 'overview'), false)
-            ->assertSee(route('erp.inventory.index', 'dashboard'), false);
+            ->assertSee(route('erp.inventory.index', 'dashboard'), false)
+            ->assertSee(route('support.segment', 'all'), false);
     }
 
     public function test_confirmed_orders_keeps_shopify_orders_sidebar_section_active(): void
@@ -411,6 +412,58 @@ class ChannelDashboardTest extends TestCase
             'event' => 'customer_details_updated',
             'description' => 'Corrected from support call.',
         ]);
+    }
+
+    public function test_support_all_segment_shows_full_ticket_card_listing(): void
+    {
+        $user = $this->crmAdminUser();
+        $ongoingCall = IvrCall::create([
+            'call_reference' => 'CALL-ALL-ONGOING',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'started_at' => now(),
+        ]);
+        SupportTicket::create([
+            'ticket_number' => 'TCKT-ALL-OPEN',
+            'ivr_call_id' => $ongoingCall->id,
+            'source' => 'manual',
+            'source_reference' => 'MANUAL-ALL-OPEN',
+            'customer_name' => 'Open Support Customer',
+            'phone' => '+919000000001',
+            'subject' => 'Open issue',
+            'status' => 'open',
+            'category' => 'general',
+            'priority' => 'medium',
+            'assigned_to' => $user->id,
+        ]);
+        SupportTicket::create([
+            'ticket_number' => 'TCKT-ALL-CLOSED',
+            'source' => 'ivr',
+            'source_reference' => 'CALL-ALL-CLOSED',
+            'customer_name' => 'Closed Support Customer',
+            'phone' => '+919000000002',
+            'subject' => 'Closed issue',
+            'status' => 'closed',
+            'category' => 'order_issue',
+            'priority' => 'high',
+            'assigned_to' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('support.segment', 'all'))
+            ->assertOk()
+            ->assertSee('data-bs-target="#supportFilterPanel"', false)
+            ->assertSee('id="supportFilterPanel"', false)
+            ->assertSee('support-ticket-card', false)
+            ->assertSee('is-status-open', false)
+            ->assertSee('is-status-closed', false)
+            ->assertSee('is-ongoing', false)
+            ->assertSee('Ongoing')
+            ->assertDontSee("Today's Ticket Activity")
+            ->assertSee('TCKT-ALL-OPEN')
+            ->assertSee('TCKT-ALL-CLOSED')
+            ->assertSee('Open Support Customer')
+            ->assertSee('Closed Support Customer');
     }
 
     public function test_ivr_calls_not_handled_filter_matches_the_not_handled_summary_count(): void

@@ -4,7 +4,7 @@
 @section('page-subtitle', 'Manage support staff and their IVR numbers')
 
 @section('page-actions')
-    <a href="{{ route('support.index') }}" class="btn btn-light me-2">Back to Tickets</a>
+    <a href="{{ route('support.segment', 'all') }}" class="btn btn-light me-2">Back to Tickets</a>
     <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addStaffModal">
         <i class="ti ti-circle-plus me-1"></i>Add Support Staff
     </button>

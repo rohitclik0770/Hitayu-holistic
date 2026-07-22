@@ -7,7 +7,9 @@ use App\Models\Lead;
 use App\Models\SupportStaff;
 use App\Models\User;
 use App\Models\WebhookLog;
+use App\Notifications\CallAnsweredNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class IvrWebhookTest extends TestCase
@@ -226,6 +228,8 @@ class IvrWebhookTest extends TestCase
 
     public function test_support_ivr_call_is_assigned_to_support_staff_not_fallback_ivr_agent(): void
     {
+        Notification::fake();
+
         $fallbackAgent = User::factory()->create(['name' => 'Sales IVR Agent']);
         IvrAgentProfile::create([
             'user_id' => $fallbackAgent->id,
@@ -274,6 +278,8 @@ class IvrWebhookTest extends TestCase
             'source' => 'ivr',
             'source_reference' => 'CALL-SUPPORT-ASSIGNMENT-1',
         ]);
+        Notification::assertSentTo($supportUser, CallAnsweredNotification::class);
+        Notification::assertNotSentTo($fallbackAgent, CallAnsweredNotification::class);
     }
 
     public function test_api_ivr_call_status_does_not_create_lead_for_support_call(): void

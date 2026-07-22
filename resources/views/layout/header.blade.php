@@ -956,7 +956,7 @@
                 'key' => 'support',
                 'label' => 'Support',
                 'icon' => 'ti ti-lifebuoy',
-                'url' => route('support.index'),
+                'url' => route('support.segment', 'all'),
                 'enabled' => $canViewSupport,
                 'show_in_header' => true,
             ],
@@ -987,7 +987,7 @@
             : (in_array($savedDashboardSection, $allowedSectionKeys, true) ? $savedDashboardSection : ($headerSections[0]['key'] ?? 'all'));
         $dashboardRoute = match($effectiveDashboardSection) {
             'ecommerce' => route('ivr.dashboard'),
-            'support' => route('support.index'),
+            'support' => route('support.segment', 'all'),
             'orders' => route('shopify.dashboard'),
             'shiprocket' => route('erp.shiprocket.segment', 'overview'),
             'inventory' => route('erp.inventory.index', 'dashboard'),
@@ -1464,7 +1464,7 @@
                                             class="ti ti-lifebuoy fs-16 me-2"></i><span>Support</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                        <li><a href="{{ route('support.segment', 'ivr') }}">IVR Tickets</a></li>
+                                        <li><a href="{{ route('support.segment', 'all') }}">Support Tickets</a></li>
                                         {{-- <li><a href="{{ route('support.segment', 'open') }}">Open Tickets</a></li>
                                         <li><a href="{{ route('support.segment', 'in-progress') }}">In Progress</a></li>
                                         <li><a href="{{ route('support.segment', 'follow-ups') }}">Follow-ups</a></li>

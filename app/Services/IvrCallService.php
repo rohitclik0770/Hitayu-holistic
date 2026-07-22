@@ -8,6 +8,7 @@ use App\Models\IvrCall;
 use App\Models\IvrCallAction;
 use App\Models\Order;
 use App\Models\PaymentLink;
+use App\Models\SupportStaff;
 use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -87,7 +88,7 @@ class IvrCallService
 
         // Notified outside the transaction so the call row is guaranteed
         // committed before recipients see it via the link in the notification.
-        if ($statusChanged) {
+        if ($statusChanged && ! $this->isSupportExecutiveNumber($call->executive_number)) {
             $this->callStatusNotificationService->notify($call);
         }
 
@@ -288,6 +289,12 @@ class IvrCallService
      */
     private function resolveAssignee(?string $executiveNumber, ?int $excludingCallId = null, bool $allowFallback = true): array
     {
+        $supportStaff = $this->supportStaffByExecutiveNumber($executiveNumber);
+
+        if ($supportStaff instanceof SupportStaff) {
+            return ['assignee' => $supportStaff->user, 'fallback_from' => null, 'profile' => null];
+        }
+
         $requestedProfile = $executiveNumber
             ? IvrAgentProfile::query()
                 ->with('user')
@@ -336,6 +343,25 @@ class IvrCallService
         }
 
         return ['assignee' => $existing->assignee, 'fallback_from' => $existing->fallbackFrom, 'profile' => null];
+    }
+
+    private function isSupportExecutiveNumber(?string $executiveNumber): bool
+    {
+        return $this->supportStaffByExecutiveNumber($executiveNumber) instanceof SupportStaff;
+    }
+
+    private function supportStaffByExecutiveNumber(?string $executiveNumber): ?SupportStaff
+    {
+        $digits = $this->payloadParser->phoneDigits($executiveNumber);
+
+        if ($digits === '') {
+            return null;
+        }
+
+        return SupportStaff::query()
+            ->with('user')
+            ->get()
+            ->first(fn (SupportStaff $profile): bool => $this->payloadParser->phoneDigits($profile->ivr_number) === $digits);
     }
 
     private function hasOpenCapacity(IvrAgentProfile $profile, ?int $excludingCallId = null): bool

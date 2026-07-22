@@ -37,9 +37,275 @@
         .support-quicklink:hover {
             color: var(--bs-primary);
         }
+
+        .support-filter-card {
+            border-color: #e5ebf3;
+            border-radius: 8px;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        }
+
+        .support-filter-card .card-body {
+            padding: 24px 26px;
+        }
+
+        .support-filter-form {
+            display: grid;
+            grid-template-columns: minmax(180px, 0.7fr) minmax(180px, 0.7fr) minmax(180px, 0.7fr) minmax(145px, 0.55fr) minmax(145px, 0.55fr) max-content;
+            gap: 12px;
+            align-items: end;
+        }
+
+        .support-filter-field {
+            min-width: 0;
+        }
+
+        .support-filter-field--search {
+            grid-column: 1 / -1;
+            margin-bottom: 4px;
+        }
+
+        .support-search-box {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .support-search-box .support-search-icon {
+            position: absolute;
+            left: 14px;
+            font-size: 17px;
+            color: #94a3b8;
+            pointer-events: none;
+        }
+
+        .support-search-input {
+            min-height: 46px;
+            padding-left: 40px;
+            border-color: #e2e8f0;
+            border-radius: 8px;
+        }
+
+        .support-search-input:focus {
+            border-color: #16a34a;
+            box-shadow: 0 0 0 .2rem rgba(22, 163, 74, .12);
+        }
+
+        .support-filter-card .form-label {
+            color: #0f172a;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .support-filter-card .form-select,
+        .support-filter-card .form-control {
+            min-height: 46px;
+        }
+
+        .support-filter-toggle {
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border-radius: 6px;
+            font-weight: 700;
+        }
+
+        .support-filter-actions {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 8px;
+            flex-wrap: nowrap;
+        }
+
+        .support-filter-btn {
+            min-height: 46px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border-radius: 6px;
+            font-weight: 700;
+            padding: 0 14px;
+            white-space: nowrap;
+        }
+
+        .support-segment-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+
+        .support-segment-tabs .btn {
+            border-radius: 999px;
+            font-weight: 700;
+        }
+
+        .support-ticket-card {
+            border: 2px solid #e5ebf3;
+            border-radius: 8px;
+            box-shadow: 0 8px 22px rgba(15, 23, 42, .05);
+            transition: box-shadow .2s ease, transform .2s ease;
+        }
+
+        .support-ticket-card:hover {
+            box-shadow: 0 14px 30px rgba(15, 23, 42, .08);
+            transform: translateY(-1px);
+        }
+
+        .support-ticket-card.is-status-open {
+            border-color: #2563eb;
+            background: linear-gradient(90deg, rgba(37, 99, 235, .06), #ffffff 15%);
+        }
+
+        .support-ticket-card.is-status-in-progress {
+            border-color: #16a34a;
+            background: linear-gradient(90deg, rgba(22, 163, 74, .07), #ffffff 15%);
+        }
+
+        .support-ticket-card.is-status-on-hold {
+            border-color: #f59e0b;
+            background: linear-gradient(90deg, rgba(245, 158, 11, .07), #ffffff 15%);
+        }
+
+        .support-ticket-card.is-status-resolved {
+            border-color: #059669;
+            background: linear-gradient(90deg, rgba(5, 150, 105, .07), #ffffff 15%);
+        }
+
+        .support-ticket-card.is-status-closed {
+            border-color: #64748b;
+            background: linear-gradient(90deg, rgba(100, 116, 139, .08), #ffffff 15%);
+        }
+
+        .support-ticket-card.is-overdue {
+            border-color: #f59e0b;
+            background: linear-gradient(90deg, rgba(245, 158, 11, .07), #ffffff 15%);
+        }
+
+        .support-ticket-card.is-ongoing {
+            border: 2px solid #f59e0b;
+            background: linear-gradient(90deg, rgba(245, 158, 11, .09), #ffffff 16%);
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, .12), 0 14px 30px rgba(15, 23, 42, .08);
+        }
+
+        .support-ticket-card.is-urgent {
+            border-color: #ef4444;
+        }
+
+        .support-ongoing-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            color: #92400e;
+            background: #fef3c7;
+            border: 1px solid #fcd34d;
+        }
+
+        .support-ongoing-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #f59e0b;
+            box-shadow: 0 0 0 rgba(245, 158, 11, .5);
+            animation: support-ongoing-pulse 1.5s infinite;
+        }
+
+        @keyframes support-ongoing-pulse {
+            70% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+
+        .support-ticket-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 15px;
+            flex-shrink: 0;
+            box-shadow: 0 8px 18px rgba(16, 185, 129, .24);
+        }
+
+        .support-ticket-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            border: 1px solid rgba(148, 163, 184, .22);
+            border-radius: 999px;
+            padding: 4px 10px;
+            color: #334155;
+            background: #f8fafc;
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.4;
+        }
+
+        .support-ticket-panel {
+            height: 100%;
+            padding: 16px 18px;
+            border: 1px solid rgba(148, 163, 184, .16);
+            border-radius: 8px;
+            background: #ffffff;
+        }
+
+        .support-ticket-panel__title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            color: #0f172a;
+            font-weight: 800;
+        }
+
+        .support-ticket-panel__icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 18px;
+        }
+
+        .support-ticket-panel__body {
+            color: #64748b;
+            font-size: 13px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 1199.98px) {
+            .support-filter-form {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .support-filter-actions {
+                grid-column: 1 / -1;
+                justify-content: flex-start;
+            }
+        }
+
+        @media (max-width: 767.98px) {
+            .support-filter-form {
+                grid-template-columns: 1fr;
+            }
+
+            .support-filter-actions {
+                grid-column: auto;
+                flex-wrap: wrap;
+            }
+        }
     </style>
 
-    @if ($segment === 'all')
+    @if ($showDashboard ?? false)
     <div class="row g-4 mb-4">
         <div class="col-xl-5">
             <div class="card channel-hero h-100" style="--channel-start:#9dc83e;--channel-end:#1f7148">
@@ -200,128 +466,244 @@
             </div>
         </div>
     </div>
-    @else
+    @endif
 
-    <h5 class="mb-3">All Tickets</h5>
+    @if (! ($showDashboard ?? false))
+    @php
+        $hasActiveFilters = collect($filters)->filter(fn ($value) => filled($value))->isNotEmpty();
+    @endphp
+    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+        <div>
+            <h5 class="mb-1">{{ $segment === 'all' ? 'All Tickets' : str($segment)->replace('-', ' ')->title() }}</h5>
+            <div class="text-muted small">{{ number_format($tickets->count()) }} ticket{{ $tickets->count() === 1 ? '' : 's' }} in this view</div>
+        </div>
+        <button
+            type="button"
+            class="btn btn-success support-filter-toggle"
+            data-bs-toggle="collapse"
+            data-bs-target="#supportFilterPanel"
+            aria-expanded="{{ $hasActiveFilters ? 'true' : 'false' }}"
+            aria-controls="supportFilterPanel"
+        >
+            <i class="ti ti-filter me-1"></i>Filter
+        </button>
+    </div>
 
-    <div class="card mb-3">
-        <div class="card-body">
-            <div class="d-flex flex-wrap gap-2 mb-3">
-                @foreach ([
-                    'ivr' => 'IVR Tickets',
-                    'open' => 'Open',
-                    'in-progress' => 'In Progress',
-                    'on-hold' => 'On Hold',
-                    'follow-ups' => 'Follow-ups',
-                    'resolved' => 'Resolved',
-                    'closed' => 'Closed',
-                    'all' => 'All Tickets',
-                ] as $key => $label)
-                    <a href="{{ route('support.segment', $key) }}" class="btn btn-sm {{ $segment === $key ? 'btn-primary' : 'btn-light' }}">{{ $label }}</a>
-                @endforeach
+    <div class="collapse {{ $hasActiveFilters ? 'show' : '' }}" id="supportFilterPanel">
+        <div class="card mb-3 support-filter-card">
+            <div class="card-body">
+                <div class="support-segment-tabs">
+                    @foreach ([
+                        'all' => 'All Tickets',
+                        'ivr' => 'IVR Tickets',
+                        'open' => 'Open',
+                        'in-progress' => 'In Progress',
+                        'on-hold' => 'On Hold',
+                        'follow-ups' => 'Follow-ups',
+                        'resolved' => 'Resolved',
+                        'closed' => 'Closed',
+                    ] as $key => $label)
+                        <a href="{{ route('support.segment', $key) }}" class="btn btn-sm {{ $segment === $key ? 'btn-primary' : 'btn-light' }}">{{ $label }}</a>
+                    @endforeach
+                </div>
+
+                <form method="GET" action="{{ route('support.segment', $segment) }}" class="support-filter-form">
+                    <div class="support-filter-field support-filter-field--search">
+                        <label class="form-label">Search</label>
+                        <div class="support-search-box">
+                            <i class="ti ti-search support-search-icon"></i>
+                            <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" class="form-control support-search-input" placeholder="Search by customer name, phone, ticket ref or call ref...">
+                        </div>
+                    </div>
+                    <div class="support-filter-field">
+                        <label class="form-label">Source</label>
+                        <select name="source" class="form-select">
+                            <option value="">All</option>
+                            @foreach ($sources as $key => $label)
+                                <option value="{{ $key }}" @selected(($filters['source'] ?? '') === $key)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="support-filter-field">
+                        <label class="form-label">Status</label>
+                        <select name="status" class="form-select">
+                            <option value="">All</option>
+                            @foreach ($statuses as $key => $label)
+                                <option value="{{ $key }}" @selected(($filters['status'] ?? '') === $key)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="support-filter-field">
+                        <label class="form-label">Priority</label>
+                        <select name="priority" class="form-select">
+                            <option value="">All</option>
+                            @foreach ($priorities as $key => $label)
+                                <option value="{{ $key }}" @selected(($filters['priority'] ?? '') === $key)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="support-filter-field">
+                        <label class="form-label">Assigned Staff</label>
+                        <select name="assigned_to" class="form-select">
+                            <option value="">All</option>
+                            @foreach ($users as $user)
+                                <option value="{{ $user->id }}" @selected(($filters['assigned_to'] ?? '') == $user->id)>{{ $user->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="support-filter-field">
+                        <label class="form-label">Date From</label>
+                        <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" class="form-control">
+                    </div>
+                    <div class="support-filter-field">
+                        <label class="form-label">Date To</label>
+                        <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" class="form-control">
+                    </div>
+                    <div class="support-filter-actions">
+                        <button class="btn btn-success support-filter-btn" type="submit"><i class="ti ti-filter"></i>Apply</button>
+                        <a href="{{ route('support.segment', $segment) }}" class="btn btn-light support-filter-btn"><i class="ti ti-refresh"></i>Reset</a>
+                    </div>
+                </form>
             </div>
-
-            <form method="GET" action="{{ route('support.segment', $segment) }}" class="row g-2 align-items-end">
-                <div class="col-lg-3 col-md-6">
-                    <label class="form-label">Search</label>
-                    <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" class="form-control" placeholder="Ticket, name, phone, subject">
-                </div>
-                <div class="col-lg-2 col-md-6">
-                    <label class="form-label">Source</label>
-                    <select name="source" class="form-select">
-                        <option value="">All</option>
-                        @foreach ($sources as $key => $label)
-                            <option value="{{ $key }}" @selected(($filters['source'] ?? '') === $key)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-lg-2 col-md-6">
-                    <label class="form-label">Status</label>
-                    <select name="status" class="form-select">
-                        <option value="">All</option>
-                        @foreach ($statuses as $key => $label)
-                            <option value="{{ $key }}" @selected(($filters['status'] ?? '') === $key)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-lg-2 col-md-6">
-                    <label class="form-label">Priority</label>
-                    <select name="priority" class="form-select">
-                        <option value="">All</option>
-                        @foreach ($priorities as $key => $label)
-                            <option value="{{ $key }}" @selected(($filters['priority'] ?? '') === $key)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-lg-3 col-md-6">
-                    <label class="form-label">Assigned Staff</label>
-                    <select name="assigned_to" class="form-select">
-                        <option value="">All</option>
-                        @foreach ($users as $user)
-                            <option value="{{ $user->id }}" @selected(($filters['assigned_to'] ?? '') == $user->id)>{{ $user->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-lg-2 col-md-6">
-                    <label class="form-label">From</label>
-                    <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" class="form-control">
-                </div>
-                <div class="col-lg-2 col-md-6">
-                    <label class="form-label">To</label>
-                    <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" class="form-control">
-                </div>
-                <div class="col-lg-4 col-md-12 d-flex gap-2">
-                    <button class="btn btn-primary" type="submit"><i class="ti ti-filter me-1"></i>Apply</button>
-                    <a href="{{ route('support.segment', $segment) }}" class="btn btn-light"><i class="ti ti-refresh me-1"></i>Reset</a>
-                </div>
-            </form>
         </div>
     </div>
 
-    <div class="card">
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table datatable align-middle" data-dt-order-column="9" data-dt-order-direction="desc">
-                    <thead class="thead-light">
-                        <tr>
-                            <th>Ticket</th>
-                            <th>Customer</th>
-                            <th>Phone</th>
-                            <th>Source</th>
-                            <th>Assigned Staff</th>
-                            <th>Category</th>
-                            <th>Priority</th>
-                            <th>Status</th>
-                            <th>Last Remark</th>
-                            <th>Created</th>
-                            <th class="text-end no-sort">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($tickets as $ticket)
-                            @php
-                                $overdue = $ticket->followup_at && $ticket->followup_at->isPast() && ! in_array($ticket->status, ['resolved', 'closed'], true);
-                            @endphp
-                            <tr class="{{ $overdue ? 'table-warning' : '' }}">
-                                <td class="fw-semibold">{{ $ticket->ticket_number }}</td>
-                                <td>{{ $ticket->customer_name ?: $ticket->customer?->name ?: 'Guest' }}</td>
-                                <td>{{ $ticket->phone ?: '-' }}</td>
-                                <td>{{ $sources[$ticket->source] ?? str($ticket->source)->title() }}</td>
-                                <td>{{ $ticket->assignee?->name ?? '-' }}</td>
-                                <td>{{ $categories[$ticket->category] ?? str($ticket->category)->title() }}</td>
-                                <td><span class="badge bg-light text-dark border">{{ $priorities[$ticket->priority] ?? str($ticket->priority)->title() }}</span></td>
-                                <td><span class="badge bg-primary-transparent text-primary">{{ $statuses[$ticket->status] ?? str($ticket->status)->replace('_', ' ')->title() }}</span></td>
-                                <td style="min-width: 180px;">{{ $ticket->last_remark ?: '-' }}</td>
-                                <td>{{ $ticket->created_at->format('d M Y') }}</td>
-                                <td class="text-end">
-                                    <a href="{{ route('support.show', $ticket) }}" class="btn btn-sm btn-outline-primary">Open</a>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+    <div class="row g-3">
+        @forelse ($tickets as $ticket)
+            @php
+                $customerName = $ticket->customer_name ?: $ticket->customer?->name ?: 'Support Customer';
+                $initials = str($customerName)->explode(' ')->filter()->take(2)->map(fn ($part) => str($part)->substr(0, 1)->upper())->implode('');
+                $initials = $initials !== '' ? $initials : 'SC';
+                $statusLabel = $statuses[$ticket->status] ?? str($ticket->status)->replace('_', ' ')->title()->toString();
+                $statusColor = match ($ticket->status) {
+                    'open' => 'primary',
+                    'in_progress' => 'success',
+                    'on_hold' => 'warning text-dark',
+                    'resolved' => 'success',
+                    'closed' => 'secondary',
+                    default => 'primary',
+                };
+                $priorityColor = match ($ticket->priority) {
+                    'urgent' => 'danger',
+                    'high' => 'warning text-dark',
+                    'low' => 'secondary',
+                    default => 'info',
+                };
+                $sourceLabel = $sources[$ticket->source] ?? str($ticket->source)->title()->toString();
+                $categoryLabel = $categories[$ticket->category] ?? str($ticket->category)->replace('_', ' ')->title()->toString();
+                $priorityLabel = $priorities[$ticket->priority] ?? str($ticket->priority)->title()->toString();
+                $overdue = $ticket->followup_at && $ticket->followup_at->isPast() && ! in_array($ticket->status, ['resolved', 'closed'], true);
+                $ticketTime = $ticket->created_at?->timezone(config('app.timezone'));
+                $ivrCall = $ticket->ivrCall;
+                $order = $ticket->order;
+                $callStatus = is_string($ivrCall?->status) ? strtolower($ivrCall->status) : null;
+                $isOngoingCall = $ivrCall && in_array($callStatus, \App\Models\IvrCall::answeredStatuses(), true) && ! $ivrCall->ended_at;
+                $statusClass = 'is-status-'.str($ticket->status ?: 'open')->replace('_', '-')->slug('-');
+            @endphp
+            <div class="col-12">
+                <div class="card support-ticket-card {{ $statusClass }} {{ $isOngoingCall ? 'is-ongoing' : '' }} {{ $overdue ? 'is-overdue' : '' }} {{ $ticket->priority === 'urgent' ? 'is-urgent' : '' }}">
+                    <div class="card-body">
+                        <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap mb-3">
+                            <div class="d-flex align-items-start gap-3 flex-wrap">
+                                <div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                        @if ($isOngoingCall)
+                                            <span class="badge support-ongoing-badge"><span class="support-ongoing-dot"></span>Ongoing</span>
+                                        @endif
+                                        <span class="badge bg-{{ $statusColor }}">{{ $statusLabel }}</span>
+                                        <span class="badge bg-{{ $priorityColor }}">{{ $priorityLabel }}</span>
+                                        @if ($overdue)
+                                            <span class="badge bg-danger"><i class="ti ti-alert-triangle me-1"></i>Overdue</span>
+                                        @endif
+                                    </div>
+                                    <div class="fw-semibold text-muted">{{ $ticketTime?->format('d M Y, h:i A') ?: '-' }}</div>
+                                    <div class="mt-2">
+                                        <div class="fw-bold">{{ $ticket->ticket_number }}</div>
+                                        <div class="text-muted">Ref: {{ $ticket->source_reference ?: '-' }}</div>
+                                    </div>
+                                </div>
+                                <div class="support-ticket-avatar">{{ $initials }}</div>
+                                <div>
+                                    <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                        <h5 class="mb-0">{{ $customerName }}</h5>
+                                        <span class="badge bg-light text-dark border">{{ $sourceLabel }}</span>
+                                    </div>
+                                    <div class="text-muted">{{ $ticket->email ?: 'Email not available' }}</div>
+                                    <a href="tel:{{ $ticket->phone }}" class="text-decoration-none text-dark d-inline-flex align-items-center gap-1 mt-1">
+                                        <i class="ti ti-phone"></i>{{ $ticket->phone ?: '-' }}
+                                    </a>
+                                    <div class="d-flex flex-wrap gap-2 mt-2">
+                                        <span class="support-ticket-chip"><i class="ti ti-tag"></i>{{ $categoryLabel }}</span>
+                                        @if ($order)
+                                            <span class="support-ticket-chip"><i class="ti ti-shopping-cart"></i>{{ $order->order_number }}</span>
+                                        @endif
+                                        @if ($ticket->followup_at)
+                                            <span class="support-ticket-chip"><i class="ti ti-calendar-time"></i>{{ $ticket->followup_at->format('d M, h:i A') }}</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="text-end">
+                                <div class="text-muted small">Assigned Staff</div>
+                                <div class="fw-semibold mb-2">{{ $ticket->assignee?->name ?? 'Unassigned' }}</div>
+                                <a href="{{ route('support.show', $ticket) }}" class="btn btn-sm btn-success">
+                                    <i class="ti ti-edit me-1"></i>Open Ticket
+                                </a>
+                            </div>
+                        </div>
+
+                        <div class="row g-3">
+                            <div class="col-xl-4 col-md-6">
+                                <div class="support-ticket-panel">
+                                    <div class="support-ticket-panel__title">
+                                        <span class="support-ticket-panel__icon bg-primary bg-opacity-10 text-primary"><i class="ti ti-user"></i></span>
+                                        Customer Profile
+                                    </div>
+                                    <div class="support-ticket-panel__body">
+                                        <div>{{ $customerName }}</div>
+                                        <div>{{ $ticket->phone ?: 'Phone not available' }}</div>
+                                        <div>{{ $ticket->email ?: 'Email not available' }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-xl-4 col-md-6">
+                                <div class="support-ticket-panel">
+                                    <div class="support-ticket-panel__title">
+                                        <span class="support-ticket-panel__icon bg-success bg-opacity-10 text-success"><i class="ti ti-headset"></i></span>
+                                        Support Context
+                                    </div>
+                                    <div class="support-ticket-panel__body">
+                                        <div>Subject: {{ $ticket->subject ?: '-' }}</div>
+                                        <div>Source: {{ $sourceLabel }}</div>
+                                        <div>Call Status: {{ $ivrCall?->status ? str($ivrCall->status)->replace('-', ' ')->title() : '-' }}</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-xl-4 col-md-12">
+                                <div class="support-ticket-panel">
+                                    <div class="support-ticket-panel__title">
+                                        <span class="support-ticket-panel__icon bg-warning bg-opacity-10 text-warning"><i class="ti ti-notes"></i></span>
+                                        Latest Remark
+                                    </div>
+                                    <div class="support-ticket-panel__body">
+                                        {{ $ticket->last_remark ?: $ticket->description ?: 'No remarks recorded.' }}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </div>
+        @empty
+            <div class="col-12">
+                <div class="card support-ticket-card">
+                    <div class="card-body text-center text-muted py-5">
+                        <i class="ti ti-inbox fs-1 d-block mb-2"></i>
+                        No support tickets found.
+                    </div>
+                </div>
+            </div>
+        @endforelse
     </div>
     @endif
 @endsection

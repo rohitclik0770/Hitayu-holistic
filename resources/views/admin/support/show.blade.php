@@ -4,7 +4,7 @@
 @section('page-subtitle', ($ticket->customer_name ?: $ticket->customer?->name ?: 'Support customer').' / '.($ticket->source))
 
 @section('page-actions')
-    <a href="{{ route('support.index') }}" class="btn btn-light">Back</a>
+    <a href="{{ route('support.segment', 'all') }}" class="btn btn-light">Back</a>
 @endsection
 
 @section('content')
