@@ -18,6 +18,14 @@
     <button type="button" class="btn btn-success ivr-filter-btn" data-bs-toggle="modal" data-bs-target="#manualIvrCallModal">
         <i class="ti ti-phone-plus me-1"></i>Manual Call
     </button>
+    @if (user_can('orders.verify'))
+        <form method="POST" action="{{ route('ivr.verify-payu-payments') }}" class="d-inline">
+            @csrf
+            <button type="submit" class="btn btn-outline-success ivr-filter-btn" onclick="return confirm('Verify all PayU payment links now? Successful payments will be settled and eligible Shiprocket handoffs will be created.');">
+                <i class="ti ti-credit-card-check me-1"></i>Verify PayU Payments
+            </button>
+        </form>
+    @endif
     @if (user_can(['ivr.agents.manage', 'users.permissions']))
         <button type="button" class="btn btn-outline-success ivr-filter-btn" data-bs-toggle="modal" data-bs-target="#ivrAgentModal">
             <i class="ti ti-users-plus me-1"></i>Executives
@@ -2305,6 +2313,10 @@
                                                             $isRecentPartialPaid = $recentPaidAmount > 0 && $recentBalanceAmount > 0;
                                                             $canOpenRecentPaymentLink = $recentPaymentLink?->canOpenForPayment() ?? false;
                                                             $paymentDetailsCollapseId = 'recentPaymentDetails'.$call->id.'_'.$recentOrder->id;
+                                                            $canVerifyRecentPayuPayment = $recentPaymentLink
+                                                                && $recentPaymentLink->provider === 'payu'
+                                                                && filled($recentPaymentLink->link_id)
+                                                                && user_can('orders.verify');
                                                         @endphp
                                                         <div class="carousel-item {{ $loop->first ? 'active' : '' }}">
                                                             <div class="ivr-order-history-item ivr-recent-order-slide">
@@ -2403,9 +2415,20 @@
                                                                             <span><strong>Balance COD:</strong> Rs. {{ number_format($recentBalanceAmount, 2) }}</span>
                                                                         </div>
                                                                     @endif
-                                                                    <button class="btn btn-sm btn-outline-success ivr-payment-details-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#{{ $paymentDetailsCollapseId }}" aria-expanded="false" aria-controls="{{ $paymentDetailsCollapseId }}">
-                                                                        <i class="ti ti-list-details me-1"></i>Details
-                                                                    </button>
+                                                                    <div class="d-flex flex-wrap gap-2 mt-2">
+                                                                        @if ($canVerifyRecentPayuPayment)
+                                                                            <form method="POST" action="{{ route('ivr.verify-payu-payment', ['order' => $recentOrder->id]) }}">
+                                                                                @csrf
+                                                                                <input type="hidden" name="link_id" value="{{ $recentPaymentLink->link_id }}">
+                                                                                <button type="submit" class="btn btn-sm btn-outline-primary">
+                                                                                    <i class="ti ti-credit-card-check me-1"></i>Verify Payment
+                                                                                </button>
+                                                                            </form>
+                                                                        @endif
+                                                                        <button class="btn btn-sm btn-outline-success ivr-payment-details-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#{{ $paymentDetailsCollapseId }}" aria-expanded="false" aria-controls="{{ $paymentDetailsCollapseId }}">
+                                                                            <i class="ti ti-list-details me-1"></i>Details
+                                                                        </button>
+                                                                    </div>
                                                                     <div class="collapse mt-2" id="{{ $paymentDetailsCollapseId }}">
                                                                     <div class="ivr-order-payment-info__grid">
                                                                         <div class="ivr-order-payment-info__field">

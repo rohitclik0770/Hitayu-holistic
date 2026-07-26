@@ -9,12 +9,14 @@ use App\Http\Requests\StoreManualIvrCallRequest;
 use App\Http\Requests\UpdateIvrAvailabilityRequest;
 use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\IvrCallPageOptionsService;
 use App\Services\IvrCallQueueFilterService;
 use App\Services\IvrCallSearchSuggestionService;
 use App\Services\IvrCallService;
 use App\Services\ManualIvrCallService;
+use App\Services\PayUPaymentVerificationService;
 use App\Services\StaffDataScopeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -59,6 +61,7 @@ class IvrCallingController extends Controller
             'customer.orders.items.product',
             'customer.orders.items.productVariant',
             'customer.orders.payments',
+            'customer.orders.paymentLinks',
             'customer.orders.assignee',
             'customer.orders.actions.user',
             'customer.orders.actions.paymentLink',
@@ -66,6 +69,7 @@ class IvrCallingController extends Controller
             'order.items.product',
             'order.items.productVariant',
             'order.shippingAddress',
+            'order.paymentLinks',
             'assignee',
             'fallbackFrom',
             'actions.paymentLink',
@@ -209,6 +213,30 @@ class IvrCallingController extends Controller
         return back()->with('success', $message);
     }
 
+    public function verifyPayuPayments(Request $request, PayUPaymentVerificationService $verificationService): RedirectResponse
+    {
+        abort_unless(user_can('orders.verify'), 403);
+
+        $limit = is_numeric($request->input('limit')) ? (int) $request->input('limit') : null;
+        $summary = $verificationService->verifyAll($limit);
+
+        return back()->with($this->payuFlashType($summary), $this->payuSummaryMessage($summary));
+    }
+
+    public function verifyPayuPayment(Order $order, Request $request, PayUPaymentVerificationService $verificationService): RedirectResponse
+    {
+        abort_unless(user_can('orders.verify'), 403);
+
+        $linkId = $request->input('link_id');
+        $summary = $verificationService->verifyOrder($order, is_scalar($linkId) ? (string) $linkId : null);
+
+        if ($summary['verified'] === 0) {
+            return back()->with('warning', 'No PayU payment link with link_id was found for this order.');
+        }
+
+        return back()->with($this->payuFlashType($summary), $this->payuSummaryMessage($summary));
+    }
+
     private function ivrStaffUsers(StaffDataScopeService $staffDataScope)
     {
         $visibleUserIds = $staffDataScope->visibleUserIds(Auth::user());
@@ -229,11 +257,13 @@ class IvrCallingController extends Controller
                 'customer.orders.items.product',
                 'customer.orders.items.productVariant',
                 'customer.orders.payments',
+                'customer.orders.paymentLinks',
                 'customer.orders.shippingAddress',
                 'customer.orders.shipment.trackingEvents',
                 'order.items.product',
                 'order.items.productVariant',
                 'order.payments',
+                'order.paymentLinks',
                 'assignee',
                 'fallbackFrom',
                 'actions.user',
@@ -279,6 +309,32 @@ class IvrCallingController extends Controller
             ->orderByDesc('started_at')
             ->orderByDesc('id')
             ->get();
+    }
+
+    /**
+     * @param  array<string, int>  $summary
+     */
+    private function payuFlashType(array $summary): string
+    {
+        if (($summary['paid'] ?? 0) > 0 || ($summary['already_settled'] ?? 0) > 0) {
+            return 'success';
+        }
+
+        if (($summary['errors'] ?? 0) > 0 || ($summary['amount_mismatch'] ?? 0) > 0) {
+            return 'error';
+        }
+
+        return 'warning';
+    }
+
+    /**
+     * @param  array<string, int>  $summary
+     */
+    private function payuSummaryMessage(array $summary): string
+    {
+        return "PayU verification complete: {$summary['verified']} checked, {$summary['success']} success, {$summary['paid']} payment(s) settled, "
+            ."{$summary['shiprocket_created']} Shiprocket handoff(s), {$summary['already_settled']} already settled, "
+            ."{$summary['failed_or_pending']} failed/pending/not found, {$summary['amount_mismatch']} amount mismatch, {$summary['errors']} error(s).";
     }
 
     public function searchSuggestions(Request $request, IvrCallSearchSuggestionService $searchSuggestionService): JsonResponse

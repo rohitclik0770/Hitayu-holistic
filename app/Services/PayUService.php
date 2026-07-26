@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\PaymentLink;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class PayUService
@@ -120,5 +121,37 @@ class PayUService
             && hash_equals((string) $paymentLink->link_id, $txnid)
             && abs($amount - (float) $paymentLink->amount) < 0.01
             && $this->responseHashIsValid($payload);
+    }
+
+    /**
+     * @param  list<string>  $txnids
+     * @return array<string, mixed>
+     */
+    public function verifyPayments(array $txnids): array
+    {
+        $txnids = array_values(array_filter(array_map(
+            fn (string $txnid): string => trim($txnid),
+            $txnids,
+        )));
+
+        if ($txnids === []) {
+            return [];
+        }
+
+        $key = (string) config('services.payu.key');
+        $salt = (string) config('services.payu.salt');
+        $var1 = implode('|', $txnids);
+
+        return Http::asForm()
+            ->timeout(30)
+            ->retry(2, 500, throw: false)
+            ->post('https://info.payu.in/merchant/postservice.php?form=2', [
+                'key' => $key,
+                'command' => 'verify_payment',
+                'var1' => $var1,
+                'hash' => hash('sha512', $key.'|verify_payment|'.$var1.'|'.$salt),
+            ])
+            ->throw()
+            ->json();
     }
 }

@@ -474,6 +474,7 @@
                                             $linkStatusClass = $paymentLink?->statusClass() ?? 'secondary';
                                             $linkStatusLabel = $paymentLink?->statusLabel() ?? null;
                                             $canOpenPaymentLink = $paymentLink?->canOpenForPayment() ?? false;
+                                            $paymentLinkOrderId = $paymentLink?->order_id ?: $call->order?->id;
                                             $paymentStatusText = $linkedPayment
                                                 ? str($linkedPayment->status instanceof \BackedEnum ? $linkedPayment->status->value : (string) $linkedPayment->status)->replace('_', ' ')->title()
                                                 : $paymentLink?->statusLabel();
@@ -518,6 +519,15 @@
                                                                 <a href="{{ $paymentLink->url }}" target="_blank" class="btn btn-sm btn-outline-success">Open link</a>
                                                             @else
                                                                 <button type="button" class="btn btn-sm btn-light" disabled>Closed</button>
+                                                            @endif
+                                                            @if (user_can('orders.verify') && $paymentLink->provider === 'payu' && filled($paymentLink->link_id) && $paymentLinkOrderId)
+                                                                <form method="POST" action="{{ route('ivr.verify-payu-payment', ['order' => $paymentLinkOrderId]) }}">
+                                                                    @csrf
+                                                                    <input type="hidden" name="link_id" value="{{ $paymentLink->link_id }}">
+                                                                    <button type="submit" class="btn btn-sm btn-outline-primary">
+                                                                        <i class="ti ti-credit-card-check me-1"></i>Verify
+                                                                    </button>
+                                                                </form>
                                                             @endif
                                                         </div>
                                                     </div>

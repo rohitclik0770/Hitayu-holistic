@@ -96,6 +96,8 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::post('/ivr/availability', [IvrCallingController::class, 'toggleAvailability'])->name('ivr.availability');
     Route::post('/ivr/manual-calls', [IvrCallingController::class, 'storeManualCall'])->middleware('permission:leads.ivr.view,leads.view')->name('ivr.manual-calls.store');
     Route::post('/ivr/calls/{ivrCall}/actions', [IvrCallingController::class, 'recordAction'])->middleware('permission:orders.verify,leads.followups.manage,leads.cancel,leads.edit')->name('ivr.calls.actions.store');
+    Route::post('/ivr/verify-payu-payments', [IvrCallingController::class, 'verifyPayuPayments'])->middleware('permission:orders.verify')->name('ivr.verify-payu-payments');
+    Route::post('/ivr/orders/{order}/verify-payu-payment', [IvrCallingController::class, 'verifyPayuPayment'])->middleware('permission:orders.verify')->name('ivr.verify-payu-payment');
     Route::get('/admin/ivr/call/{ivrCall}/detail', [IvrCallingController::class, 'callDetail'])->middleware('permission:leads.ivr.view,leads.view')->name('ivr.call.detail');
     Route::get('/admin/ivr/search-suggestions', [IvrCallingController::class, 'searchSuggestions'])->middleware('permission:leads.ivr.view,leads.view')->name('ivr.search-suggestions');
     Route::get('/leads', [LeadController::class, 'index'])->middleware('permission:leads.view')->name('leads.index');

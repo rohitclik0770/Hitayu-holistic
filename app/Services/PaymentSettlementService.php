@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Shipment;
 
 class PaymentSettlementService
 {
@@ -27,9 +28,11 @@ class PaymentSettlementService
             $order->forceFill(['payment_status' => PaymentStatus::Paid])->save();
             $this->paymentReceivedNotificationService->notify($order, $received, 0.0, $payment);
 
-            if ($order->shipment()->exists()) {
+            $existingShipment = $order->shipment;
+
+            if ($this->hasShiprocketHandoff($existingShipment)) {
                 $order = $order->refresh();
-                $this->orderReceivedNotificationService->send($order, $collected, 0.0, $order->shipment);
+                $this->orderReceivedNotificationService->send($order, $collected, 0.0, $existingShipment);
 
                 return $order;
             }
@@ -83,5 +86,15 @@ class PaymentSettlementService
                 'shiprocket_shipment_id' => $shipment->shipment_id,
             ],
         );
+    }
+
+    private function hasShiprocketHandoff(?Shipment $shipment): bool
+    {
+        return $shipment instanceof Shipment
+            && (
+                filled($shipment->shiprocket_order_id)
+                || filled($shipment->shipment_id)
+                || filled($shipment->awb_code)
+            );
     }
 }

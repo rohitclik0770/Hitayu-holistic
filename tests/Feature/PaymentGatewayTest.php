@@ -1000,6 +1000,69 @@ class PaymentGatewayTest extends TestCase
         Queue::assertPushed(ProcessPaymentWebhookJob::class);
     }
 
+    public function test_payu_webhook_requires_valid_hash(): void
+    {
+        Queue::fake();
+        config([
+            'services.payu.key' => 'payu-key',
+            'services.payu.salt' => 'payu-salt',
+        ]);
+
+        $payload = $this->payuWebhookPayload(
+            txnid: 'payu-order-1',
+            amount: 499.00,
+            mihpayid: 'mih-1',
+            hash: 'invalid'
+        );
+
+        $this->postJson('/api/webhooks/payment/payu', $payload)->assertUnauthorized();
+
+        $this->assertDatabaseCount('payment_webhook_events', 0);
+        Queue::assertNotPushed(ProcessPaymentWebhookJob::class);
+    }
+
+    public function test_payu_webhook_is_processed_immediately_when_hash_is_valid(): void
+    {
+        Queue::fake();
+        config([
+            'services.payu.key' => 'payu-key',
+            'services.payu.salt' => 'payu-salt',
+        ]);
+
+        $order = Order::factory()->create([
+            'grand_total' => 499.00,
+            'payment_status' => PaymentStatus::Pending,
+        ]);
+        PaymentLink::create([
+            'order_id' => $order->id,
+            'provider' => 'payu',
+            'link_id' => 'payu-order-1',
+            'url' => 'https://example.test/payu',
+            'amount' => 499.00,
+            'status' => 'sent',
+        ]);
+        $payload = $this->payuWebhookPayload('payu-order-1', 499.00, 'mih-1');
+
+        $this->postJson('/api/webhooks/payment/payu', $payload)
+            ->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'provider' => 'payu',
+            'provider_event_id' => 'mih-1',
+        ]);
+        $this->assertDatabaseHas('payments', [
+            'order_id' => $order->id,
+            'provider' => 'payu',
+            'provider_payment_id' => 'mih-1',
+            'provider_order_id' => 'payu-order-1',
+            'status' => 'paid',
+            'amount' => 499.00,
+        ]);
+        $this->assertNotNull(PaymentWebhookEvent::query()->where('provider_event_id', 'mih-1')->value('processed_at'));
+        Queue::assertNotPushed(ProcessPaymentWebhookJob::class);
+    }
+
     public function test_cashfree_webhook_processing_marks_matching_order_paid(): void
     {
         $order = Order::factory()->create([
@@ -1032,6 +1095,91 @@ class PaymentGatewayTest extends TestCase
             'amount' => 499.00,
         ]);
         $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
+    }
+
+    public function test_payu_webhook_processing_marks_matching_order_paid(): void
+    {
+        config([
+            'services.payu.key' => 'payu-key',
+            'services.payu.salt' => 'payu-salt',
+        ]);
+
+        $order = Order::factory()->create([
+            'grand_total' => 499.00,
+            'payment_status' => PaymentStatus::Pending,
+        ]);
+        $paymentLink = PaymentLink::create([
+            'order_id' => $order->id,
+            'provider' => 'payu',
+            'link_id' => 'payu-order-1',
+            'url' => 'https://example.test/payu',
+            'amount' => 499.00,
+            'status' => 'sent',
+        ]);
+        $event = PaymentWebhookEvent::create([
+            'provider' => 'payu',
+            'provider_event_id' => 'mih-1',
+            'event_type' => 'payment.received',
+            'payload' => $this->payuWebhookPayload($paymentLink->link_id, 499.00, 'mih-1'),
+        ]);
+
+        app(PaymentGatewayService::class)->process($event);
+
+        $this->assertDatabaseHas('payments', [
+            'order_id' => $order->id,
+            'provider' => 'payu',
+            'provider_payment_id' => 'mih-1',
+            'provider_order_id' => 'payu-order-1',
+            'status' => 'paid',
+            'amount' => 499.00,
+        ]);
+        $this->assertDatabaseHas('payment_links', [
+            'id' => $paymentLink->id,
+            'status' => 'paid',
+        ]);
+        $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
+    }
+
+    public function test_payu_webhook_processing_rejects_amount_mismatch(): void
+    {
+        config([
+            'services.payu.key' => 'payu-key',
+            'services.payu.salt' => 'payu-salt',
+        ]);
+
+        $order = Order::factory()->create([
+            'grand_total' => 499.00,
+            'payment_status' => PaymentStatus::Pending,
+        ]);
+        $paymentLink = PaymentLink::create([
+            'order_id' => $order->id,
+            'provider' => 'payu',
+            'link_id' => 'payu-order-1',
+            'url' => 'https://example.test/payu',
+            'amount' => 499.00,
+            'status' => 'sent',
+        ]);
+        $event = PaymentWebhookEvent::create([
+            'provider' => 'payu',
+            'provider_event_id' => 'mih-1',
+            'event_type' => 'payment.received',
+            'payload' => $this->payuWebhookPayload($paymentLink->link_id, 1.00, 'mih-1'),
+        ]);
+
+        app(PaymentGatewayService::class)->process($event);
+
+        $this->assertDatabaseHas('payments', [
+            'order_id' => $order->id,
+            'provider' => 'payu',
+            'provider_payment_id' => 'mih-1',
+            'status' => 'failed',
+            'amount' => 1.00,
+        ]);
+        $this->assertDatabaseHas('payment_links', [
+            'id' => $paymentLink->id,
+            'status' => 'failed',
+        ]);
+        $this->assertSame(PaymentStatus::Pending, $order->refresh()->payment_status);
     }
 
     public function test_partial_gateway_payment_creates_cod_shiprocket_handoff_without_marking_order_paid(): void
@@ -1163,5 +1311,37 @@ class PaymentGatewayTest extends TestCase
                 ],
             ],
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function payuWebhookPayload(string $txnid, float $amount, string $mihpayid, ?string $hash = null): array
+    {
+        $payload = [
+            'key' => 'payu-key',
+            'txnid' => $txnid,
+            'amount' => number_format($amount, 2, '.', ''),
+            'productinfo' => 'Order #PAYU',
+            'firstname' => 'Customer',
+            'email' => 'customer@example.com',
+            'status' => 'success',
+            'mihpayid' => $mihpayid,
+            'bank_ref_num' => 'UPI123456',
+        ];
+
+        $payload['hash'] = $hash ?? hash('sha512', implode('|', [
+            'payu-salt',
+            'success',
+            '', '', '', '', '', '', '', '', '', '',
+            'customer@example.com',
+            'Customer',
+            'Order #PAYU',
+            number_format($amount, 2, '.', ''),
+            $txnid,
+            'payu-key',
+        ]));
+
+        return $payload;
     }
 }

@@ -242,6 +242,13 @@ class WebhookController extends Controller
         return response()->json(['status' => $event->wasRecentlyCreated ? 'queued' : 'duplicate']);
     }
 
+    public function payu(WebhookRequest $request, PaymentGatewayService $service): JsonResponse
+    {
+        $event = $service->receive($request, 'payu', processImmediately: true);
+
+        return response()->json(['status' => $event->wasRecentlyCreated ? 'processed' : 'duplicate']);
+    }
+
     public function whatsappStatus(WebhookRequest $request, WebhookLogService $webhookLogService): JsonResponse
     {
         $webhookLogService->record($request, 'whatsapp', 'status');

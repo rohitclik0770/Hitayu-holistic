@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 
 class PaymentGatewayService
 {
-    public function receive(Request $request, string $provider): PaymentWebhookEvent
+    public function receive(Request $request, string $provider, bool $processImmediately = false): PaymentWebhookEvent
     {
         abort_unless($this->signatureIsValid($request, $provider), 401, 'Invalid payment webhook signature.');
 
@@ -20,6 +20,8 @@ class PaymentGatewayService
         $eventId = $this->stringValue(data_get($payload, 'id') ?: data_get($payload, 'event_id'))
             ?: $this->stringValue(data_get($payload, 'data.payment.cf_payment_id'))
             ?: $this->stringValue(data_get($payload, 'payload.payment.entity.id'))
+            ?: $this->stringValue(data_get($payload, 'mihpayid'))
+            ?: $this->stringValue(data_get($payload, 'txnid'))
             ?: hash('sha256', $provider.json_encode($payload, JSON_THROW_ON_ERROR));
 
         WebhookLog::firstOrCreate(
@@ -36,7 +38,9 @@ class PaymentGatewayService
             ]
         );
 
-        if ($event->wasRecentlyCreated) {
+        if ($processImmediately && ! $event->processed_at) {
+            $this->process($event);
+        } elseif ($event->wasRecentlyCreated) {
             ProcessPaymentWebhookJob::dispatch($event->id);
         }
 
@@ -55,6 +59,12 @@ class PaymentGatewayService
             $this->stringValue($event->event_type),
             $this->providerStatus($event->provider, $paymentData)
         );
+
+        if ($event->provider === 'payu' && $status === PaymentStatus::Paid) {
+            if (! $paymentLink instanceof PaymentLink || ! app(PayUService::class)->responseIsAuthentic($payload, $paymentLink)) {
+                $status = PaymentStatus::Failed;
+            }
+        }
 
         $payment = Payment::updateOrCreate(
             [
@@ -104,6 +114,14 @@ class PaymentGatewayService
             };
         }
 
+        if ($provider === 'payu') {
+            return match ($providerStatus) {
+                'success', 'paid', 'captured' => PaymentStatus::Paid,
+                'failure', 'failed', 'cancelled', 'cancel', 'dropped' => PaymentStatus::Failed,
+                default => PaymentStatus::Pending,
+            };
+        }
+
         return match (true) {
             str_contains($eventType, 'captured') || str_contains($eventType, 'paid') || $providerStatus === 'captured' => PaymentStatus::Paid,
             str_contains($eventType, 'authorized') || $providerStatus === 'authorized' => PaymentStatus::Authorized,
@@ -129,9 +147,15 @@ class PaymentGatewayService
                 $request->headers->get('x-webhook-signature'),
                 $request->headers->get('x-webhook-timestamp'),
             ),
+            'payu' => $this->payuSignatureIsValid($request),
             'razorpay' => $this->razorpaySignatureIsValid($request),
             default => true,
         };
+    }
+
+    private function payuSignatureIsValid(Request $request): bool
+    {
+        return app(PayUService::class)->responseHashIsValid($this->requestPayload($request));
     }
 
     private function razorpaySignatureIsValid(Request $request): bool
@@ -162,6 +186,10 @@ class PaymentGatewayService
             return data_get($payload, 'data.payment', []);
         }
 
+        if ($provider === 'payu') {
+            return $payload;
+        }
+
         return data_get($payload, 'payload.payment.entity', data_get($payload, 'payment', $payload));
     }
 
@@ -175,6 +203,10 @@ class PaymentGatewayService
             return $this->nullableString(data_get($payload, 'data.order.order_id'));
         }
 
+        if ($provider === 'payu') {
+            return $this->nullableString(data_get($paymentData, 'txnid'));
+        }
+
         return $this->nullableString(data_get($paymentData, 'order_id'));
     }
 
@@ -186,6 +218,12 @@ class PaymentGatewayService
         if ($provider === 'cashfree') {
             return $this->stringValue(data_get($paymentData, 'cf_payment_id'))
                 ?: $this->stringValue(data_get($paymentData, 'bank_reference'));
+        }
+
+        if ($provider === 'payu') {
+            return $this->stringValue(data_get($paymentData, 'mihpayid'))
+                ?: $this->stringValue(data_get($paymentData, 'bank_ref_num'))
+                ?: $this->stringValue(data_get($paymentData, 'txnid'));
         }
 
         return $this->stringValue(data_get($paymentData, 'id'));
@@ -210,7 +248,9 @@ class PaymentGatewayService
     {
         $amount = $provider === 'cashfree'
             ? $this->floatValue(data_get($paymentData, 'payment_amount'))
-            : $this->floatValue(data_get($paymentData, 'amount')) / 100;
+            : ($provider === 'payu'
+                ? $this->floatValue(data_get($paymentData, 'amount'))
+                : $this->floatValue(data_get($paymentData, 'amount')) / 100);
 
         return round($amount, 2);
     }
@@ -222,6 +262,10 @@ class PaymentGatewayService
     {
         if ($provider === 'cashfree') {
             return $this->stringValue(data_get($paymentData, 'payment_currency'), 'INR');
+        }
+
+        if ($provider === 'payu') {
+            return 'INR';
         }
 
         return $this->stringValue(data_get($paymentData, 'currency'), 'INR');

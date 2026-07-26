@@ -29,6 +29,7 @@ Route::prefix('webhooks')->name('api.webhooks.')->group(function (): void {
 
     Route::post('payment/razorpay', [WebhookController::class, 'razorpay'])->name('payment.razorpay');
     Route::post('payment/cashfree', [WebhookController::class, 'cashfree'])->name('payment.cashfree');
+    Route::post('payment/payu', [WebhookController::class, 'payu'])->name('payment.payu');
 
     Route::post('whatsapp/status', [WebhookController::class, 'whatsappStatus'])->name('whatsapp.status');
     Route::post('sms/status', [WebhookController::class, 'smsStatus'])->name('sms.status');
