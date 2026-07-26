@@ -84,8 +84,8 @@ class ErpModuleNavigationTest extends TestCase
             'sku' => 'BRAIN-CARE-1',
             'name' => 'Default Title',
             'price' => 499,
+            'total_stock' => 8,
             'meta' => [
-                'quantity_available' => 8,
                 'price' => ['currencyCode' => 'INR'],
             ],
         ]);

@@ -312,7 +312,7 @@ class CrmWebhookTest extends TestCase
 
         Queue::assertNotPushed(SyncShopifyInventoryLevelJob::class);
         $variant->refresh();
-        $this->assertSame(8, data_get($variant->meta, 'quantity_available'));
+        $this->assertSame(8, $variant->total_stock);
         $this->assertSame(999, data_get($variant->meta, 'inventory_level.location_id'));
         $warehouse = Warehouse::query()->where('shopify_location_id', '999')->firstOrFail();
         $this->assertSame('Shopify Location 999', $warehouse->name);

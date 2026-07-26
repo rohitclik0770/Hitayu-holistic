@@ -20,7 +20,6 @@ class InventoryController extends Controller
     public function index(
         Request $request,
         InventoryService $inventoryService,
-        EcommerceChannelService $channelService,
         string $segment = 'dashboard'
     ): View|RedirectResponse {
         if ($segment === 'bootstrap-crm-stock') {
@@ -34,12 +33,8 @@ class InventoryController extends Controller
                 : user_can(['inventory.current_stock', 'inventory.stock_ledger', 'orders.view']),
             403
         );
-        $channelId = $channelService->selectedId($request);
 
-        return view('admin.inventory.index', $inventoryService->data($request, $segment, $channelId) + [
-            'channelOptions' => $channelService->activeOptions(),
-            'selectedChannelId' => $channelId,
-        ]);
+        return view('admin.inventory.index', $inventoryService->data($request, $segment));
     }
 
     public function bootstrapCrmStock(BootstrapCrmStockRequest $request, InventoryStockService $stockService): RedirectResponse
@@ -57,7 +52,7 @@ class InventoryController extends Controller
             ->orderBy('id')
             ->chunkById(100, function ($variants) use ($stockService, $quantity, $referenceId, &$updated, &$skipped): void {
                 foreach ($variants as $variant) {
-                    $current = (int) data_get($variant->meta, 'quantity_available', 0);
+                    $current = (int) $variant->total_stock;
 
                     if ($current === $quantity) {
                         $skipped++;

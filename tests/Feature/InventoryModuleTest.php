@@ -38,7 +38,7 @@ class InventoryModuleTest extends TestCase
             'sku' => 'BRAIN-CARE-1',
             'name' => 'Default Title',
             'price' => 499,
-            'meta' => ['quantity_available' => 3],
+            'total_stock' => 3,
         ]);
 
         $this->actingAs($user)
@@ -76,7 +76,7 @@ class InventoryModuleTest extends TestCase
             'sku' => 'BRAIN-CARE-1',
             'name' => 'Default Title',
             'price' => 499,
-            'meta' => ['quantity_available' => 10],
+            'total_stock' => 10,
         ]);
         $order = Order::create([
             'order_number' => 'IVR12345',
@@ -102,7 +102,11 @@ class InventoryModuleTest extends TestCase
         $this->actingAs($user);
         app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), 'IVR Order');
 
-        $this->assertSame(8, (int) data_get($variant->refresh()->meta, 'quantity_available'));
+        $variant->refresh();
+        $this->assertSame(10, $variant->total_stock);
+        $this->assertSame(2, $variant->reserved_stock);
+        $this->assertSame(0, $variant->out_stock);
+        $this->assertSame(8, $variant->available_stock);
         $this->assertDatabaseHas('stock_reservations', [
             'order_id' => $order->id,
             'product_variant_id' => $variant->id,
@@ -112,8 +116,8 @@ class InventoryModuleTest extends TestCase
         $this->assertDatabaseHas('stock_ledgers', [
             'order_id' => $order->id,
             'product_variant_id' => $variant->id,
-            'previous_stock' => 10,
-            'updated_stock' => 8,
+            'previous_stock' => 0,
+            'updated_stock' => 2,
             'quantity_changed' => 2,
             'movement_type' => 'debit',
             'source_channel' => 'IVR Order',
@@ -124,7 +128,10 @@ class InventoryModuleTest extends TestCase
 
         app(OrderWorkflowService::class)->transition($order->refresh(), OrderStatus::Cancelled, 'Customer cancelled.');
 
-        $this->assertSame(10, (int) data_get($variant->refresh()->meta, 'quantity_available'));
+        $variant->refresh();
+        $this->assertSame(10, $variant->total_stock);
+        $this->assertSame(0, $variant->reserved_stock);
+        $this->assertSame(10, $variant->available_stock);
         $this->assertDatabaseHas('stock_reservations', [
             'order_id' => $order->id,
             'product_variant_id' => $variant->id,
@@ -134,8 +141,8 @@ class InventoryModuleTest extends TestCase
         $this->assertDatabaseHas('stock_ledgers', [
             'order_id' => $order->id,
             'product_variant_id' => $variant->id,
-            'previous_stock' => 8,
-            'updated_stock' => 10,
+            'previous_stock' => 2,
+            'updated_stock' => 0,
             'quantity_changed' => 2,
             'movement_type' => 'credit',
             'source_channel' => 'Return / Cancellation',
@@ -168,7 +175,7 @@ class InventoryModuleTest extends TestCase
             'sku' => 'BRAIN-CARE-1',
             'name' => 'Default Title',
             'price' => 499,
-            'meta' => ['quantity_available' => 10],
+            'total_stock' => 10,
         ]);
 
         $this->actingAs($user);
@@ -197,59 +204,144 @@ class InventoryModuleTest extends TestCase
         );
     }
 
-    public function test_current_stock_can_be_filtered_by_channel(): void
+    public function test_order_reaching_pickup_moves_reserved_stock_to_out_stock_and_rto_restores_it(): void
     {
         $user = $this->crmAdminUser();
-        $primaryChannel = EcommerceChannel::create([
-            'provider' => 'shopify',
-            'code' => 'store-one',
-            'name' => 'Store One',
-            'store_domain' => 'store-one.myshopify.com',
-        ]);
-        $secondaryChannel = EcommerceChannel::create([
-            'provider' => 'shopify',
-            'code' => 'store-two',
-            'name' => 'Store Two',
-            'store_domain' => 'store-two.myshopify.com',
-        ]);
-        $primaryProduct = Product::create([
-            'channel_id' => $primaryChannel->id,
+        $product = Product::create([
             'name' => 'Brainiac Care',
             'sku' => 'BRAIN-CARE',
             'status' => 'active',
         ]);
-        $secondaryProduct = Product::create([
-            'channel_id' => $secondaryChannel->id,
-            'name' => 'Calm Gummies',
-            'sku' => 'CALM-GUM',
-            'status' => 'active',
-        ]);
-
-        ProductVariant::create([
-            'channel_id' => $primaryChannel->id,
-            'product_id' => $primaryProduct->id,
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
             'sku' => 'BRAIN-CARE-1',
             'name' => 'Default Title',
             'price' => 499,
-            'meta' => ['quantity_available' => 8],
+            'total_stock' => 10,
         ]);
-        ProductVariant::create([
-            'channel_id' => $secondaryChannel->id,
-            'product_id' => $secondaryProduct->id,
-            'sku' => 'CALM-GUM-1',
-            'name' => 'Default Title',
-            'price' => 299,
-            'meta' => ['quantity_available' => 15],
+        $order = Order::create([
+            'order_number' => 'IVR54321',
+            'source' => 'ivr',
+            'status' => OrderStatus::PaymentPending,
+            'payment_status' => PaymentStatus::Pending,
+            'subtotal' => 1497,
+            'grand_total' => 1497,
+            'currency' => 'INR',
+            'ordered_at' => now(),
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'sku' => 'BRAIN-CARE-1',
+            'name' => 'Brainiac Care',
+            'quantity' => 3,
+            'unit_price' => 499,
+            'line_total' => 1497,
         ]);
 
-        $this->actingAs($user)
-            ->get(route('erp.inventory.index', ['segment' => 'current-stock', 'channel_id' => $primaryChannel->id]))
-            ->assertOk()
-            ->assertSee('Store One')
-            ->assertSee('Brainiac Care')
-            ->assertSee('BRAIN-CARE-1')
-            ->assertDontSee('Calm Gummies')
-            ->assertDontSee('CALM-GUM-1');
+        $this->actingAs($user);
+        app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), 'IVR Order');
+
+        $variant->refresh();
+        $this->assertSame(10, $variant->total_stock);
+        $this->assertSame(3, $variant->reserved_stock);
+        $this->assertSame(0, $variant->out_stock);
+        $this->assertSame(7, $variant->available_stock);
+
+        app(OrderWorkflowService::class)->transition($order->refresh(), OrderStatus::PickupScheduled, 'Manifest generated in Shiprocket.');
+
+        $variant->refresh();
+        $this->assertSame(10, $variant->total_stock);
+        $this->assertSame(0, $variant->reserved_stock);
+        $this->assertSame(3, $variant->out_stock);
+        $this->assertSame(7, $variant->available_stock);
+        $this->assertDatabaseHas('stock_reservations', [
+            'order_id' => $order->id,
+            'product_variant_id' => $variant->id,
+            'quantity' => 3,
+            'status' => 'out',
+        ]);
+
+        app(OrderWorkflowService::class)->transition($order->refresh(), OrderStatus::RtoInitiated, 'RTO initiated.');
+        $this->assertSame(3, $variant->refresh()->out_stock);
+
+        app(OrderWorkflowService::class)->transition($order->refresh(), OrderStatus::RtoReceived, 'RTO received at warehouse.');
+
+        $variant->refresh();
+        $this->assertSame(10, $variant->total_stock);
+        $this->assertSame(0, $variant->reserved_stock);
+        $this->assertSame(0, $variant->out_stock);
+        $this->assertSame(10, $variant->available_stock);
+        $this->assertDatabaseHas('stock_reservations', [
+            'order_id' => $order->id,
+            'product_variant_id' => $variant->id,
+            'quantity' => 0,
+            'status' => 'released',
+        ]);
+    }
+
+    public function test_order_delivered_permanently_consumes_stock(): void
+    {
+        $user = $this->crmAdminUser();
+        $product = Product::create([
+            'name' => 'Brainiac Care',
+            'sku' => 'BRAIN-CARE',
+            'status' => 'active',
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'sku' => 'BRAIN-CARE-1',
+            'name' => 'Default Title',
+            'price' => 499,
+            'total_stock' => 10,
+        ]);
+        $order = Order::create([
+            'order_number' => 'IVR99999',
+            'source' => 'ivr',
+            'status' => OrderStatus::PaymentPending,
+            'payment_status' => PaymentStatus::Pending,
+            'subtotal' => 998,
+            'grand_total' => 998,
+            'currency' => 'INR',
+            'ordered_at' => now(),
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'sku' => 'BRAIN-CARE-1',
+            'name' => 'Brainiac Care',
+            'quantity' => 2,
+            'unit_price' => 499,
+            'line_total' => 998,
+        ]);
+
+        $this->actingAs($user);
+        app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), 'IVR Order');
+        app(OrderWorkflowService::class)->transition($order->refresh(), OrderStatus::PickupScheduled, 'Manifest generated.');
+        app(OrderWorkflowService::class)->transition($order->refresh(), OrderStatus::Delivered, 'Delivered to customer.');
+
+        $variant->refresh();
+        $this->assertSame(8, $variant->total_stock);
+        $this->assertSame(0, $variant->reserved_stock);
+        $this->assertSame(0, $variant->out_stock);
+        $this->assertSame(8, $variant->available_stock);
+        $this->assertDatabaseHas('stock_reservations', [
+            'order_id' => $order->id,
+            'product_variant_id' => $variant->id,
+            'quantity' => 0,
+            'status' => 'consumed',
+        ]);
+        $this->assertDatabaseHas('stock_ledgers', [
+            'order_id' => $order->id,
+            'product_variant_id' => $variant->id,
+            'previous_stock' => 10,
+            'updated_stock' => 8,
+            'quantity_changed' => 2,
+            'movement_type' => 'debit',
+            'source_channel' => 'IVR Order',
+        ]);
     }
 
     public function test_warehouses_can_be_synced_from_shopify_admin_locations(): void
@@ -325,7 +417,6 @@ class InventoryModuleTest extends TestCase
             ->assertOk()
             ->assertSee('Warehouse Locations')
             ->assertSee('Mumbai Fulfillment')
-            ->assertSee('Store One')
             ->assertSee('93862068524');
 
         $this->actingAs($user)

@@ -896,7 +896,7 @@
         $canViewRbac = user_can(['users.view', 'roles.view', 'permissions.view']);
         $canViewProducts = $canViewOrders || $canManageIntegrations;
         $canViewCustomers = $canViewOrders || $canViewLeads;
-        $hasCrmMastersMenu = $canManageLeadStatuses || $canViewProducts || $canViewRbac || $canViewCustomers || $canManageIntegrations;
+        $hasCrmMastersMenu = $canManageLeadStatuses || $canViewProducts || $canViewRbac || $canViewCustomers || $canManageIntegrations || $canManageVendor || $canManageWarehouse;
         $hasCrmIntegrationsMenu = $canManageIntegrations || $canViewNotifications;
         $leadStatuses = $leadStatuses ?? collect();
     @endphp
@@ -1144,6 +1144,18 @@
                                             <a href="{{ route('products') }}" class="staff-menu-link">
                                                 <span class="link-icon"><i class="ti ti-clock-dollar"></i></span>
                                                 <span><p>Products</p></span>
+                                            </a>
+                                            @endif
+                                            @if ($canManageVendor)
+                                            <a href="{{ route('erp.vendors.index') }}" class="staff-menu-link">
+                                                <span class="link-icon"><i class="ti ti-truck-delivery"></i></span>
+                                                <span><p>Vendor</p></span>
+                                            </a>
+                                            @endif
+                                            @if ($canManageWarehouse)
+                                            <a href="{{ route('erp.warehouses.index') }}" class="staff-menu-link">
+                                                <span class="link-icon"><i class="ti ti-building-warehouse"></i></span>
+                                                <span><p>Warehouse</p></span>
                                             </a>
                                             @endif
                                         </div>
@@ -1518,6 +1530,54 @@
                                             class="menu-arrow"></span></a>
                                     <ul>
                                         <li><a href="{{ route('erp.shiprocket.segment', 'orders') }}">Orders</a></li>
+                                    </ul>
+                                </li>
+                                @endif
+                                 @if ($hasInventoryModule)
+                                <li class="submenu" data-section="inventory">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-device-laptop fs-16 me-2"></i><span>Purchase Order</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        @if (user_can('inventory.po.generate'))
+                                        <li><a href="{{ route('erp.purchase-orders.index', 'generate') }}">Generate PO</a></li>
+                                        @endif
+                                        @if (user_can('inventory.po.pending'))
+                                        <li><a href="{{ route('erp.purchase-orders.index', 'pending') }}">Pending Approval</a></li>
+                                        @endif
+                                        @if (user_can('inventory.po.generated'))
+                                        <li><a href="{{ route('erp.purchase-orders.index', 'generated') }}">Generating PO</a></li>
+                                        @endif
+                                        @if (user_can('inventory.po.purchases'))
+                                        <li><a href="{{ route('erp.purchase-orders.index', 'purchases') }}">Purchases</a></li>
+                                        @endif
+                                        @if (user_can('inventory.po.mrn'))
+                                        <li><a href="{{ route('erp.mrn.index') }}">MRN</a></li>
+                                        @endif
+                                        {{-- @if (user_can('inventory.po.partial'))
+                                        <li><a href="{{ route('erp.purchase-orders.index', 'partial') }}">Partial Approved</a></li>
+                                        @endif
+                                        @if (user_can('inventory.po.complete'))
+                                        <li><a href="{{ route('erp.purchase-orders.index', 'complete') }}">Full Approved</a></li>
+                                        @endif --}}
+                                        @if (user_can('inventory.po.mrn_product_wise'))
+                                        <li><a href="{{ route('erp.mrn.product-wise') }}">MRN Product Wise</a></li>
+                                        @endif
+                                    </ul>
+                                </li>
+                                @endif
+                                @if ($hasInventoryModule && (user_can('inventory.purchase_return.add') || user_can('inventory.purchase_return.challan')))
+                                <li class="submenu" data-section="inventory">
+                                    <a href="javascript:void(0);"><i
+                                            class="ti ti-calendar fs-16 me-2"></i><span>Purchase Return</span><span
+                                            class="menu-arrow"></span></a>
+                                    <ul>
+                                        @if (user_can('inventory.purchase_return.add'))
+                                        <li><a href="{{ route('erp.purchase-returns.index') }}">Add Purchase Return</a></li>
+                                        @endif
+                                        @if (user_can('inventory.purchase_return.challan'))
+                                        <li><a href="{{ route('erp.purchase-returns.index') }}">Return Challan</a></li>
+                                        @endif
                                     </ul>
                                 </li>
                                 @endif

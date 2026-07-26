@@ -103,7 +103,7 @@
                                         @endif
                                         @if (user_can('users.delete'))
                                             <li>
-                                                <form method="POST" action="{{ route('erp.rbac.users.destroy', $user) }}" onsubmit="return confirm('Remove {{ $user->name }}? This can be restored later.');">
+                                                <form method="POST" action="{{ route('erp.rbac.users.destroy', $user) }}" data-confirm="Remove {{ $user->name }}? This can be restored later.">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="dropdown-item text-danger">

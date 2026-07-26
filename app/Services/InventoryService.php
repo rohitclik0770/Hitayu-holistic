@@ -8,14 +8,13 @@ use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 
 class InventoryService
 {
     /**
      * @return array<string, mixed>
      */
-    public function data(Request $request, string $segment, ?int $channelId = null): array
+    public function data(Request $request, string $segment): array
     {
         $filters = [
             'search' => trim($request->string('search')->toString()),
@@ -25,7 +24,6 @@ class InventoryService
 
         $variants = ProductVariant::query()
             ->with(['channel', 'product.channel', 'warehouseStocks.warehouse'])
-            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->when($filters['search'] !== '', function (Builder $query) use ($filters): void {
                 $search = $filters['search'];
 
@@ -43,25 +41,18 @@ class InventoryService
             ->orderByDesc('updated_at')
             ->get();
 
-        $variantIds = $variants->pluck('id');
-        $reservedQuantities = $this->reservedQuantities($variantIds);
-
         $stockRows = $variants
-            ->map(function (ProductVariant $variant) use ($reservedQuantities): array {
-                $channelStock = (int) data_get($variant->meta, 'quantity_available', 0);
-                $reserved = (int) ($reservedQuantities[$variant->id] ?? 0);
-                $onHand = $channelStock + $reserved;
-                $available = $channelStock;
+            ->map(function (ProductVariant $variant): array {
+                $available = $variant->available_stock;
 
                 return [
                     'variant' => $variant,
                     'product' => $variant->product,
-                    'channel' => $variant->channel ?: $variant->product?->channel,
                     'sku' => $variant->sku ?: $variant->product?->sku,
-                    'channel_stock' => $channelStock,
-                    'on_hand' => $onHand,
-                    'reserved' => $reserved,
-                    'available_to_promise' => $available,
+                    'total_stock' => (int) $variant->total_stock,
+                    'reserved_stock' => (int) $variant->reserved_stock,
+                    'out_stock' => (int) $variant->out_stock,
+                    'available_stock' => $available,
                     'stock_status' => $this->stockStatus($available),
                     'warehouses' => $variant->warehouseStocks,
                 ];
@@ -72,32 +63,12 @@ class InventoryService
         return [
             'segment' => $segment,
             'filters' => $filters,
-            'selectedChannelId' => $channelId,
             'stats' => $this->stats($stockRows),
             'stockRows' => $stockRows,
-            'stockLedgerRows' => $this->stockLedgerRows($filters, $channelId),
+            'stockLedgerRows' => $this->stockLedgerRows($filters),
             'stockLedgerSources' => $this->stockLedgerSources(),
-            'warehouseRows' => $this->warehouseRows($channelId),
+            'warehouseRows' => $this->warehouseRows(),
         ];
-    }
-
-    /**
-     * @param  Collection<int, int>  $variantIds
-     * @return Collection<int, int>
-     */
-    private function reservedQuantities(Collection $variantIds): Collection
-    {
-        if ($variantIds->isEmpty()) {
-            return collect();
-        }
-
-        return DB::table('stock_reservations')
-            ->select('product_variant_id', DB::raw('SUM(quantity) as quantity'))
-            ->whereIn('product_variant_id', $variantIds)
-            ->where('status', 'reserved')
-            ->groupBy('product_variant_id')
-            ->pluck('quantity', 'product_variant_id')
-            ->map(fn ($quantity): int => (int) $quantity);
     }
 
     private function stockStatus(int $available): string
@@ -122,9 +93,10 @@ class InventoryService
         return [
             'products' => $stockRows->pluck('product.id')->filter()->unique()->count(),
             'variants' => $stockRows->count(),
-            'on_hand' => (int) $stockRows->sum('on_hand'),
-            'reserved' => (int) $stockRows->sum('reserved'),
-            'available' => (int) $stockRows->sum('available_to_promise'),
+            'total' => (int) $stockRows->sum('total_stock'),
+            'reserved' => (int) $stockRows->sum('reserved_stock'),
+            'out' => (int) $stockRows->sum('out_stock'),
+            'available' => (int) $stockRows->sum('available_stock'),
             'warehouses' => Warehouse::query()->count(),
             'low_stock' => $stockRows->where('stock_status', 'low')->count(),
             'out_of_stock' => $stockRows->where('stock_status', 'out')->count(),
@@ -135,11 +107,10 @@ class InventoryService
      * @param  array{search: string, status: string, source_channel: string}  $filters
      * @return Collection<int, StockLedger>
      */
-    private function stockLedgerRows(array $filters, ?int $channelId): Collection
+    private function stockLedgerRows(array $filters): Collection
     {
         return StockLedger::query()
-            ->with(['order', 'user', 'channel', 'warehouse'])
-            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
+            ->with(['order', 'user', 'warehouse'])
             ->when($filters['source_channel'] !== '', fn (Builder $query): Builder => $query->where('source_channel', $filters['source_channel']))
             ->when($filters['search'] !== '', function (Builder $query) use ($filters): void {
                 $search = $filters['search'];
@@ -173,11 +144,10 @@ class InventoryService
     /**
      * @return Collection<int, Warehouse>
      */
-    private function warehouseRows(?int $channelId): Collection
+    private function warehouseRows(): Collection
     {
         return Warehouse::query()
-            ->with(['channel', 'stocks.variant.product'])
-            ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
+            ->with(['stocks.variant.product'])
             ->orderBy('name')
             ->get();
     }
