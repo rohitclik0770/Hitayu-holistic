@@ -17,6 +17,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $hsn_code
  * @property float|null $gst_rate
  * @property bool|null $tax_included
+ * @property int $total_stock
+ * @property int $reserved_stock
+ * @property int $out_stock
+ * @property-read int $available_stock
  */
 class ProductVariant extends Model
 {
@@ -33,6 +37,11 @@ class ProductVariant extends Model
             'gst_rate' => 'float',
             'tax_included' => 'bool',
         ];
+    }
+
+    public function getAvailableStockAttribute(): int
+    {
+        return max(0, (int) $this->total_stock - (int) $this->reserved_stock - (int) $this->out_stock);
     }
 
     /**

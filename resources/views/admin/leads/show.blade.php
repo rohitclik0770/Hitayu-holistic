@@ -32,7 +32,7 @@
 
             @if (($lead->lead_type ?? 'inquiry') === 'product_buying')
                 @php
-                    $availableQty = (int) data_get($lead->productVariant?->meta, 'quantity_available', 0);
+                    $availableQty = (int) ($lead->productVariant?->available_stock ?? 0);
                     $isAvailable = $lead->product?->status === 'active' && $availableQty > 0;
                     $leadPriceDisplay = app(\App\Services\OrderItemPriceDisplayService::class)->forLead($lead);
                 @endphp

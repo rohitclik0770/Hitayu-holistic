@@ -26,6 +26,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use InvalidArgumentException;
+use RuntimeException;
 
 class IvrCallingController extends Controller
 {
@@ -186,7 +187,7 @@ class IvrCallingController extends Controller
 
         try {
             $action = $ivrCallService->recordAction($ivrCall, Auth::user(), $data);
-        } catch (InvalidArgumentException $exception) {
+        } catch (InvalidArgumentException|RuntimeException $exception) {
             if ($request->wantsJson()) {
                 return response()->json([
                     'message' => $exception->getMessage(),

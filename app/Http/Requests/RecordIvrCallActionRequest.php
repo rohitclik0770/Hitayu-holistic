@@ -190,7 +190,7 @@ class RecordIvrCallActionRequest extends FormRequest
     private function variantAvailableForSale(ProductVariant $variant): bool
     {
         return $variant->product?->status === 'active'
-            && (int) data_get($variant->meta, 'quantity_available', 0) > 0
+            && $variant->available_stock > 0
             && ! in_array(data_get($variant->meta, 'available_for_sale', true), [false, 0, '0', 'false'], true);
     }
 }

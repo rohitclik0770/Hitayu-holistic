@@ -790,7 +790,7 @@ class PaymentGatewayTest extends TestCase
             'price' => 2798.00,
             'gst_rate' => 5,
             'tax_included' => true,
-            'meta' => ['quantity_available' => 5],
+            'total_stock' => 5,
         ]);
         $order = Order::factory()->create([
             'customer_id' => $customer->id,

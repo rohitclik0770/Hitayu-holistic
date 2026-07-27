@@ -27,7 +27,7 @@ class IvrCallPageOptionsService
                         'name' => $variant->name ?: 'Default variant',
                         'sku' => $variant->sku ?: $product->sku,
                         'price' => (float) $variant->price,
-                        'quantity' => (int) data_get($variant->meta, 'quantity_available', 0),
+                        'quantity' => $variant->available_stock,
                         'available' => true,
                         'gst_rate' => (float) ($variant->gst_rate ?? $product->gst_rate ?? $defaultGstRate),
                         'tax_included' => (bool) ($variant->tax_included ?? $product->tax_included ?? $defaultTaxIncluded),
@@ -115,7 +115,7 @@ class IvrCallPageOptionsService
 
     private function variantAvailableForSale(ProductVariant $variant): bool
     {
-        return (int) data_get($variant->meta, 'quantity_available', 0) > 0
+        return $variant->available_stock > 0
             && ! in_array(data_get($variant->meta, 'available_for_sale', true), [false, 0, '0', 'false'], true);
     }
 

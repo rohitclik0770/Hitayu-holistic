@@ -20,7 +20,6 @@ class InventoryController extends Controller
     public function index(
         Request $request,
         InventoryService $inventoryService,
-        EcommerceChannelService $channelService,
         string $segment = 'dashboard'
     ): View|RedirectResponse {
         if ($segment === 'bootstrap-crm-stock') {
@@ -34,12 +33,8 @@ class InventoryController extends Controller
                 : user_can(['inventory.current_stock', 'inventory.stock_ledger', 'orders.view']),
             403
         );
-        $channelId = $channelService->selectedId($request);
 
-        return view('admin.inventory.index', $inventoryService->data($request, $segment, $channelId) + [
-            'channelOptions' => $channelService->activeOptions(),
-            'selectedChannelId' => $channelId,
-        ]);
+        return view('admin.inventory.index', $inventoryService->data($request, $segment));
     }
 
     public function bootstrapCrmStock(BootstrapCrmStockRequest $request, InventoryStockService $stockService): RedirectResponse
@@ -47,7 +42,8 @@ class InventoryController extends Controller
         abort_unless(user_can(['inventory.manage', 'inventory.current_stock', 'inventory.stock_ledger']), 403);
 
         $quantity = (int) $request->validated('quantity');
-        $referenceId = 'CRM-STOCK-'.$quantity.'-'.now()->format('YmdHis');
+        $mode = (string) ($request->validated('mode') ?: 'set');
+        $referenceId = ($mode === 'increment' ? 'CRM-STOCK-ADD-' : 'CRM-STOCK-SET-').$quantity.'-'.now()->format('YmdHis');
         $updated = 0;
         $skipped = 0;
 
@@ -55,30 +51,51 @@ class InventoryController extends Controller
             ->with(['product', 'channel'])
             ->whereHas('product', fn ($query) => $query->where('status', 'active'))
             ->orderBy('id')
-            ->chunkById(100, function ($variants) use ($stockService, $quantity, $referenceId, &$updated, &$skipped): void {
+            ->chunkById(100, function ($variants) use ($stockService, $quantity, $mode, $referenceId, &$updated, &$skipped): void {
                 foreach ($variants as $variant) {
-                    $current = (int) data_get($variant->meta, 'quantity_available', 0);
+                    $current = (int) $variant->total_stock;
 
-                    if ($current === $quantity) {
-                        $skipped++;
+                    if ($mode === 'increment') {
+                        $stockService->adjustVariant(
+                            $variant,
+                            $quantity,
+                            'CRM Bulk Stock',
+                            null,
+                            "Added {$quantity} unit(s) through the CRM bulk stock action.",
+                            ['source' => 'crm_bulk_stock_increment', 'previous_quantity' => $current],
+                            'user',
+                            $referenceId
+                        );
 
-                        continue;
+                        $updated++;
+                    } else {
+                        if ($current === $quantity) {
+                            $skipped++;
+
+                            continue;
+                        }
+
+                        $stockService->setVariantStock(
+                            $variant,
+                            $quantity,
+                            'CRM Launch Stock',
+                            null,
+                            "CRM launch availability set to {$quantity} for IVR order launch.",
+                            ['source' => 'crm_bulk_stock_bootstrap', 'previous_quantity' => $current],
+                            'user',
+                            $referenceId
+                        );
+
+                        $updated++;
                     }
-
-                    $stockService->setVariantStock(
-                        $variant,
-                        $quantity,
-                        'CRM Launch Stock',
-                        null,
-                        "CRM launch availability set to {$quantity} for IVR order launch.",
-                        ['source' => 'crm_bulk_stock_bootstrap', 'previous_quantity' => $current],
-                        'user',
-                        $referenceId
-                    );
-
-                    $updated++;
                 }
             });
+
+        if ($mode === 'increment') {
+            return redirect()
+                ->route('erp.inventory.index', ['segment' => 'stock-activity'])
+                ->with('success', "Added {$quantity} stock to {$updated} active variant(s).");
+        }
 
         return redirect()
             ->route('erp.inventory.index', ['segment' => 'stock-activity'])

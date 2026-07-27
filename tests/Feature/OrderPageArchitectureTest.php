@@ -145,7 +145,7 @@ class OrderPageArchitectureTest extends TestCase
             'price' => 2798.00,
             'gst_rate' => 5,
             'tax_included' => true,
-            'meta' => ['quantity_available' => 5],
+            'total_stock' => 5,
         ]);
         $order = Order::factory()->create([
             'subtotal' => 2798.00,
@@ -591,7 +591,7 @@ class OrderPageArchitectureTest extends TestCase
             'sku' => 'OIL-1',
             'name' => 'Default Title',
             'price' => 999,
-            'meta' => ['quantity_available' => 10],
+            'total_stock' => 10,
         ]);
         $call = IvrCall::create([
             'customer_id' => $customer->id,
@@ -665,7 +665,7 @@ class OrderPageArchitectureTest extends TestCase
             'sku' => 'FLP-1',
             'name' => 'Default Title',
             'price' => 900,
-            'meta' => ['quantity_available' => 10],
+            'total_stock' => 10,
         ]);
         $call = IvrCall::create([
             'customer_id' => $customer->id,
@@ -846,7 +846,7 @@ class OrderPageArchitectureTest extends TestCase
             'sku' => 'DISC-1',
             'name' => 'Default Title',
             'price' => 3000,
-            'meta' => ['quantity_available' => 10],
+            'total_stock' => 10,
         ]);
         $call = IvrCall::create([
             'customer_id' => $customer->id,
@@ -992,7 +992,7 @@ class OrderPageArchitectureTest extends TestCase
             'hsn_code' => '30049011',
             'gst_rate' => 5,
             'tax_included' => false,
-            'meta' => ['quantity_available' => 10],
+            'total_stock' => 10,
         ]);
         $call = IvrCall::create([
             'customer_id' => $customer->id,

@@ -18,6 +18,7 @@ class BootstrapCrmStockRequest extends FormRequest
     {
         return [
             'quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'mode' => ['nullable', 'in:set,increment'],
         ];
     }
 }

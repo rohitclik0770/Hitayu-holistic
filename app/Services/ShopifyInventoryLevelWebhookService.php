@@ -57,9 +57,17 @@ class ShopifyInventoryLevelWebhookService
 
     private function variantForInventoryItem(string $inventoryItemId): ?ProductVariant
     {
+        $variant = ProductVariant::query()
+            ->where('meta->inventory_item_id', $inventoryItemId)
+            ->first();
+
+        if ($variant instanceof ProductVariant) {
+            return $variant;
+        }
+
         return ProductVariant::query()
-            ->get()
-            ->first(fn (ProductVariant $variant): bool => (string) data_get($variant->meta, 'inventory_item_id') === $inventoryItemId);
+            ->where('meta->inventory_item_id', (int) $inventoryItemId)
+            ->first();
     }
 
     /**

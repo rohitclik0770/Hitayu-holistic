@@ -58,6 +58,25 @@
 </div>
 <!-- /Main Wrapper -->
 
+<!-- Global Confirm Modal -->
+<div class="modal fade" id="globalConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Please Confirm</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0 global-confirm-message"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger global-confirm-ok">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 
 <!-- jQuery -->
 <script data-cfasync="false" src="/admin/js/jquery-3.7.1.min.js"></script>
@@ -68,9 +87,7 @@
 <!-- Slimscroll JS -->
 <script data-cfasync="false" src="/admin/js/jquery.slimscroll.min.js"></script>
 
-<!-- Datatable JS -->
-<script data-cfasync="false" src="/admin/js/jquery.dataTables.min.js"></script>
-{{-- <script data-cfasync="false" src="/admin/js/dataTables.bootstrap5.min.js"></script> --}}
+<!-- Datatable JS (bundle already includes DataTables core, Buttons, JSZip, pdfmake, etc.) -->
 <script src="/dataTables/datatables.min.js"></script>
 
 <!-- Bootstrap Core JS -->
@@ -121,21 +138,6 @@
 </script>
 
 
-<!-- DataTables Buttons JS (1.x compatible) -->
-<script data-cfasync="false" src="https://cdn.datatables.net/buttons/1.7.1/js/dataTables.buttons.min.js"></script>
-<script data-cfasync="false" src="https://cdn.datatables.net/buttons/1.7.1/js/buttons.bootstrap4.min.js"></script>
-
-<!-- JSZip for Excel export -->
-<script data-cfasync="false" src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-
-<!-- PDFMake for PDF export -->
-<script data-cfasync="false" src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.3/pdfmake.min.js"></script>
-<script data-cfasync="false" src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.3/vfs_fonts.min.js"></script>
-
-<!-- DataTables HTML5 export buttons -->
-<script data-cfasync="false" src="https://cdn.datatables.net/buttons/1.7.1/js/buttons.html5.min.js"></script>
-<script data-cfasync="false" src="https://cdn.datatables.net/buttons/1.7.1/js/buttons.print.min.js"></script>
-<script data-cfasync="false" src="https://cdn.datatables.net/buttons/1.7.1/js/buttons.colVis.min.js"></script>
 <script data-cfasync="false" src="/admin/js/chart.min.js"></script>
 <script data-cfasync="false" src="/admin/js/chart-data_1.js"></script>
 
@@ -214,6 +216,55 @@
 
         initTooltips();
 
+        // Global confirm modal (replaces window.confirm() for a consistent UI)
+        const $globalConfirmModalEl = document.getElementById('globalConfirmModal');
+        const globalConfirmModal = $globalConfirmModalEl ? new bootstrap.Modal($globalConfirmModalEl) : null;
+
+        window.showConfirmModal = function(message, onConfirm) {
+            if (!globalConfirmModal) {
+                if (confirm(message)) {
+                    onConfirm();
+                }
+                return;
+            }
+
+            $globalConfirmModalEl.querySelector('.global-confirm-message').textContent = message;
+
+            const okBtn = $globalConfirmModalEl.querySelector('.global-confirm-ok');
+            const newOkBtn = okBtn.cloneNode(true);
+            okBtn.parentNode.replaceChild(newOkBtn, okBtn);
+
+            newOkBtn.addEventListener('click', function() {
+                globalConfirmModal.hide();
+                onConfirm();
+            }, { once: true });
+
+            globalConfirmModal.show();
+        };
+
+        $(document).on('submit', 'form[data-confirm]', function(event) {
+            const form = this;
+
+            if (form.dataset.confirmed === 'true') {
+                return true;
+            }
+
+            event.preventDefault();
+            window.showConfirmModal(form.dataset.confirm, function() {
+                form.dataset.confirmed = 'true';
+                form.submit();
+            });
+        });
+
+        $(document).on('click', 'a[data-confirm]', function(event) {
+            const link = this;
+
+            event.preventDefault();
+            window.showConfirmModal(link.dataset.confirm, function() {
+                window.location.href = link.href;
+            });
+        });
+
         window.initializeAutoDataTables = function(context) {
             if (!$.fn.DataTable) {
                 return;
@@ -228,6 +279,7 @@
                     const yajraUrl = $(table).data('yajra-url');
                     const filterForm = $(table).data('yajra-filter-form');
                     const hideSearch = $(table).data('dt-hide-search');
+                    const emptyText = $(table).data('dt-empty-text');
 
                     if ($(table).data('dt-skip')) {
                         return;
@@ -245,6 +297,13 @@
                         }]
                     };
                     const columns = [];
+
+                    if (emptyText) {
+                        options.language = {
+                            emptyTable: emptyText,
+                            zeroRecords: emptyText
+                        };
+                    }
 
                     $(table).find('thead th').each(function() {
                         const column = $(this).data('column');

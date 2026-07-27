@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AttendanceController;
 use App\Http\Controllers\Admin\ChannelDashboardController;
+use App\Http\Controllers\Admin\CompanySettingsController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DeviceTokenController;
 use App\Http\Controllers\Admin\ErpModuleController;
@@ -9,9 +10,12 @@ use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\IvrCallingController;
 use App\Http\Controllers\Admin\LeadController;
 use App\Http\Controllers\Admin\LeadStatusMasterController;
+use App\Http\Controllers\Admin\MrnController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\ProductMasterController;
+use App\Http\Controllers\Admin\PurchaseOrderController;
+use App\Http\Controllers\Admin\PurchaseReturnController;
 use App\Http\Controllers\Admin\RbacController;
 use App\Http\Controllers\Admin\SalesTeamController;
 use App\Http\Controllers\Admin\SettingsController;
@@ -22,6 +26,8 @@ use App\Http\Controllers\Admin\SupportStaffController;
 use App\Http\Controllers\Admin\SupportTicketController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Admin\UserPreferenceController;
+use App\Http\Controllers\Admin\VendorController;
+use App\Http\Controllers\Admin\WarehouseController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CashfreeCheckoutController;
 use App\Http\Controllers\IvrWebhookController;
@@ -67,6 +73,33 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
         Route::get('/payments', [ErpModuleController::class, 'payments'])->middleware('permission:payments.view')->name('payments');
         Route::get('/customers', CustomerController::class)->middleware('permission:customers.view,orders.view,leads.view')->name('customers');
         Route::get('/products', ProductMasterController::class)->middleware('permission:products.view,orders.view,settings.integrations')->name('products');
+        Route::get('/vendors', VendorController::class)->middleware('permission:masters.vendor')->name('vendors.index');
+        Route::post('/vendors', [VendorController::class, 'store'])->middleware('permission:masters.vendor')->name('vendors.store');
+        Route::put('/vendors/{vendor}', [VendorController::class, 'update'])->middleware('permission:masters.vendor')->name('vendors.update');
+        Route::delete('/vendors/{vendor}', [VendorController::class, 'destroy'])->middleware('permission:masters.vendor')->name('vendors.destroy');
+        Route::get('/vendors/{vendor}/products', [VendorController::class, 'products'])->middleware('permission:masters.vendor')->name('vendors.products');
+        Route::post('/vendors/{vendor}/products', [VendorController::class, 'syncProducts'])->middleware('permission:masters.vendor')->name('vendors.products.sync');
+        Route::get('/vendors/{vendor}/po-products', [VendorController::class, 'poProducts'])->middleware('permission:inventory.po.generate')->name('vendors.po-products');
+        Route::get('/warehouses', WarehouseController::class)->middleware('permission:masters.warehouse')->name('warehouses.index');
+        Route::post('/warehouses', [WarehouseController::class, 'store'])->middleware('permission:masters.warehouse')->name('warehouses.store');
+        Route::put('/warehouses/{warehouse}', [WarehouseController::class, 'update'])->middleware('permission:masters.warehouse')->name('warehouses.update');
+        Route::delete('/warehouses/{warehouse}', [WarehouseController::class, 'destroy'])->middleware('permission:masters.warehouse')->name('warehouses.destroy');
+        Route::get('/purchase-orders/{segment}', [PurchaseOrderController::class, 'index'])->middleware('permission:inventory.po.generate,inventory.po.pending,inventory.po.generated,inventory.po.partial,inventory.po.complete,inventory.po.purchases')->name('purchase-orders.index');
+        Route::post('/purchase-orders', [PurchaseOrderController::class, 'store'])->middleware('permission:inventory.po.generate')->name('purchase-orders.store');
+        Route::post('/purchase-orders/{purchaseOrder}/approve', [PurchaseOrderController::class, 'approve'])->middleware('permission:inventory.po.pending')->name('purchase-orders.approve');
+        Route::post('/purchase-orders/{purchaseOrder}/cancel', [PurchaseOrderController::class, 'cancel'])->middleware('permission:inventory.po.pending')->name('purchase-orders.cancel');
+        Route::get('/purchase-orders/detail/{purchaseOrder}', [PurchaseOrderController::class, 'show'])->middleware('permission:inventory.po.generate,inventory.po.pending,inventory.po.generated,inventory.po.partial,inventory.po.complete,inventory.po.purchases')->name('purchase-orders.show');
+        Route::get('/inward-stock', [MrnController::class, 'index'])->middleware('permission:inventory.po.mrn')->name('mrn.index');
+        Route::post('/inward-stock', [MrnController::class, 'store'])->middleware('permission:inventory.po.mrn')->name('mrn.store');
+        Route::get('/inward-stock/product-wise', [MrnController::class, 'productWise'])->middleware('permission:inventory.po.mrn_product_wise')->name('mrn.product-wise');
+        Route::get('/inward-stock/vendor/{vendor}/open-purchase-orders', [MrnController::class, 'vendorOpenPurchaseOrders'])->middleware('permission:inventory.po.mrn')->name('mrn.vendor-open-purchase-orders');
+        Route::get('/inward-stock/{mrn}', [MrnController::class, 'show'])->middleware('permission:inventory.po.mrn,inventory.po.mrn_product_wise')->name('mrn.show');
+        Route::get('/purchase-returns', [PurchaseReturnController::class, 'index'])->middleware('permission:inventory.purchase_return.challan')->name('purchase-returns.index');
+        Route::get('/purchase-returns/create', [PurchaseReturnController::class, 'create'])->middleware('permission:inventory.purchase_return.add')->name('purchase-returns.create');
+        Route::post('/purchase-returns', [PurchaseReturnController::class, 'store'])->middleware('permission:inventory.purchase_return.add')->name('purchase-returns.store');
+        Route::get('/purchase-returns/vendor/{vendor}/mrns', [PurchaseReturnController::class, 'vendorMrns'])->middleware('permission:inventory.purchase_return.add')->name('purchase-returns.vendor-mrns');
+        Route::get('/purchase-returns/mrn/{mrn}/returnable-items', [PurchaseReturnController::class, 'mrnReturnableItems'])->middleware('permission:inventory.purchase_return.add')->name('purchase-returns.mrn-returnable-items');
+        Route::get('/purchase-returns/{purchaseReturn}', [PurchaseReturnController::class, 'show'])->middleware('permission:inventory.purchase_return.challan')->name('purchase-returns.show');
         Route::get('/team', [ErpModuleController::class, 'team'])->middleware('permission:team.view')->name('team');
         Route::get('/permissions', [ErpModuleController::class, 'permissions'])->middleware('permission:roles.view,permissions.view')->name('permissions');
         Route::get('/rbac', [RbacController::class, 'index'])->middleware('permission:users.view,roles.view,permissions.view')->name('rbac.index');
@@ -115,6 +148,8 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::post('/support/{supportTicket}/action', [SupportTicketController::class, 'action'])->middleware('permission:support.view')->name('support.action');
     Route::get('/masters/lead-statuses', [LeadStatusMasterController::class, 'index'])->middleware('permission:masters.lead_statuses')->name('masters.lead-statuses.index');
     Route::post('/masters/lead-statuses', [LeadStatusMasterController::class, 'store'])->middleware('permission:masters.lead_statuses')->name('masters.lead-statuses.store');
+    Route::get('/masters/company-settings', [CompanySettingsController::class, 'edit'])->middleware('permission:masters.company_settings')->name('masters.company-settings.edit');
+    Route::put('/masters/company-settings', [CompanySettingsController::class, 'update'])->middleware('permission:masters.company_settings')->name('masters.company-settings.update');
     Route::get('/orders', [OrderController::class, 'index'])->name('orders');
     Route::get('/sales/confirmed-orders', [OrderController::class, 'segment'])->defaults('segment', 'confirmed-orders')->name('sales.confirmed-orders');
     Route::get('/sales/abandoned-orders', [OrderController::class, 'segment'])->defaults('segment', 'abandoned-orders')->name('sales.abandoned-orders');
@@ -155,10 +190,10 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     $placeholderRoutes = [
         'coordinator', 'vp', 'saleManager', 'staff', 'designations', 'settings',
         'officeTeams', 'clients', 'dealer-category', 'dealers', 'partner-types', 'business-category', 'department',
-        'property-stage', 'source', 'property-category', 'property-sub-category', 'leadStatus', 'vendor',
+        'property-stage', 'source', 'property-category', 'property-sub-category', 'leadStatus',
         'amc-package', 'type-of-service', 'service-checklist', 'vehicle-master', 'product-category',
-        'product-sub-category', 'product-uom', 'bom-products', 'generate-po', 'inward-stock',
-        'inward-report', 'leads-by-status', 'quotes', 'view-quotes', 'view-requested-pi', 'view-generated-pi',
+        'product-sub-category', 'product-uom', 'bom-products',
+        'leads-by-status', 'quotes', 'view-quotes', 'view-requested-pi', 'view-generated-pi',
         'createOrder', 'sale-return', 'service-requests', 'service-add', 'complaints', 'expense',
         'current-stock', 'defective-stock', 'inventory-transfer', 'inventory-challans', 'attendance.map',
         'warehouse', 'service-category',

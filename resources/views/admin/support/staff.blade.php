@@ -50,7 +50,7 @@
                                         </button>
                                     </form>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editStaffModal{{ $profile->id }}">Edit</button>
-                                    <form method="POST" action="{{ route('support.staff.action', $profile) }}" class="d-inline" onsubmit="return confirm('Remove this support staff member?');">
+                                    <form method="POST" action="{{ route('support.staff.action', $profile) }}" class="d-inline" data-confirm="Remove this support staff member?">
                                         @csrf
                                         <input type="hidden" name="action" value="remove">
                                         <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>

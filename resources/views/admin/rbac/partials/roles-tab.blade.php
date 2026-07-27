@@ -57,7 +57,7 @@
                                         @endif
                                         @if (user_can('roles.delete') && ! $role->is_system)
                                             <li>
-                                                <form method="POST" action="{{ route('erp.rbac.roles.destroy', $role) }}" onsubmit="return confirm('Remove role {{ $role->label }}? Reassign its users first.');">
+                                                <form method="POST" action="{{ route('erp.rbac.roles.destroy', $role) }}" data-confirm="Remove role {{ $role->label }}? Reassign its users first.">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button class="dropdown-item text-danger" type="submit">

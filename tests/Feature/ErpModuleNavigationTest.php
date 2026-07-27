@@ -65,6 +65,44 @@ class ErpModuleNavigationTest extends TestCase
             ->assertSee('CUSTOM_GATEWAY_API_KEY');
     }
 
+    public function test_admin_can_update_company_settings_for_challans(): void
+    {
+        $user = $this->crmAdminUser();
+
+        $this->actingAs($user)
+            ->get(route('masters.company-settings.edit'))
+            ->assertOk()
+            ->assertSee('Company Setting')
+            ->assertSee('Save Company Setting');
+
+        $this->actingAs($user)
+            ->put(route('masters.company-settings.update'), [
+                'name' => 'Hitayu Holistic Healthcare',
+                'phone' => '9876543210',
+                'email' => 'accounts@hitayu.test',
+                'website' => 'hitayu.test',
+                'gst_number' => '27ABCDE1234F1Z5',
+                'address' => 'Main Wellness Market',
+                'city' => 'Mumbai',
+                'state' => 'Maharashtra',
+                'pincode' => '400001',
+                'country' => 'India',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('settings', [
+            'group' => 'company',
+            'key' => 'profile',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('shopify.dashboard'))
+            ->assertOk()
+            ->assertSee('Company Setting')
+            ->assertSee(route('masters.company-settings.edit'), false);
+    }
+
     public function test_product_master_lists_synced_shopify_products(): void
     {
         $user = $this->crmAdminUser();
@@ -84,8 +122,8 @@ class ErpModuleNavigationTest extends TestCase
             'sku' => 'BRAIN-CARE-1',
             'name' => 'Default Title',
             'price' => 499,
+            'total_stock' => 8,
             'meta' => [
-                'quantity_available' => 8,
                 'price' => ['currencyCode' => 'INR'],
             ],
         ]);
