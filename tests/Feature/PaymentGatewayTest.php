@@ -22,6 +22,7 @@ use App\Services\IvrCallService;
 use App\Services\NotificationService;
 use App\Services\OrderActionService;
 use App\Services\PaymentGatewayService;
+use App\Services\PaymentService;
 use App\Services\ShiprocketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -32,6 +33,17 @@ use Tests\TestCase;
 class PaymentGatewayTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_payment_links_expire_after_three_hours(): void
+    {
+        $this->travelTo('2026-07-27 10:00:00');
+
+        $order = Order::factory()->create(['grand_total' => 499.00]);
+
+        $paymentLink = app(PaymentService::class)->createPaymentLink($order, 'payu', route('payu.checkout', $order));
+
+        $this->assertSame('2026-07-27 13:00:00', $paymentLink->expires_at?->format('Y-m-d H:i:s'));
+    }
 
     public function test_cashfree_payment_link_creates_provider_order(): void
     {

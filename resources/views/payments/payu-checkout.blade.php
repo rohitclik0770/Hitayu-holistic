@@ -40,7 +40,7 @@
                             </div>
                         @elseif ($isExpired ?? false)
                             <h6 class="mb-2 text-danger">Payment link expired</h6>
-                            <p class="text-muted mb-0">This payment link was valid for 1 hour. Please contact support for a fresh link.</p>
+                            <p class="text-muted mb-0">This payment link was valid for 3 hours. Please contact support for a fresh link.</p>
                         @elseif (! ($canOpenForPayment ?? true))
                             <h6 class="mb-2 text-danger">Payment link not available</h6>
                             <p class="text-muted mb-0">This link is {{ strtolower($paymentLink->statusLabel()) }} and can only be opened while payment is pending.</p>
