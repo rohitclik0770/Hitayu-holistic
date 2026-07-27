@@ -77,25 +77,8 @@ class IvrCallingController extends Controller
             'actions.user',
         ]);
 
-        if ($filters['status'] !== 'handled') {
-            // Normalize phone formatting by removing +, spaces and dashes, then
-            // group by the last 10 digits so different formats of the same number
-            // are treated as the same customer number.
-            $latestIds = (clone $baseQuery)
-                ->orderByRaw('COALESCE(started_at, created_at) DESC')
-                ->orderByDesc('id')
-                ->get(['id', 'customer_number'])
-                ->unique(function (IvrCall $call): string {
-                    $normalized = preg_replace('/\D/', '', (string) $call->customer_number) ?? '';
-                    $last10 = substr($normalized, -10);
-
-                    return $last10 !== '' ? $last10 : 'call-'.$call->id;
-                })
-                ->pluck('id')
-                ->all();
-
-            $callsQuery->whereIn('id', $latestIds ?: ['0']);
-        }
+        $latestIds = $queueFilter->latestVisibleCallIds($baseQuery, $filters['status']);
+        $callsQuery->whereIn('id', $latestIds ?: ['0']);
 
         $calls = $callsQuery
             ->orderByRaw('COALESCE(started_at, created_at) DESC')

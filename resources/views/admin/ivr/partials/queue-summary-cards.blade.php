@@ -10,6 +10,7 @@
         ['Paid Partially', $summary['paid_partially'] ?? 0, 'Partially paid orders', 'ti ti-wallet', 'bg-info'],
         ['Payment Link generated', $summary['payment_link_generated'] ?? 0, 'Pay now / partial', 'ti ti-credit-card', 'bg-primary'],
         ['Follow up', $summary['follow_up'] ?? 0, 'Follow-up actions', 'ti ti-calendar-time', 'bg-secondary'],
+        ['Action Taken', $summary['action_taken'] ?? 0, 'Handled or saved outcomes', 'ti ti-clipboard-check', 'bg-primary'],
         ['Cancelled', $summary['cancelled'] ?? 0, 'Cancelled calls', 'ti ti-circle-x', 'bg-danger'],
         ['Executives', $summary['available_executives'] ?? 0, 'Available now', 'ti ti-user-check', 'bg-teal'],
     ];

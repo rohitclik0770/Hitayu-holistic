@@ -38,6 +38,7 @@ class IvrCallQueueFilterService
             'pay_later',
             'payment_link_generated',
             'follow_up',
+            'action_taken',
             'cancelled',
         ];
 
@@ -63,6 +64,7 @@ class IvrCallQueueFilterService
             // Calls classified as support interactions belong exclusively in
             // Support Tickets, not in the sales IVR calling queue or its counts.
             ->whereDoesntHave('supportTicket')
+            ->where(fn (Builder $query): Builder => $this->excludeResolvedDuplicateMissedCalls($query))
             ->when(! $hasSearch && ! $staffDataScope->canViewAll(Auth::user()), fn (Builder $query): Builder => $query->whereIn('assigned_to', $visibleUserIds))
             ->when($filters['assigned_to'] !== '' && $visibleUserIds->contains((int) $filters['assigned_to']), fn (Builder $query): Builder => $query->where('assigned_to', (int) $filters['assigned_to']))
             ->when($filters['status'] === 'follow_up' && ($filters['date_from'] !== '' || $filters['date_to'] !== ''), fn (Builder $query): Builder => $this->applyFollowUpDateFilter($query, $filters))
@@ -70,6 +72,94 @@ class IvrCallQueueFilterService
             ->when($filters['status'] !== 'follow_up' && $filters['date_to'] !== '', fn (Builder $query): Builder => $query->whereDate('started_at', '<=', $filters['date_to']))
             ->when($filters['status'] !== '', fn (Builder $query): Builder => $this->applyCallStatusFilter($query, $filters['status']))
             ->when(($filters['search'] ?? '') !== '', fn (Builder $query): Builder => $this->applySearchFilter($query, $filters['search']));
+    }
+
+    /**
+     * @param  Builder<IvrCall>  $query
+     * @return list<int>
+     */
+    public function latestVisibleCallIds(Builder $query, string $status): array
+    {
+        if ($status === 'handled') {
+            return (clone $query)
+                ->pluck('ivr_calls.id')
+                ->map(fn (mixed $id): int => (int) $id)
+                ->all();
+        }
+
+        return (clone $query)
+            ->orderByRaw('COALESCE(started_at, created_at) DESC')
+            ->orderByDesc('id')
+            ->get(['id', 'customer_number'])
+            ->unique(fn (IvrCall $call): string => $this->customerGroupKey($call))
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+    }
+
+    /**
+     * @param  array{status: string, assigned_to: string, date_from: string, date_to: string, search?: string}  $filters
+     */
+    private function visibleCallCountForStatus(array $filters, string $status, StaffDataScopeService $staffDataScope): int
+    {
+        $query = $this->filteredCallsQuery(array_merge($filters, ['status' => $status]), $staffDataScope);
+
+        return count($this->latestVisibleCallIds($query, $status));
+    }
+
+    private function customerGroupKey(IvrCall $call): string
+    {
+        $normalized = preg_replace('/\D/', '', (string) $call->customer_number) ?? '';
+        $last10 = substr($normalized, -10);
+
+        return $last10 !== '' ? $last10 : 'call-'.$call->id;
+    }
+
+    /**
+     * @param  Builder<IvrCall>  $query
+     * @return Builder<IvrCall>
+     */
+    private function excludeResolvedDuplicateMissedCalls(Builder $query): Builder
+    {
+        $currentPhone = $this->normalizedPhoneSql('ivr_calls.customer_number');
+        $resolvedPhone = $this->normalizedPhoneSql('resolved_calls.customer_number');
+
+        return $query->where(function (Builder $query) use ($currentPhone, $resolvedPhone): void {
+            $query
+                ->whereNull('ivr_calls.status')
+                ->orWhereNotIn('ivr_calls.status', $this->missedCallStatuses())
+                ->orWhereNotNull('ivr_calls.handled_at')
+                ->orWhereExists(function ($action): void {
+                    $action
+                        ->selectRaw('1')
+                        ->from('ivr_call_actions as current_actions')
+                        ->whereColumn('current_actions.ivr_call_id', 'ivr_calls.id');
+                })
+                ->orWhereRaw("{$currentPhone} = ''")
+                ->orWhereNotExists(function ($resolved) use ($currentPhone, $resolvedPhone): void {
+                    $resolved
+                        ->selectRaw('1')
+                        ->from('ivr_calls as resolved_calls')
+                        ->whereColumn('resolved_calls.id', '<>', 'ivr_calls.id')
+                        ->whereRaw("{$resolvedPhone} = {$currentPhone}")
+                        ->where(function ($resolved): void {
+                            $resolved
+                                ->whereNotNull('resolved_calls.handled_at')
+                                ->orWhereExists(function ($action): void {
+                                    $action
+                                        ->selectRaw('1')
+                                        ->from('ivr_call_actions as resolved_actions')
+                                        ->whereColumn('resolved_actions.ivr_call_id', 'resolved_calls.id')
+                                        ->where('resolved_actions.action', 'follow_up');
+                                });
+                        });
+                });
+        });
+    }
+
+    private function normalizedPhoneSql(string $column): string
+    {
+        return "SUBSTR(REPLACE(REPLACE(REPLACE(COALESCE({$column}, ''), '+', ''), '-', ''), ' ', ''), -10)";
     }
 
     /**
@@ -129,8 +219,14 @@ class IvrCallQueueFilterService
     {
         return match ($status) {
             'assigned_calls' => $query->whereNotNull('assigned_to')->whereNull('handled_at'),
-            'missed' => $query->whereIn('status', $this->missedCallStatuses()),
-            'answered' => $query->whereIn('status', $this->answeredCallStatuses()),
+            'missed' => $query
+                ->whereIn('status', $this->missedCallStatuses())
+                ->whereNull('handled_at')
+                ->whereDoesntHave('actions'),
+            'answered' => $query
+                ->whereIn('status', $this->answeredCallStatuses())
+                ->whereNull('handled_at')
+                ->whereDoesntHave('actions'),
             'payment_pending' => $query->whereHas('order', fn (Builder $order): Builder => $order->where('payment_status', PaymentStatus::Pending->value)),
             'payment_done' => $query->whereHas('order', fn (Builder $order): Builder => $order->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])),
             'paid_partially' => $query->whereHas('order', function (Builder $q): Builder {
@@ -140,12 +236,13 @@ class IvrCallQueueFilterService
             'pay_later' => $query->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'pay_later')),
             'payment_link_generated' => $query->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', ['pay_now', 'partial_payment'])->whereNotNull('payment_link_id')),
             'follow_up' => $query->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'follow_up')),
+            'action_taken' => $this->applyActionTakenFilter($query),
             'cancelled' => $query->where(function (Builder $query): void {
                 $query
                     ->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'cancel'))
                     ->orWhereHas('order', fn (Builder $order): Builder => $order->where('status', OrderStatus::Cancelled->value));
             }),
-            'handled' => $query->whereNotNull('handled_at'),
+            'handled' => $this->applyActionTakenFilter($query),
             'history' => $query->where(function (Builder $query): Builder {
                 return $query->whereNotNull('assigned_to')
                     ->orWhereNotNull('handled_at')
@@ -154,6 +251,19 @@ class IvrCallQueueFilterService
             }),
             default => $query,
         };
+    }
+
+    /**
+     * @param  Builder<IvrCall>  $query
+     * @return Builder<IvrCall>
+     */
+    private function applyActionTakenFilter(Builder $query): Builder
+    {
+        return $query->where(function (Builder $query): void {
+            $query
+                ->whereNotNull('handled_at')
+                ->orWhereHas('actions');
+        });
     }
 
     /**
@@ -192,15 +302,16 @@ class IvrCallQueueFilterService
         // bucket and make most cards read 0) while still respecting executive/date filters.
         $calls = $this->filteredCallsQuery(['status' => ''] + $filters, $staffDataScope);
         $followUpCalls = $this->filteredCallsQuery(array_merge($filters, ['status' => 'follow_up']), $staffDataScope);
+        $actionTakenCalls = $this->filteredCallsQuery(array_merge($filters, ['status' => 'action_taken']), $staffDataScope);
         $actionCount = fn (array|string $actions): int => (clone $calls)
             ->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', (array) $actions))
             ->count();
 
         return [
             'assigned_calls' => (clone $calls)->whereNotNull('assigned_to')->whereNull('handled_at')->count(),
-            'missed' => (clone $calls)->whereIn('status', $this->missedCallStatuses())->count(),
-            'answered' => (clone $calls)->whereIn('status', $this->answeredCallStatuses())->count(),
-            'handled' => (clone $calls)->whereNotNull('handled_at')->count(),
+            'missed' => $this->visibleCallCountForStatus($filters, 'missed', $staffDataScope),
+            'answered' => $this->visibleCallCountForStatus($filters, 'answered', $staffDataScope),
+            'handled' => $this->visibleCallCountForStatus($filters, 'handled', $staffDataScope),
             'history' => (clone $calls)->where(function (Builder $query): void {
                 $query->whereNotNull('assigned_to')
                     ->orWhereNotNull('handled_at')
@@ -214,7 +325,8 @@ class IvrCallQueueFilterService
                 ->whereRaw('(SELECT IFNULL(SUM(amount), 0) FROM payments WHERE payments.order_id = orders.id) < orders.grand_total')
             )->count(),
             'payment_link_generated' => (clone $calls)->whereHas('actions', fn (Builder $action): Builder => $action->whereIn('action', ['pay_now', 'partial_payment'])->whereNotNull('payment_link_id'))->count(),
-            'follow_up' => (clone $followUpCalls)->count(),
+            'follow_up' => count($this->latestVisibleCallIds($followUpCalls, 'follow_up')),
+            'action_taken' => count($this->latestVisibleCallIds($actionTakenCalls, 'action_taken')),
             'cancelled' => (clone $calls)->where(function (Builder $query): void {
                 $query
                     ->whereHas('actions', fn (Builder $action): Builder => $action->where('action', 'cancel'))

@@ -17,6 +17,7 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Tests\TestCase;
 
 class ChannelDashboardTest extends TestCase
@@ -652,6 +653,247 @@ class ChannelDashboardTest extends TestCase
             ->json('summary');
 
         $this->assertSame(1, $summary['not_handled']);
+    }
+
+    public function test_duplicate_missed_calls_are_hidden_after_any_executive_sets_follow_up(): void
+    {
+        $user = $this->crmAdminUser();
+        $firstExecutive = User::factory()->create(['name' => 'First Followup Executive']);
+        $secondExecutive = User::factory()->create(['name' => 'Second Missed Executive']);
+        $customerNumber = '+91 98102 44068';
+
+        IvrCall::create([
+            'call_reference' => 'CALL-MISSED-FIRST-EXECUTIVE',
+            'status' => 'missed',
+            'assigned_to' => $firstExecutive->id,
+            'customer_number' => $customerNumber,
+            'started_at' => now()->subMinutes(3),
+        ]);
+        IvrCall::create([
+            'call_reference' => 'CALL-MISSED-SECOND-EXECUTIVE',
+            'status' => 'missed',
+            'assigned_to' => $secondExecutive->id,
+            'customer_number' => '9810244068',
+            'started_at' => now()->subMinutes(2),
+        ]);
+        $followUpCall = IvrCall::create([
+            'call_reference' => 'CALL-FOLLOW-UP-WINNER',
+            'status' => 'answered',
+            'assigned_to' => $firstExecutive->id,
+            'customer_number' => '09810244068',
+            'started_at' => now()->subMinutes(5),
+        ]);
+        IvrCallAction::create([
+            'ivr_call_id' => $followUpCall->id,
+            'user_id' => $firstExecutive->id,
+            'action' => 'follow_up',
+            'followup_at' => now()->addHour(),
+            'remarks' => 'Customer follow-up captured by first executive.',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'))
+            ->assertOk()
+            ->assertSee('CALL-FOLLOW-UP-WINNER')
+            ->assertDontSee('CALL-MISSED-FIRST-EXECUTIVE')
+            ->assertDontSee('CALL-MISSED-SECOND-EXECUTIVE');
+
+        $summary = $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->json('summary');
+
+        $this->assertSame(0, $summary['missed']);
+        $this->assertSame(1, $summary['follow_up']);
+    }
+
+    public function test_action_taken_tab_shows_missed_and_answered_calls_with_saved_actions(): void
+    {
+        $user = $this->crmAdminUser();
+
+        $missedWithAction = IvrCall::create([
+            'call_reference' => 'CALL-MISSED-ACTION-TAKEN',
+            'status' => 'missed',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919810244061',
+            'handled_at' => now(),
+            'started_at' => now()->subMinutes(3),
+        ]);
+        IvrCallAction::create([
+            'ivr_call_id' => $missedWithAction->id,
+            'user_id' => $user->id,
+            'action' => 'pay_later',
+            'remarks' => 'Missed call outcome saved.',
+        ]);
+
+        $answeredWithAction = IvrCall::create([
+            'call_reference' => 'CALL-ANSWERED-ACTION-TAKEN',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919810244062',
+            'handled_at' => now(),
+            'started_at' => now()->subMinutes(2),
+        ]);
+        IvrCallAction::create([
+            'ivr_call_id' => $answeredWithAction->id,
+            'user_id' => $user->id,
+            'action' => 'follow_up',
+            'followup_at' => now()->addDay(),
+            'remarks' => 'Answered call follow-up saved.',
+        ]);
+
+        IvrCall::create([
+            'call_reference' => 'CALL-MISSED-NO-ACTION',
+            'status' => 'missed',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919810244063',
+            'started_at' => now()->subMinute(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue', ['status' => 'action_taken']))
+            ->assertOk()
+            ->assertSee('Action Taken')
+            ->assertSee('CALL-MISSED-ACTION-TAKEN')
+            ->assertSee('CALL-ANSWERED-ACTION-TAKEN')
+            ->assertDontSee('CALL-MISSED-NO-ACTION');
+
+        $summary = $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->json('summary');
+
+        $this->assertSame(2, $summary['action_taken']);
+    }
+
+    public function test_action_taken_count_matches_deduplicated_listing_rows(): void
+    {
+        $user = $this->crmAdminUser();
+        $olderCall = IvrCall::create([
+            'call_reference' => 'CALL-ACTION-OLDER-SAME-CUSTOMER',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'customer_number' => '+91 98102 44066',
+            'handled_at' => now(),
+            'started_at' => now()->subMinutes(5),
+        ]);
+        $latestCall = IvrCall::create([
+            'call_reference' => 'CALL-ACTION-LATEST-SAME-CUSTOMER',
+            'status' => 'missed',
+            'assigned_to' => $user->id,
+            'customer_number' => '9810244066',
+            'handled_at' => now(),
+            'started_at' => now()->subMinute(),
+        ]);
+
+        foreach ([$olderCall, $latestCall] as $call) {
+            IvrCallAction::create([
+                'ivr_call_id' => $call->id,
+                'user_id' => $user->id,
+                'action' => 'pay_later',
+                'remarks' => 'Action saved.',
+            ]);
+        }
+
+        $this->actingAs($user);
+        $queueFilter = app(\App\Services\IvrCallQueueFilterService::class);
+        $staffScope = app(\App\Services\StaffDataScopeService::class);
+        $filters = $queueFilter->filters(Request::create(route('ecommerce.calling-queue'), 'GET'));
+        $query = $queueFilter->filteredCallsQuery(array_merge($filters, ['status' => 'action_taken']), $staffScope);
+
+        $this->assertSame([$latestCall->id], $queueFilter->latestVisibleCallIds($query, 'action_taken'));
+    }
+
+    public function test_answered_tab_only_shows_answered_calls_without_saved_actions(): void
+    {
+        $user = $this->crmAdminUser();
+        $freshAnswered = IvrCall::create([
+            'call_reference' => 'CALL-ANSWERED-NO-ACTION',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919810244064',
+            'started_at' => now()->subMinutes(2),
+        ]);
+        $handledAnswered = IvrCall::create([
+            'call_reference' => 'CALL-ANSWERED-WITH-ACTION',
+            'status' => 'answered',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919810244065',
+            'handled_at' => now(),
+            'started_at' => now()->subMinute(),
+        ]);
+        IvrCallAction::create([
+            'ivr_call_id' => $handledAnswered->id,
+            'user_id' => $user->id,
+            'action' => 'pay_later',
+            'remarks' => 'Action saved.',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue', ['status' => 'answered']))
+            ->assertOk()
+            ->assertSee($freshAnswered->call_reference)
+            ->assertDontSee($handledAnswered->call_reference);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue', ['status' => 'handled']))
+            ->assertOk()
+            ->assertSee($handledAnswered->call_reference)
+            ->assertDontSee($freshAnswered->call_reference);
+
+        $summary = $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->json('summary');
+
+        $this->assertSame(1, $summary['answered']);
+        $this->assertSame(1, $summary['handled']);
+    }
+
+    public function test_missed_tab_excludes_missed_calls_after_action_is_taken(): void
+    {
+        $user = $this->crmAdminUser();
+        $freshMissed = IvrCall::create([
+            'call_reference' => 'CALL-MISSED-NO-OUTCOME',
+            'status' => 'missed',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919810244066',
+            'started_at' => now()->subMinutes(2),
+        ]);
+        $handledMissed = IvrCall::create([
+            'call_reference' => 'CALL-MISSED-WITH-OUTCOME',
+            'status' => 'missed',
+            'assigned_to' => $user->id,
+            'customer_number' => '+919810244067',
+            'handled_at' => now(),
+            'started_at' => now()->subMinute(),
+        ]);
+        IvrCallAction::create([
+            'ivr_call_id' => $handledMissed->id,
+            'user_id' => $user->id,
+            'action' => 'pay_later',
+            'remarks' => 'Missed call handled.',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue', ['status' => 'missed']))
+            ->assertOk()
+            ->assertSee($freshMissed->call_reference)
+            ->assertDontSee($handledMissed->call_reference);
+
+        $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue', ['status' => 'handled']))
+            ->assertOk()
+            ->assertSee($handledMissed->call_reference)
+            ->assertDontSee($freshMissed->call_reference);
+
+        $summary = $this->actingAs($user)
+            ->get(route('ecommerce.calling-queue'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->json('summary');
+
+        $this->assertSame(1, $summary['missed']);
+        $this->assertSame(1, $summary['handled']);
     }
 
     public function test_ivr_executive_can_search_customer_globally_across_assignments(): void

@@ -756,7 +756,7 @@
 
         .ivr-workspace-switcher {
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 12px;
             margin-bottom: 14px;
         }
@@ -829,7 +829,13 @@
             line-height: 1;
         }
 
-        @media (max-width: 991.98px) {
+        @media (max-width: 1199.98px) {
+            .ivr-workspace-switcher {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 767.98px) {
             .ivr-workspace-switcher {
                 grid-template-columns: 1fr;
             }
@@ -1846,6 +1852,14 @@
                 'color' => '#0f766e',
                 'count' => $workspaceSummary['follow_up'] ?? 0,
             ],
+            [
+                'status' => 'action_taken',
+                'label' => 'Action Taken',
+                'hint' => 'Missed or answered calls with saved outcomes',
+                'icon' => 'ti ti-clipboard-check',
+                'color' => '#2563eb',
+                'count' => $workspaceSummary['action_taken'] ?? 0,
+            ],
         ];
     @endphp
     <div class="ivr-workspace-switcher" aria-label="Calls workspace">
@@ -1905,6 +1919,7 @@
                         <option value="paid_partially" @selected($filters['status'] === 'paid_partially')>Paid Partially</option>
                         <option value="payment_link_generated" @selected($filters['status'] === 'payment_link_generated')>Payment Link generated</option>
                         <option value="follow_up" @selected($filters['status'] === 'follow_up')>Follow up</option>
+                        <option value="action_taken" @selected($filters['status'] === 'action_taken')>Action Taken</option>
                         <option value="cancelled" @selected($filters['status'] === 'cancelled')>Cancelled</option>
                     </select>
                 </div>
