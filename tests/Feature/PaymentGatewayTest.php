@@ -27,6 +27,7 @@ use App\Services\ShiprocketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -42,7 +43,7 @@ class PaymentGatewayTest extends TestCase
 
         $paymentLink = app(PaymentService::class)->createPaymentLink($order, 'payu', route('payu.checkout', $order));
 
-        $this->assertSame('2026-07-27 13:00:00', $paymentLink->expires_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-07-27 13:00:00', Carbon::parse((string) $paymentLink->expires_at)->toDateTimeString());
     }
 
     public function test_cashfree_payment_link_creates_provider_order(): void
