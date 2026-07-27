@@ -15,6 +15,8 @@ use App\Models\Role;
 use App\Models\SupportStaff;
 use App\Models\SupportTicket;
 use App\Models\User;
+use App\Services\IvrCallQueueFilterService;
+use App\Services\StaffDataScopeService;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -796,8 +798,8 @@ class ChannelDashboardTest extends TestCase
         }
 
         $this->actingAs($user);
-        $queueFilter = app(\App\Services\IvrCallQueueFilterService::class);
-        $staffScope = app(\App\Services\StaffDataScopeService::class);
+        $queueFilter = app(IvrCallQueueFilterService::class);
+        $staffScope = app(StaffDataScopeService::class);
         $filters = $queueFilter->filters(Request::create(route('ecommerce.calling-queue'), 'GET'));
         $query = $queueFilter->filteredCallsQuery(array_merge($filters, ['status' => 'action_taken']), $staffScope);
 
