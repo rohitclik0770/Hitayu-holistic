@@ -1,6 +1,7 @@
 stages:
   - quality
   - deploy
+  - maintenance
 
 quality_checks:
   stage: quality
@@ -11,8 +12,8 @@ quality_checks:
     - composer analyse
     - vendor/bin/pint --test
 
-  only:
-    - master
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master" && $CI_PIPELINE_SOURCE != "schedule"'
 
 deploy_production:
   stage: deploy
@@ -28,5 +29,22 @@ deploy_production:
     - chmod 700 ~/.ssh
     - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd /home/u778473432/domains/clikzopdevp.com/public_html/hitayu && git pull origin master && rm -f bootstrap/cache/packages.php bootstrap/cache/services.php bootstrap/cache/config.php bootstrap/cache/routes-v7.php bootstrap/cache/events.php && composer install --no-dev --optimize-autoloader && php artisan migrate && php artisan db:seed && php artisan queue:restart && php artisan route:cache && php artisan optimize:clear && php artisan optimize"
 
-  only:
-    - master
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "master" && $CI_PIPELINE_SOURCE != "schedule"'
+
+payu_verify_links:
+  stage: maintenance
+  image: alpine:latest
+
+  before_script:
+    - apk add --no-cache openssh-client
+
+  script:
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd /home/u778473432/domains/clikzopdevp.com/public_html/hitayu && php artisan payu:verify-links --limit=200 --batch=20 --commit"
+
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TASK == "payu_verify_links"'

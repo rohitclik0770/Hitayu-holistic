@@ -462,3 +462,4 @@ Schedule::command('shopify:sync-orders')->everyFifteenMinutes()->withoutOverlapp
 Schedule::command('shopify:sync-abandoned-checkouts')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('shopify:sync-customers')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('shiprocket:sync-tracking')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('payu:verify-links --limit=200 --batch=20 --commit')->everyFiveMinutes()->withoutOverlapping();
