@@ -60,7 +60,7 @@
                     </thead>
                     <tbody>
                         @php $sno = 1; @endphp
-                        @forelse ($vendors as $vendor)
+                        @foreach ($vendors as $vendor)
                             <tr>
                                 <td>{{ $sno++ }}</td>
                                 <td class="fw-semibold">{{ $vendor->company_name ?: '-' }}</td>
@@ -101,11 +101,7 @@
                                     @endif
                                 </td>
                             </tr>
-                        @empty
-                            <tr>
-                                <td colspan="13" class="text-center text-muted py-4">No vendors added yet.</td>
-                            </tr>
-                        @endforelse
+                        @endforeach
                     </tbody>
                 </table>
             </div>
