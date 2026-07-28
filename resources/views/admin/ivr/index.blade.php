@@ -2326,6 +2326,13 @@
                                                             $recentOrderTotal = (float) $recentOrder->grand_total;
                                                             $recentBalanceAmount = max(0, $recentOrderTotal - $recentPaidAmount);
                                                             $isRecentPartialPaid = $recentPaidAmount > 0 && $recentBalanceAmount > 0;
+                                                            $recentPaymentBadge = match (true) {
+                                                                $isRecentPartialPaid => ['Partially Paid', 'info'],
+                                                                $recentPaidAmount > 0 => ['Payment Done', 'success'],
+                                                                $recentPaymentLink !== null => [$recentPaymentLink->statusLabel(), $recentPaymentLink->statusClass()],
+                                                                $recentPayment !== null => [str($recentPaymentStatus)->replace('_', ' ')->title()->toString(), 'success'],
+                                                                default => ['Payment Pending', 'warning text-dark'],
+                                                            };
                                                             $canOpenRecentPaymentLink = $recentPaymentLink?->canOpenForPayment() ?? false;
                                                             $paymentDetailsCollapseId = 'recentPaymentDetails'.$call->id.'_'.$recentOrder->id;
                                                             $canVerifyRecentPayuPayment = $recentPaymentLink
@@ -2404,11 +2411,7 @@
                                                                                 {{ $recentPaymentLink ? 'Link generated '.$recentPaymentLink->created_at?->format('d M Y, h:i A') : 'Gateway payment recorded' }}
                                                                             </div>
                                                                         </div>
-                                                                        @if ($recentPaymentLink)
-                                                                            <span class="badge bg-{{ $recentPaymentLink->statusClass() }}">{{ $recentPaymentLink->statusLabel() }}</span>
-                                                                    @elseif ($recentPayment)
-                                                                        <span class="badge bg-success">{{ str($recentPaymentStatus)->replace('_', ' ')->title() }}</span>
-                                                                    @endif
+                                                                        <span class="badge bg-{{ $recentPaymentBadge[1] }}">{{ $recentPaymentBadge[0] }}</span>
                                                                 </div>
                                                                     <div class="ivr-order-payment-info__summary">
                                                                         @if ($canOpenRecentPaymentLink)
