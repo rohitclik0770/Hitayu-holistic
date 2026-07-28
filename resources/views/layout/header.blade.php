@@ -856,6 +856,7 @@
                 'inventory.current_stock',
                 'inventory.warehouses',
                 'inventory.stock_ledger',
+                'inventory.stock_audit',
                 'inventory.transfer',
                 'inventory.challans',
                 'inventory.generate_po',
@@ -1598,6 +1599,7 @@
                                         <li><a href="{{ route('erp.inventory.index', 'current-stock') }}">Current Stock</a></li>
                                         <li><a href="{{ route('erp.inventory.index', 'warehouses') }}">Warehouses</a></li>
                                         <li><a href="{{ route('erp.inventory.index', 'stock-activity') }}">Stock Activity</a></li>
+                                        <li><a href="{{ route('erp.inventory.index', 'stock-audit') }}">Stock Audit</a></li>
                                     </ul>
                                 </li>
                                 @endif

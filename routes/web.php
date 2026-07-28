@@ -69,7 +69,10 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
             ->name('inventory.bootstrap-crm-stock.open');
         Route::post('/inventory/bootstrap-crm-stock', [InventoryController::class, 'bootstrapCrmStock'])->middleware('permission:inventory.manage,inventory.current_stock,inventory.stock_ledger')->name('inventory.bootstrap-crm-stock');
         Route::post('/inventory/sync-warehouses', [InventoryController::class, 'syncWarehouses'])->middleware('permission:inventory.manage,inventory.warehouses,inventory.current_stock,settings.integrations')->name('inventory.sync-warehouses');
-        Route::get('/inventory/{segment?}', [InventoryController::class, 'index'])->middleware('permission:dashboard.inventory,inventory.current_stock,inventory.stock_ledger,orders.view')->name('inventory.index');
+        Route::post('/inventory/stock-audits', [InventoryController::class, 'storeStockAudit'])->middleware('permission:inventory.stock_audit,inventory.manage')->name('inventory.stock-audits.store');
+        Route::put('/inventory/stock-audits/{stockAudit}', [InventoryController::class, 'updateStockAudit'])->middleware('permission:inventory.stock_audit,inventory.manage')->name('inventory.stock-audits.update');
+        Route::post('/inventory/stock-audits/{stockAudit}/complete', [InventoryController::class, 'completeStockAudit'])->middleware('permission:inventory.stock_audit,inventory.manage')->name('inventory.stock-audits.complete');
+        Route::get('/inventory/{segment?}', [InventoryController::class, 'index'])->middleware('permission:dashboard.inventory,inventory.current_stock,inventory.stock_ledger,inventory.stock_audit,orders.view')->name('inventory.index');
         Route::get('/payments', [ErpModuleController::class, 'payments'])->middleware('permission:payments.view')->name('payments');
         Route::get('/customers', CustomerController::class)->middleware('permission:customers.view,orders.view,leads.view')->name('customers');
         Route::get('/products', ProductMasterController::class)->middleware('permission:products.view,orders.view,settings.integrations')->name('products');

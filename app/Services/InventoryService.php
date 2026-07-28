@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\ProductVariant;
+use App\Models\StockAudit;
+use App\Models\StockAuditItem;
 use App\Models\StockLedger;
 use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
@@ -68,6 +70,9 @@ class InventoryService
             'stockLedgerRows' => $this->stockLedgerRows($filters),
             'stockLedgerSources' => $this->stockLedgerSources(),
             'warehouseRows' => $this->warehouseRows(),
+            'stockAuditRows' => $this->stockAuditRows(),
+            'activeStockAudit' => $this->activeStockAudit($request),
+            'activeStockAuditItems' => $this->activeStockAuditItems($request),
         ];
     }
 
@@ -149,6 +154,46 @@ class InventoryService
         return Warehouse::query()
             ->with(['stocks.variant.product'])
             ->orderBy('name')
+            ->get();
+    }
+
+    /**
+     * @return Collection<int, StockAudit>
+     */
+    private function stockAuditRows(): Collection
+    {
+        return StockAudit::query()
+            ->with(['warehouse', 'creator', 'completedBy'])
+            ->latest()
+            ->limit(20)
+            ->get();
+    }
+
+    private function activeStockAudit(Request $request): ?StockAudit
+    {
+        $auditId = (int) $request->integer('audit_id');
+
+        if ($auditId <= 0) {
+            return StockAudit::query()->with(['warehouse', 'creator', 'completedBy'])->latest()->first();
+        }
+
+        return StockAudit::query()->with(['warehouse', 'creator', 'completedBy'])->find($auditId);
+    }
+
+    /**
+     * @return Collection<int, StockAuditItem>
+     */
+    private function activeStockAuditItems(Request $request): Collection
+    {
+        $audit = $this->activeStockAudit($request);
+
+        if (! $audit instanceof StockAudit) {
+            return collect();
+        }
+
+        return $audit->items()
+            ->orderBy('product_name')
+            ->orderBy('variant_name')
             ->get();
     }
 }

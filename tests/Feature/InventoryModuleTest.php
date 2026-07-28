@@ -10,8 +10,10 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Role;
+use App\Models\StockAudit;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Models\WarehouseStock;
 use App\Services\InventoryStockService;
 use App\Services\OrderWorkflowService;
 use Database\Seeders\CrmPermissionSeeder;
@@ -223,6 +225,96 @@ class InventoryModuleTest extends TestCase
             'quantity_changed' => 1000,
             'movement_type' => 'credit',
             'source_channel' => 'CRM Bulk Stock',
+            'actor_type' => 'user',
+            'created_by' => $user->id,
+        ]);
+    }
+
+    public function test_stock_audit_can_count_and_post_warehouse_variances(): void
+    {
+        $user = $this->crmAdminUser();
+        $warehouse = Warehouse::create([
+            'name' => 'Main Warehouse',
+            'code' => 'MAIN',
+            'is_active' => true,
+        ]);
+        $product = Product::create([
+            'name' => 'Brainiac Care',
+            'sku' => 'BRAIN-CARE',
+            'status' => 'active',
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'sku' => 'BRAIN-CARE-1',
+            'name' => 'Default Title',
+            'price' => 499,
+            'total_stock' => 10,
+        ]);
+
+        WarehouseStock::create([
+            'warehouse_id' => $warehouse->id,
+            'product_variant_id' => $variant->id,
+            'quantity' => 10,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('erp.inventory.index', 'stock-audit'))
+            ->assertOk()
+            ->assertSee('New Stock Audit')
+            ->assertSee('Recent Audits');
+
+        $this->actingAs($user)
+            ->post(route('erp.inventory.stock-audits.store'), [
+                'warehouse_id' => $warehouse->id,
+                'notes' => 'Cycle count',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $audit = StockAudit::query()->latest()->firstOrFail();
+        $item = $audit->items()->firstOrFail();
+
+        $this->actingAs($user)
+            ->put(route('erp.inventory.stock-audits.update', $audit), [
+                'items' => [
+                    $item->id => [
+                        'counted_quantity' => 7,
+                        'remarks' => 'Short by three',
+                    ],
+                ],
+            ])
+            ->assertRedirect(route('erp.inventory.index', ['segment' => 'stock-audit', 'audit_id' => $audit->id]))
+            ->assertSessionHas('success');
+
+        $this->assertSame(-3, $item->refresh()->variance_quantity);
+
+        $this->actingAs($user)
+            ->post(route('erp.inventory.stock-audits.complete', $audit))
+            ->assertRedirect(route('erp.inventory.index', ['segment' => 'stock-audit', 'audit_id' => $audit->id]))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('stock_audits', [
+            'id' => $audit->id,
+            'status' => 'completed',
+            'system_quantity' => 10,
+            'counted_quantity' => 7,
+            'variance_quantity' => -3,
+            'completed_by' => $user->id,
+        ]);
+        $this->assertDatabaseHas('warehouse_stocks', [
+            'warehouse_id' => $warehouse->id,
+            'product_variant_id' => $variant->id,
+            'quantity' => 7,
+        ]);
+        $this->assertSame(7, $variant->refresh()->total_stock);
+        $this->assertDatabaseHas('stock_ledgers', [
+            'warehouse_id' => $warehouse->id,
+            'product_variant_id' => $variant->id,
+            'previous_stock' => 10,
+            'updated_stock' => 7,
+            'quantity_changed' => 3,
+            'movement_type' => 'debit',
+            'source_channel' => 'Stock Audit',
             'actor_type' => 'user',
             'created_by' => $user->id,
         ]);

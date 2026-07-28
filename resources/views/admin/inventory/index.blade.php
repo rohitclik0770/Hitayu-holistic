@@ -184,6 +184,10 @@
                                 <span><i class="ti ti-history me-2 text-info"></i>Stock Activity</span>
                                 <i class="ti ti-chevron-right"></i>
                             </a>
+                            <a href="{{ route('erp.inventory.index', ['segment' => 'stock-audit']) }}">
+                                <span><i class="ti ti-clipboard-check me-2 text-warning"></i>Stock Audit</span>
+                                <i class="ti ti-chevron-right"></i>
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -478,6 +482,180 @@
                         </tbody>
                     </table>
                 </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($segment === 'stock-audit')
+        <div class="row g-4">
+            <div class="col-xl-4">
+                <div class="card channel-panel mb-4">
+                    <div class="card-body">
+                        <h5 class="mb-3">New Stock Audit</h5>
+                        <form method="POST" action="{{ route('erp.inventory.stock-audits.store') }}" class="row g-3">
+                            @csrf
+                            <div class="col-12">
+                                <label class="form-label">Warehouse</label>
+                                <select name="warehouse_id" class="form-select" required>
+                                    <option value="">Select Warehouse</option>
+                                    @foreach ($warehouseRows as $warehouse)
+                                        <option value="{{ $warehouse->id }}">{{ $warehouse->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">Notes</label>
+                                <textarea name="notes" rows="3" class="form-control" placeholder="Cycle count, month-end audit, damaged stock check"></textarea>
+                            </div>
+                            <div class="col-12">
+                                <button type="submit" class="btn btn-primary w-100">
+                                    <i class="ti ti-plus me-1"></i>Create Audit
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="card channel-panel">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
+                            <h5 class="mb-0">Recent Audits</h5>
+                            <span class="badge bg-primary-transparent text-primary">{{ number_format($stockAuditRows->count()) }}</span>
+                        </div>
+                        <div class="list-group list-group-flush">
+                            @forelse ($stockAuditRows as $audit)
+                                @php
+                                    $auditActive = $activeStockAudit?->id === $audit->id;
+                                    $auditClass = $audit->status === 'completed' ? 'success' : 'warning';
+                                @endphp
+                                <a href="{{ route('erp.inventory.index', ['segment' => 'stock-audit', 'audit_id' => $audit->id]) }}" class="list-group-item list-group-item-action px-0 {{ $auditActive ? 'active' : '' }}">
+                                    <div class="d-flex justify-content-between gap-2">
+                                        <span class="fw-semibold">{{ $audit->audit_number }}</span>
+                                        <span class="badge bg-{{ $auditClass }}{{ $auditActive ? '' : '-transparent text-'.$auditClass }}">{{ str($audit->status)->title() }}</span>
+                                    </div>
+                                    <div class="{{ $auditActive ? 'text-white-50' : 'text-muted' }} small">
+                                        {{ $audit->warehouse?->name ?? 'Warehouse' }} · Variance {{ number_format($audit->variance_quantity) }}
+                                    </div>
+                                </a>
+                            @empty
+                                <div class="text-center text-muted py-4">No stock audits yet.</div>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-8">
+                @if ($activeStockAudit)
+                    @php
+                        $isCompletedAudit = $activeStockAudit->status === 'completed';
+                        $varianceClass = $activeStockAudit->variance_quantity === 0 ? 'success' : ($activeStockAudit->variance_quantity > 0 ? 'info' : 'danger');
+                    @endphp
+
+                    <div class="inventory-kpi-row mb-4">
+                        <div class="inventory-kpi">
+                            <span>Audit</span>
+                            <h4>{{ $activeStockAudit->audit_number }}</h4>
+                        </div>
+                        <div class="inventory-kpi">
+                            <span>System Qty</span>
+                            <h4>{{ number_format($activeStockAudit->system_quantity) }}</h4>
+                        </div>
+                        <div class="inventory-kpi">
+                            <span>Counted Qty</span>
+                            <h4>{{ number_format($activeStockAudit->counted_quantity) }}</h4>
+                        </div>
+                        <div class="inventory-kpi">
+                            <span>Variance</span>
+                            <h4 class="text-{{ $varianceClass }}">{{ number_format($activeStockAudit->variance_quantity) }}</h4>
+                        </div>
+                    </div>
+
+                    <div class="card channel-panel">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-3">
+                                <div>
+                                    <h5 class="mb-1">{{ $activeStockAudit->warehouse?->name ?? 'Warehouse' }} Count Sheet</h5>
+                                    <p class="text-muted mb-0">{{ $isCompletedAudit ? 'Completed '.$activeStockAudit->completed_at?->format('d M Y, h:i A') : 'Enter the physical count for every line before completing.' }}</p>
+                                </div>
+                                <span class="badge bg-{{ $isCompletedAudit ? 'success' : 'warning' }}">{{ str($activeStockAudit->status)->title() }}</span>
+                            </div>
+
+                            <form method="POST" action="{{ route('erp.inventory.stock-audits.update', $activeStockAudit) }}">
+                                @csrf
+                                @method('PUT')
+                                <div class="table-responsive">
+                                    <table class="table channel-table align-middle mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th>Product</th>
+                                                <th>SKU</th>
+                                                <th class="text-end">System</th>
+                                                <th class="text-end">Counted</th>
+                                                <th class="text-end">Variance</th>
+                                                <th>Remarks</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @forelse ($activeStockAuditItems as $item)
+                                                @php
+                                                    $itemVariance = $item->counted_quantity === null ? null : (int) $item->variance_quantity;
+                                                    $itemVarianceClass = $itemVariance === null || $itemVariance === 0 ? 'secondary' : ($itemVariance > 0 ? 'success' : 'danger');
+                                                @endphp
+                                                <tr>
+                                                    <td>
+                                                        <div class="fw-semibold">{{ $item->product_name }}</div>
+                                                        <div class="text-muted small">{{ $item->variant_name ?: 'Default variant' }}</div>
+                                                    </td>
+                                                    <td>{{ $item->sku ?: '-' }}</td>
+                                                    <td class="text-end fw-semibold">{{ number_format($item->system_quantity) }}</td>
+                                                    <td class="text-end" style="min-width: 120px;">
+                                                        <input type="number" name="items[{{ $item->id }}][counted_quantity]" value="{{ $item->counted_quantity }}" min="0" max="1000000" class="form-control form-control-sm text-end" @disabled($isCompletedAudit)>
+                                                    </td>
+                                                    <td class="text-end">
+                                                        <span class="badge bg-{{ $itemVarianceClass }}-transparent text-{{ $itemVarianceClass }}">
+                                                            {{ $itemVariance === null ? '-' : number_format($itemVariance) }}
+                                                        </span>
+                                                    </td>
+                                                    <td style="min-width: 180px;">
+                                                        <input type="text" name="items[{{ $item->id }}][remarks]" value="{{ $item->remarks }}" class="form-control form-control-sm" @disabled($isCompletedAudit)>
+                                                    </td>
+                                                </tr>
+                                            @empty
+                                                <tr>
+                                                    <td colspan="6" class="text-center text-muted py-4">No active products were found for this audit.</td>
+                                                </tr>
+                                            @endforelse
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                @unless ($isCompletedAudit)
+                                    <div class="d-flex justify-content-end gap-2 mt-3">
+                                        <button type="submit" class="btn btn-light">
+                                            <i class="ti ti-device-floppy me-1"></i>Save Counts
+                                        </button>
+                                    </div>
+                                @endunless
+                            </form>
+
+                            @unless ($isCompletedAudit)
+                                <form method="POST" action="{{ route('erp.inventory.stock-audits.complete', $activeStockAudit) }}" class="d-flex justify-content-end mt-2">
+                                    @csrf
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="ti ti-check me-1"></i>Complete Audit
+                                    </button>
+                                </form>
+                            @endunless
+                        </div>
+                    </div>
+                @else
+                    <div class="card channel-panel">
+                        <div class="card-body text-center text-muted py-5">
+                            Create a stock audit to start counting warehouse stock.
+                        </div>
+                    </div>
+                @endif
             </div>
         </div>
     @endif

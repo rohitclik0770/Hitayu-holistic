@@ -28,6 +28,7 @@ class CrmPermissionSeeder extends Seeder
             'inventory.current_stock' => ['Inventory', 'View current stock'],
             'inventory.warehouses' => ['Inventory', 'View warehouses'],
             'inventory.stock_ledger' => ['Inventory', 'View stock activity'],
+            'inventory.stock_audit' => ['Inventory', 'Create and complete stock audits'],
             'inventory.manage' => ['Inventory', 'Bootstrap CRM stock and sync warehouses'],
             'customers.view' => ['Customers', 'View customers'],
             'products.view' => ['Products', 'View product catalog'],
@@ -142,7 +143,8 @@ class CrmPermissionSeeder extends Seeder
         $this->grantToRolesHoldingAnyOf(['dashboard.view', 'support.view'], 'dashboard.support');
         $this->grantToRolesHoldingAnyOf(['dashboard.view', 'orders.view'], 'dashboard.shopify');
         $this->grantToRolesHoldingAnyOf(['dashboard.view', 'shipments.view'], 'dashboard.shiprocket');
-        $this->grantToRolesHoldingAnyOf(['dashboard.view', 'inventory.current_stock', 'inventory.stock_ledger', 'orders.view'], 'dashboard.inventory');
+        $this->grantToRolesHoldingAnyOf(['dashboard.view', 'inventory.current_stock', 'inventory.stock_ledger', 'inventory.stock_audit', 'orders.view'], 'dashboard.inventory');
+        $this->grantToRolesHoldingAnyOf(['inventory.current_stock', 'inventory.stock_ledger', 'inventory.manage'], 'inventory.stock_audit');
         $this->removeFromRole('support_staff', 'dashboard.ivr');
 
         foreach ([
