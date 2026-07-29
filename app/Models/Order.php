@@ -102,6 +102,14 @@ class Order extends Model
         return $this->hasMany(Payment::class);
     }
 
+    /**
+     * @return HasMany<PaymentRefund, $this>
+     */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(PaymentRefund::class);
+    }
+
     public function collectedAmount(): float
     {
         return round((float) $this->payments()

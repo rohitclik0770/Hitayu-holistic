@@ -170,10 +170,48 @@
             </div>
         </div>
     </div>
+
+    <div class="modal fade" id="payuRefundModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="POST" id="payuRefundForm">
+                    @csrf
+                    <div class="modal-header">
+                        <h5 class="modal-title text-danger">Confirm PayU Refund</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-danger">
+                            This will request a real PayU refund. Confirm the order, amount, and customer details before continuing.
+                        </div>
+                        <input type="hidden" name="amount" id="payuRefundAmount">
+                        <div class="mb-3">
+                            <label class="form-label">Refund Amount</label>
+                            <input type="text" id="payuRefundAmountLabel" class="form-control" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Type Confirmation</label>
+                            <input type="text" name="confirmation" id="payuRefundConfirmation" class="form-control" required autocomplete="off">
+                            <div class="form-text">Type exactly: <code id="payuRefundExpected"></code></div>
+                        </div>
+                        <div>
+                            <label class="form-label">Reason / Finance Note</label>
+                            <textarea name="remarks" class="form-control" rows="3" required placeholder="Why this PayU refund is being issued."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" id="payuRefundSubmit" class="btn btn-danger" disabled>Request PayU Refund</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
     <script>
         document.addEventListener('click', function (event) {
             const partialButton = event.target.closest('.js-order-partial-payment');
             const rejectButton = event.target.closest('.js-order-reject');
+            const refundButton = event.target.closest('.js-order-payu-refund');
 
             if (partialButton) {
                 const form = document.getElementById('partialPaymentForm');
@@ -191,6 +229,26 @@
                 form.querySelector('textarea[name="remarks"]').value = '';
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('rejectOrderModal')).show();
             }
+
+            if (refundButton) {
+                const form = document.getElementById('payuRefundForm');
+                const confirmation = document.getElementById('payuRefundConfirmation');
+                const submit = document.getElementById('payuRefundSubmit');
+                form.action = refundButton.dataset.actionUrl;
+                form.dataset.expectedConfirmation = refundButton.dataset.confirmation;
+                form.querySelector('textarea[name="remarks"]').value = 'Refund due after order revision for ' + refundButton.dataset.orderNumber + '.';
+                document.getElementById('payuRefundAmount').value = refundButton.dataset.refundAmount;
+                document.getElementById('payuRefundAmountLabel').value = refundButton.dataset.refundLabel;
+                document.getElementById('payuRefundExpected').textContent = refundButton.dataset.confirmation;
+                confirmation.value = '';
+                submit.disabled = true;
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('payuRefundModal')).show();
+            }
+        });
+
+        document.getElementById('payuRefundConfirmation')?.addEventListener('input', function () {
+            const form = document.getElementById('payuRefundForm');
+            document.getElementById('payuRefundSubmit').disabled = this.value.trim() !== form.dataset.expectedConfirmation;
         });
     </script>
 @endsection

@@ -106,6 +106,13 @@ class EloquentOrderRepository implements OrderRepositoryInterface
                     $query->where('source', 'shopify_abandoned_checkout')
                         ->orWhere(fn (Builder $query): Builder => $this->codOrderScope($query));
                 }),
+            'abandoned-only' => $query
+                ->where('payment_status', PaymentStatus::Pending->value)
+                ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
+                ->where('source', 'shopify_abandoned_checkout'),
+            'cod-orders' => $this->codOrderScope($query
+                ->where('payment_status', PaymentStatus::Pending->value)
+                ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])),
             'customer-rejected' => $query
                 ->where('status', OrderStatus::Cancelled->value)
                 ->where(function (Builder $query): void {

@@ -57,6 +57,7 @@ class CrmPermissionSeeder extends Seeder
             'reports.view' => ['Reports', 'View reports'],
             'logs.view' => ['Logs', 'View system logs'],
             'payments.view' => ['Payments', 'View payments'],
+            'payments.refund' => ['Payments', 'Issue PayU refunds from CRM'],
             'packing.view' => ['Packing', 'View packing module'],
             'roles.view' => ['Roles', 'View roles'],
             'roles.create' => ['Roles', 'Create roles'],

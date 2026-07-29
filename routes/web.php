@@ -156,6 +156,8 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::get('/orders', [OrderController::class, 'index'])->name('orders');
     Route::get('/sales/confirmed-orders', [OrderController::class, 'segment'])->defaults('segment', 'confirmed-orders')->name('sales.confirmed-orders');
     Route::get('/sales/abandoned-orders', [OrderController::class, 'segment'])->defaults('segment', 'abandoned-orders')->name('sales.abandoned-orders');
+    Route::get('/sales/abandoned-only', [OrderController::class, 'segment'])->defaults('segment', 'abandoned-only')->name('sales.abandoned-only');
+    Route::get('/sales/cod-orders', [OrderController::class, 'segment'])->defaults('segment', 'cod-orders')->name('sales.cod-orders');
     Route::get('/sales/customer-rejected', [OrderController::class, 'segment'])->defaults('segment', 'customer-rejected')->name('sales.customer-rejected');
     Route::get('/sales/cancelled-with-remarks', [OrderController::class, 'segment'])->defaults('segment', 'cancelled-with-remarks')->name('sales.cancelled-with-remarks');
     Route::post('/orders/{order}/convert', [OrderController::class, 'convert'])->middleware('permission:orders.verify')->name('orders.convert');
@@ -164,6 +166,8 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::post('/orders/{order}/pay-partial', [OrderController::class, 'payPartial'])->middleware('permission:orders.verify')->name('orders.pay-partial');
     Route::post('/orders/{order}/reject', [OrderController::class, 'reject'])->middleware('permission:orders.verify')->name('orders.reject');
     Route::post('/orders/{order}/call-customer', [OrderController::class, 'callCustomer'])->middleware('permission:orders.verify')->name('orders.call-customer');
+    Route::post('/orders/{order}/push-shiprocket', [OrderController::class, 'pushShiprocket'])->middleware('permission:shipments.manage')->name('orders.push-shiprocket');
+    Route::post('/orders/{order}/refund-payu', [OrderController::class, 'refundPayu'])->middleware('permission:payments.refund')->name('orders.refund-payu');
     Route::post('/orders/{order}/assign', [OrderController::class, 'assign'])->middleware('permission:orders.assign,orders.verify')->name('orders.assign');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
     Route::get('/customers', CustomerController::class)->middleware('permission:customers.view,orders.view,leads.view')->name('customers');

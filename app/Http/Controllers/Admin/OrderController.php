@@ -7,10 +7,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssignOrderRequest;
 use App\Http\Requests\OrderPartialPaymentRequest;
 use App\Http\Requests\OrderRemarksRequest;
+use App\Http\Requests\PayURefundRequest;
 use App\Models\Order;
 use App\Services\OrderActionService;
 use App\Services\OrderDataTableService;
 use App\Services\OrderReadService;
+use App\Services\PayURefundService;
 use App\Services\StaffDataScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -120,6 +122,46 @@ class OrderController extends Controller
         }
 
         return back()->with('success', 'IVR call assigned to '.$call->assignee?->name.'.');
+    }
+
+    public function pushShiprocket(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse
+    {
+        $this->authorize('view', $order);
+        abort_unless(user_can('shipments.manage'), 403);
+
+        $updated = $orderActionService->pushToShiprocket($order, $request->remarks('Order reviewed and pushed to Shiprocket.'));
+        $shipment = $updated->shipment ?: $updated->loadMissing('shipment')->shipment;
+
+        if ($shipment?->shiprocket_order_id || $shipment?->shipment_id) {
+            return back()->with('success', 'Order pushed to Shiprocket successfully.');
+        }
+
+        if ($shipment?->sync_error) {
+            return back()->with('warning', 'Shiprocket handoff was saved but API push failed: '.$shipment->sync_error);
+        }
+
+        return back()->with('warning', 'Shipment placeholder created. Enable Shiprocket order creation settings and credentials to push it live.');
+    }
+
+    public function refundPayu(Order $order, PayURefundRequest $request, PayURefundService $refundService): RedirectResponse
+    {
+        $this->authorize('view', $order);
+        abort_unless(user_can('payments.refund'), 403);
+
+        try {
+            $refund = $refundService->createRefund(
+                $order,
+                $request->amount(),
+                $request->confirmation(),
+                $request->remarks('Refund due after order revision.'),
+            );
+        } catch (InvalidArgumentException $exception) {
+            return back()->with('error', $exception->getMessage())->withInput();
+        }
+
+        $providerReference = $refund->provider_refund_id ? ' PayU request: '.$refund->provider_refund_id.'.' : '';
+
+        return back()->with('success', 'PayU refund queued for INR '.number_format((float) $refund->amount, 2).'.'.$providerReference);
     }
 
     public function assign(Order $order, AssignOrderRequest $request, OrderActionService $orderActionService, StaffDataScopeService $staffDataScope): RedirectResponse

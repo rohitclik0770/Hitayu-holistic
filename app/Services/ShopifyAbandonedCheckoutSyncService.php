@@ -111,6 +111,7 @@ class ShopifyAbandonedCheckoutSyncService
 
             $this->syncItems($order, $checkout);
             app(OrderAssignmentService::class)->assignUnpaidToOrderStaff($order, null, 'Assigned from Shopify abandoned checkout recovery.');
+            app(ShiprocketService::class)->createShipmentPlaceholder($order);
 
             return $order;
         });

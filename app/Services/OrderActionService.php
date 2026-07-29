@@ -125,6 +125,20 @@ class OrderActionService
         });
     }
 
+    public function pushToShiprocket(Order $order, string $remarks): Order
+    {
+        return DB::transaction(function () use ($order, $remarks): Order {
+            $shipment = $this->shiprocketService->createShipmentHandoff($order->refresh());
+
+            return $this->orderWorkflowService->transition($order->refresh(), OrderStatus::ShipmentCreated, $remarks, [
+                'action' => 'manual_shiprocket_push',
+                'shipment_id' => $shipment->id,
+                'shiprocket_order_id' => $shipment->shiprocket_order_id,
+                'shiprocket_shipment_id' => $shipment->shipment_id,
+            ]);
+        });
+    }
+
     public function reject(Order $order, string $remarks): Order
     {
         $order->forceFill([

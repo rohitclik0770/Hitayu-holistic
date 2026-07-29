@@ -41,6 +41,21 @@ class OrderAssignmentService
         return $this->assignRoundRobin($order, $eligibleUsers, $assignedBy, $remarks ?? 'Unpaid order assigned to order staff.');
     }
 
+    public function assignToOrderStaffIfUnassigned(Order $order, ?User $assignedBy = null, ?string $remarks = null): ?OrderAssignment
+    {
+        if ($order->assigned_to !== null) {
+            return null;
+        }
+
+        $eligibleUsers = $this->orderStaffUsers();
+
+        if ($eligibleUsers->isEmpty()) {
+            return null;
+        }
+
+        return $this->assignRoundRobin($order, $eligibleUsers, $assignedBy, $remarks ?? 'Order assigned to order staff.');
+    }
+
     /**
      * @return Collection<int, User>
      */

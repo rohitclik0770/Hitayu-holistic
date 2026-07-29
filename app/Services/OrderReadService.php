@@ -125,6 +125,14 @@ class OrderReadService
                 'title' => 'Abandoned & COD Orders',
                 'subtitle' => '',
             ],
+            'abandoned-only' => [
+                'title' => 'Abandoned Orders',
+                'subtitle' => '',
+            ],
+            'cod-orders' => [
+                'title' => 'COD Orders',
+                'subtitle' => '',
+            ],
             'customer-rejected' => [
                 'title' => 'Rejected By Customer',
                 'subtitle' => '',
