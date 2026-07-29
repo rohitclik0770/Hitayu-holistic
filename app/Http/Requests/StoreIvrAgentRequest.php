@@ -17,7 +17,7 @@ class StoreIvrAgentRequest extends FormRequest
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'executive_number' => ['nullable', 'string', 'max:30'],
             'priority' => ['required', 'integer', 'min:1', 'max:999'],
-            'max_open_calls' => ['required', 'integer', 'min:1', 'max:100'],
+            'max_open_calls' => ['required', 'integer', 'min:1', 'max:1000'],
             'is_available' => ['nullable', 'boolean'],
         ];
     }

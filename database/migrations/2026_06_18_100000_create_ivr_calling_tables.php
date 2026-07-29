@@ -15,7 +15,7 @@ return new class extends Migration
             $table->string('virtual_number')->nullable()->index();
             $table->boolean('is_available')->default(true)->index();
             $table->unsignedSmallInteger('priority')->default(100)->index();
-            $table->unsignedSmallInteger('max_open_calls')->default(10);
+            $table->unsignedSmallInteger('max_open_calls')->default(1000);
             $table->timestamp('last_assigned_at')->nullable()->index();
             $table->text('remarks')->nullable();
             $table->timestamps();
