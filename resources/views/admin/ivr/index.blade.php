@@ -2798,7 +2798,7 @@
                             </div>
                             <div class="col-md-2">
                                 <label class="form-label">Max Open</label>
-                                <input id="ivrAgentMaxOpen" type="number" name="max_open_calls" class="form-control" value="10" min="1" max="100" required>
+                                <input id="ivrAgentMaxOpen" type="number" name="max_open_calls" class="form-control" value="1000" min="1" max="1000" required>
                             </div>
                             <div class="col-md-1 d-flex align-items-end">
                                 <div class="form-check">
