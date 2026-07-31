@@ -14,6 +14,7 @@
             'status' => $filters['status'],
             'payment_status' => $filters['payment_status'],
             'recovery_type' => $filters['recovery_type'],
+            'shiprocket_push_status' => $filters['shiprocket_push_status'],
         ],
     ])
     {{-- <a href="{{ route('settings.integrations') }}" class="btn btn-outline-primary">
@@ -22,6 +23,11 @@
 @endsection
 
 @section('content')
+    @php
+        $shiprocketPushSegments = ['confirmed-orders', 'abandoned-orders', 'cod-orders'];
+        $showShiprocketPushTabs = in_array(($segment ?? null), $shiprocketPushSegments, true);
+    @endphp
+
     {{-- <div class="row">
         <x-admin.stat-card label="Orders" :value="$stats['total_orders']" icon="ti ti-shopping-cart" color="primary" />
         <x-admin.stat-card label="Paid" :value="$stats['paid_orders']" icon="ti ti-credit-card" color="success" />
@@ -39,14 +45,53 @@
                     <h6 class="mb-1">Filter by order type</h6>
                 </div>
                 <div class="btn-group" role="group" aria-label="Recovery type filters">
-                    <a href="{{ route('sales.abandoned-orders') }}" class="btn {{ $filters['recovery_type'] === '' ? 'btn-primary' : 'btn-outline-primary' }}">
+                    @php
+                        $recoveryBaseParams = array_filter([
+                            'search' => $filters['search'],
+                            'status' => $filters['status'],
+                            'payment_status' => $filters['payment_status'],
+                            'channel_id' => $filters['channel_id'],
+                            'shiprocket_push_status' => $filters['shiprocket_push_status'],
+                        ], fn ($value) => $value !== '');
+                    @endphp
+                    <a href="{{ route('sales.abandoned-orders', $recoveryBaseParams) }}" class="btn {{ $filters['recovery_type'] === '' ? 'btn-primary' : 'btn-outline-primary' }}">
                         <i class="ti ti-list me-1"></i>All
                     </a>
-                    <a href="{{ route('sales.abandoned-orders', ['recovery_type' => 'abandoned']) }}" class="btn {{ $filters['recovery_type'] === 'abandoned' ? 'btn-danger' : 'btn-outline-danger' }}">
+                    <a href="{{ route('sales.abandoned-orders', $recoveryBaseParams + ['recovery_type' => 'abandoned']) }}" class="btn {{ $filters['recovery_type'] === 'abandoned' ? 'btn-danger' : 'btn-outline-danger' }}">
                         <i class="ti ti-shopping-cart-x me-1"></i>Abandoned
                     </a>
-                    <a href="{{ route('sales.abandoned-orders', ['recovery_type' => 'cod']) }}" class="btn {{ $filters['recovery_type'] === 'cod' ? 'btn-warning' : 'btn-outline-warning' }}">
+                    <a href="{{ route('sales.abandoned-orders', $recoveryBaseParams + ['recovery_type' => 'cod']) }}" class="btn {{ $filters['recovery_type'] === 'cod' ? 'btn-warning' : 'btn-outline-warning' }}">
                         <i class="ti ti-cash me-1"></i>COD
+                    </a>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($showShiprocketPushTabs)
+        <div class="card mb-3">
+            <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <h6 class="mb-1">Shiprocket push status</h6>
+                </div>
+                @php
+                    $pushTabParams = array_filter([
+                        'search' => $filters['search'],
+                        'status' => $filters['status'],
+                        'payment_status' => $filters['payment_status'],
+                        'recovery_type' => $filters['recovery_type'],
+                        'channel_id' => $filters['channel_id'],
+                    ], fn ($value) => $value !== '');
+                @endphp
+                <div class="btn-group" role="group" aria-label="Shiprocket push status filters">
+                    <a href="{{ request()->url() }}{{ $pushTabParams === [] ? '' : '?'.http_build_query($pushTabParams) }}" class="btn {{ $filters['shiprocket_push_status'] === '' ? 'btn-success' : 'btn-outline-success' }}">
+                        <i class="ti ti-list me-1"></i>All
+                    </a>
+                    <a href="{{ request()->url() }}?{{ http_build_query($pushTabParams + ['shiprocket_push_status' => 'not_pushed']) }}" class="btn {{ $filters['shiprocket_push_status'] === 'not_pushed' ? 'btn-success' : 'btn-outline-success' }}">
+                        <i class="ti ti-clock me-1"></i>Not Pushed
+                    </a>
+                    <a href="{{ request()->url() }}?{{ http_build_query($pushTabParams + ['shiprocket_push_status' => 'pushed']) }}" class="btn {{ $filters['shiprocket_push_status'] === 'pushed' ? 'btn-success' : 'btn-outline-success' }}">
+                        <i class="ti ti-truck-delivery me-1"></i>Pushed
                     </a>
                 </div>
             </div>
@@ -61,6 +106,9 @@
                 @endif
                 @if ($filters['channel_id'] !== '')
                     <input type="hidden" name="channel_id" value="{{ $filters['channel_id'] }}">
+                @endif
+                @if ($showShiprocketPushTabs && $filters['shiprocket_push_status'] !== '')
+                    <input type="hidden" name="shiprocket_push_status" value="{{ $filters['shiprocket_push_status'] }}">
                 @endif
                 <div class="col-lg-3 col-md-6">
                     <label class="form-label">Search</label>
@@ -170,10 +218,48 @@
             </div>
         </div>
     </div>
+
+    <div class="modal fade" id="payuRefundModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="POST" id="payuRefundForm">
+                    @csrf
+                    <div class="modal-header">
+                        <h5 class="modal-title text-danger">Confirm PayU Refund</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-danger">
+                            This will request a real PayU refund. Confirm the order, amount, and customer details before continuing.
+                        </div>
+                        <input type="hidden" name="amount" id="payuRefundAmount">
+                        <div class="mb-3">
+                            <label class="form-label">Refund Amount</label>
+                            <input type="text" id="payuRefundAmountLabel" class="form-control" readonly>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Type Confirmation</label>
+                            <input type="text" name="confirmation" id="payuRefundConfirmation" class="form-control" required autocomplete="off">
+                            <div class="form-text">Type exactly: <code id="payuRefundExpected"></code></div>
+                        </div>
+                        <div>
+                            <label class="form-label">Reason / Finance Note</label>
+                            <textarea name="remarks" class="form-control" rows="3" required placeholder="Why this PayU refund is being issued."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" id="payuRefundSubmit" class="btn btn-danger" disabled>Request PayU Refund</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
     <script>
         document.addEventListener('click', function (event) {
             const partialButton = event.target.closest('.js-order-partial-payment');
             const rejectButton = event.target.closest('.js-order-reject');
+            const refundButton = event.target.closest('.js-order-payu-refund');
 
             if (partialButton) {
                 const form = document.getElementById('partialPaymentForm');
@@ -191,6 +277,26 @@
                 form.querySelector('textarea[name="remarks"]').value = '';
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('rejectOrderModal')).show();
             }
+
+            if (refundButton) {
+                const form = document.getElementById('payuRefundForm');
+                const confirmation = document.getElementById('payuRefundConfirmation');
+                const submit = document.getElementById('payuRefundSubmit');
+                form.action = refundButton.dataset.actionUrl;
+                form.dataset.expectedConfirmation = refundButton.dataset.confirmation;
+                form.querySelector('textarea[name="remarks"]').value = 'Refund due after order revision for ' + refundButton.dataset.orderNumber + '.';
+                document.getElementById('payuRefundAmount').value = refundButton.dataset.refundAmount;
+                document.getElementById('payuRefundAmountLabel').value = refundButton.dataset.refundLabel;
+                document.getElementById('payuRefundExpected').textContent = refundButton.dataset.confirmation;
+                confirmation.value = '';
+                submit.disabled = true;
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('payuRefundModal')).show();
+            }
+        });
+
+        document.getElementById('payuRefundConfirmation')?.addEventListener('input', function () {
+            const form = document.getElementById('payuRefundForm');
+            document.getElementById('payuRefundSubmit').disabled = this.value.trim() !== form.dataset.expectedConfirmation;
         });
     </script>
 @endsection

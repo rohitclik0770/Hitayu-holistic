@@ -82,6 +82,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
             ->when($filters->paymentStatus, fn (Builder $query, string $paymentStatus): Builder => $query->where('payment_status', $paymentStatus))
             ->when($filters->channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->when($filters->segment, fn (Builder $query, string $segment): Builder => $this->applySegment($query, $segment))
+            ->when($this->supportsShiprocketPushFilter($filters->segment) && $filters->shiprocketPushStatus, fn (Builder $query): Builder => $this->applyShiprocketPushStatus($query, (string) $filters->shiprocketPushStatus))
             ->when($filters->segment === 'abandoned-orders' && $filters->recoveryType, fn (Builder $query): Builder => $this->applyRecoveryType($query, (string) $filters->recoveryType));
     }
 
@@ -106,6 +107,13 @@ class EloquentOrderRepository implements OrderRepositoryInterface
                     $query->where('source', 'shopify_abandoned_checkout')
                         ->orWhere(fn (Builder $query): Builder => $this->codOrderScope($query));
                 }),
+            'abandoned-only' => $query
+                ->where('payment_status', PaymentStatus::Pending->value)
+                ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
+                ->where('source', 'shopify_abandoned_checkout'),
+            'cod-orders' => $this->codOrderScope($query
+                ->where('payment_status', PaymentStatus::Pending->value)
+                ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])),
             'customer-rejected' => $query
                 ->where('status', OrderStatus::Cancelled->value)
                 ->where(function (Builder $query): void {
@@ -149,5 +157,32 @@ class EloquentOrderRepository implements OrderRepositoryInterface
                     ->orWhere('raw_payload->gateway', 'like', '%cod%')
                     ->orWhere('raw_payload->gateway', 'like', '%Cash on Delivery%');
             });
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    private function applyShiprocketPushStatus(Builder $query, string $pushStatus): Builder
+    {
+        return match ($pushStatus) {
+            'pushed' => $query->where(function (Builder $query): void {
+                $query
+                    ->whereJsonContains('tags', 'shiprocket_pushed')
+                    ->orWhereHas('statusHistories', fn (Builder $history): Builder => $history->where('meta->action', 'manual_shiprocket_push'));
+            }),
+            'not_pushed' => $query
+                ->where(function (Builder $query): void {
+                    $query->whereNull('tags')
+                        ->orWhereJsonDoesntContain('tags', 'shiprocket_pushed');
+                })
+                ->whereDoesntHave('statusHistories', fn (Builder $history): Builder => $history->where('meta->action', 'manual_shiprocket_push')),
+            default => $query,
+        };
+    }
+
+    private function supportsShiprocketPushFilter(?string $segment): bool
+    {
+        return in_array($segment, ['confirmed-orders', 'abandoned-orders', 'cod-orders'], true);
     }
 }

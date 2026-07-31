@@ -32,14 +32,14 @@ class ShopifyOrderImportService
                 'webhook_log_id' => $webhookLog->id,
                 'topic' => $webhookLog->topic,
             ]);
-            app(OrderAssignmentService::class)->assignUnpaidToOrderStaff($order, null, 'Assigned from Shopify unpaid order import.');
+            app(OrderAssignmentService::class)->assignToOrderStaffIfUnassigned($order, null, 'Assigned from Shopify order import for customer verification.');
 
             $webhookLog->update(['status' => 'processed', 'processed_at' => now()]);
             app(ActivityLogService::class)->record('created', $order, 'Shopify order imported.', ['webhook_log_id' => $webhookLog->id]);
             $orderPaymentStatus = $order->payment_status instanceof \BackedEnum ? $order->payment_status->value : (string) $order->payment_status;
-            if ($orderPaymentStatus === PaymentStatus::Paid->value) {
-                app(ShiprocketService::class)->createShipmentPlaceholder($order);
-            } else {
+            app(ShiprocketService::class)->createShipmentPlaceholder($order);
+
+            if ($orderPaymentStatus !== PaymentStatus::Paid->value) {
                 app(LeadManagementService::class)->createOrUpdateFromOrder($order);
             }
 

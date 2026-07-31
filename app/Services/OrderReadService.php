@@ -45,6 +45,7 @@ class OrderReadService
                 'status' => $filters->status ?? '',
                 'payment_status' => $filters->paymentStatus ?? '',
                 'recovery_type' => $filters->recoveryType ?? '',
+                'shiprocket_push_status' => $filters->shiprocketPushStatus ?? '',
                 'channel_id' => $filters->channelId ?? '',
             ],
             'channelOptions' => $this->channelService->activeOptions(),
@@ -123,6 +124,14 @@ class OrderReadService
             ],
             'abandoned-orders' => [
                 'title' => 'Abandoned & COD Orders',
+                'subtitle' => '',
+            ],
+            'abandoned-only' => [
+                'title' => 'Abandoned Orders',
+                'subtitle' => '',
+            ],
+            'cod-orders' => [
+                'title' => 'COD Orders',
                 'subtitle' => '',
             ],
             'customer-rejected' => [

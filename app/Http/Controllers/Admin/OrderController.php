@@ -7,10 +7,17 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssignOrderRequest;
 use App\Http\Requests\OrderPartialPaymentRequest;
 use App\Http\Requests\OrderRemarksRequest;
+use App\Http\Requests\PayURefundRequest;
+use App\Http\Requests\UpdateOrderRequest;
 use App\Models\Order;
+use App\Models\Product;
 use App\Services\OrderActionService;
+use App\Services\OrderCommercialRulesService;
 use App\Services\OrderDataTableService;
+use App\Services\OrderEditService;
+use App\Services\IntegrationSettingsService;
 use App\Services\OrderReadService;
+use App\Services\PayURefundService;
 use App\Services\StaffDataScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -51,6 +58,49 @@ class OrderController extends Controller
         return view('crm.orders.show', [
             'order' => $orderReadService->detail($order),
         ]);
+    }
+
+    public function edit(Order $order): View
+    {
+        $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
+
+        return view('crm.orders.edit', [
+            'order' => $order->load(['customer', 'shippingAddress', 'items.product', 'items.productVariant', 'shipment', 'paymentLinks' => fn ($query) => $query->latest('id')]),
+            'products' => Product::query()
+                ->with('variants')
+                ->where('status', 'active')
+                ->orderBy('name')
+                ->get(),
+            'commercialRules' => [
+                'partialFullPaymentThreshold' => OrderCommercialRulesService::PARTIAL_PAYMENT_FULL_PAYMENT_THRESHOLD,
+                'partialMinimumBelow4000Percent' => (float) app(IntegrationSettingsService::class)->value('order_commercials', 'partial_payment_minimum_below_4000_percent', '0'),
+                'discountBelow4000Percent' => (float) app(IntegrationSettingsService::class)->value('order_commercials', 'discount_below_4000_percent', '0'),
+                'discountAbove4000Percent' => (float) app(IntegrationSettingsService::class)->value('order_commercials', 'discount_above_4000_percent', '0'),
+            ],
+        ]);
+    }
+
+    public function update(Order $order, UpdateOrderRequest $request, OrderEditService $orderEditService): RedirectResponse
+    {
+        $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
+
+        try {
+            $updated = $orderEditService->update($order, $request->orderData());
+        } catch (InvalidArgumentException $exception) {
+            return back()->with('error', $exception->getMessage())->withInput();
+        }
+
+        $paymentAction = (string) $request->input('payment_action', 'save_only');
+        $message = match ($paymentAction) {
+            'pay_now' => 'Order updated and full payment link generated.',
+            'partial_payment' => 'Order updated and partial payment link generated.',
+            'pay_later' => 'Order updated as COD / Pay Later.',
+            default => 'Order updated successfully.',
+        };
+
+        return redirect()->route('orders.show', $updated)->with('success', $message);
     }
 
     public function convert(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse
@@ -120,6 +170,46 @@ class OrderController extends Controller
         }
 
         return back()->with('success', 'IVR call assigned to '.$call->assignee?->name.'.');
+    }
+
+    public function pushShiprocket(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse
+    {
+        $this->authorize('view', $order);
+        abort_unless(user_can('shipments.manage'), 403);
+
+        $updated = $orderActionService->pushToShiprocket($order, $request->remarks('Order reviewed and pushed to Shiprocket.'));
+        $shipment = $updated->shipment ?: $updated->loadMissing('shipment')->shipment;
+
+        if ($shipment?->shiprocket_order_id || $shipment?->shipment_id) {
+            return back()->with('success', 'Order pushed to Shiprocket successfully.');
+        }
+
+        if ($shipment?->sync_error) {
+            return back()->with('warning', 'Shiprocket handoff was saved but API push failed: '.$shipment->sync_error);
+        }
+
+        return back()->with('warning', 'Shipment placeholder created. Enable Shiprocket order creation settings and credentials to push it live.');
+    }
+
+    public function refundPayu(Order $order, PayURefundRequest $request, PayURefundService $refundService): RedirectResponse
+    {
+        $this->authorize('view', $order);
+        abort_unless(user_can('payments.refund'), 403);
+
+        try {
+            $refund = $refundService->createRefund(
+                $order,
+                $request->amount(),
+                $request->confirmation(),
+                $request->remarks('Refund due after order revision.'),
+            );
+        } catch (InvalidArgumentException $exception) {
+            return back()->with('error', $exception->getMessage())->withInput();
+        }
+
+        $providerReference = $refund->provider_refund_id ? ' PayU request: '.$refund->provider_refund_id.'.' : '';
+
+        return back()->with('success', 'PayU refund queued for INR '.number_format((float) $refund->amount, 2).'.'.$providerReference);
     }
 
     public function assign(Order $order, AssignOrderRequest $request, OrderActionService $orderActionService, StaffDataScopeService $staffDataScope): RedirectResponse

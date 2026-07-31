@@ -202,12 +202,27 @@ class IvrOrderMutationService
 
         $amountPaid = $order->collectedAmount();
 
-        if ($amountPaid > 0 && (float) $totals['grand_total'] < $amountPaid) {
-            throw new InvalidArgumentException(sprintf(
-                'Order total (Rs. %s) cannot be less than the amount already paid (Rs. %s).',
-                number_format((float) $totals['grand_total'], 2),
+        $refundDue = $amountPaid > 0 ? round(max(0, $amountPaid - (float) $totals['grand_total']), 2) : 0.0;
+        $rawPayload = array_merge((array) $order->raw_payload, [
+            'discount_percent' => $totals['discount_percent'],
+        ]);
+        $tags = (array) $order->tags;
+        $note = 'Updated from IVR: '.(string) ($data['remarks'] ?? 'Customer requested order update.');
+
+        if ($refundDue > 0) {
+            $rawPayload['refund_due_amount'] = $refundDue;
+            $rawPayload['refund_due_reason'] = 'Paid amount is higher than edited order total.';
+            $rawPayload['refund_due_recorded_at'] = now()->toDateTimeString();
+            $tags[] = 'refund_due';
+            $note .= sprintf(
+                ' Refund due: Rs. %s because paid amount is Rs. %s and revised order total is Rs. %s.',
+                number_format($refundDue, 2),
                 number_format($amountPaid, 2),
-            ));
+                number_format((float) $totals['grand_total'], 2),
+            );
+        } else {
+            unset($rawPayload['refund_due_amount'], $rawPayload['refund_due_reason'], $rawPayload['refund_due_recorded_at']);
+            $tags = array_values(array_filter($tags, fn (mixed $tag): bool => (string) $tag !== 'refund_due'));
         }
 
         $order->forceFill([
@@ -217,10 +232,9 @@ class IvrOrderMutationService
             'discount_total' => $totals['discount_total'],
             'tax_total' => $totals['tax_total'],
             'grand_total' => $totals['grand_total'],
-            'notes' => $this->appendNote($order, 'Updated from IVR: '.(string) ($data['remarks'] ?? 'Customer requested order update.')),
-            'raw_payload' => array_merge((array) $order->raw_payload, [
-                'discount_percent' => $totals['discount_percent'],
-            ]),
+            'tags' => array_values(array_unique(array_filter($tags))),
+            'notes' => $this->appendNote($order, $note),
+            'raw_payload' => $rawPayload,
         ])->save();
 
         return $order->refresh();
