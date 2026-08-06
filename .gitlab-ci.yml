@@ -7,12 +7,17 @@ test_ssh:
   stage: test
 
   before_script:
-    - apk add --no-cache openssh
-    - eval "$(ssh-agent -s)"
-    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
-    - mkdir -p ~/.ssh
-    - chmod 700 ~/.ssh
-    - ssh-keyscan -p $PORT -H $HOST >> ~/.ssh/known_hosts
+  - apk add --no-cache openssh
+  - eval "$(ssh-agent -s)"
+  - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+  - mkdir -p ~/.ssh
+  - chmod 700 ~/.ssh
+  # Remove any existing key for this host
+  - ssh-keygen -R "[$HOST]:$PORT" 2>/dev/null || true
+  - ssh-keygen -R "$HOST" 2>/dev/null || true
+  # Add the current host key
+  - ssh-keyscan -p $PORT -H $HOST > ~/.ssh/known_hosts
+  - chmod 644 ~/.ssh/known_hosts
 
   script:
     - ssh -p $PORT $SSH_USER@$HOST "whoami && pwd && php -v"
