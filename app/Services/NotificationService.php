@@ -198,7 +198,7 @@ class NotificationService
     {
         $customerName = (string) data_get($log->payload, 'customer_name', $log->customer?->name ?: 'Customer');
         $productName = (string) data_get($log->payload, 'product_name', 'your order');
-        $productName = $truncateProductName ? Str::limit($productName, 50, '...') : $productName;
+        $productName = $truncateProductName ? Str::limit($productName, 30, '...') : $productName;
         $referenceNumber = (string) data_get($log->payload, 'reference_number', $log->order?->order_number ?: data_get($log->payload, 'order_number', 'your order'));
         $amount = $this->amountText(data_get($log->payload, 'amount', 0));
         $link = (string) data_get($log->payload, 'payment_link');

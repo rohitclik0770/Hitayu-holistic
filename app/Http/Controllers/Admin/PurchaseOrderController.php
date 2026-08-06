@@ -41,7 +41,7 @@ class PurchaseOrderController extends Controller
 
     public function approve(PurchaseOrder $purchaseOrder, PurchaseOrderService $service): RedirectResponse
     {
-        abort_unless(user_can('inventory.po.pending'), 403);
+        abort_unless(user_can('inventory.po.approve'), 403);
 
         $service->approve($purchaseOrder);
 
@@ -50,7 +50,7 @@ class PurchaseOrderController extends Controller
 
     public function cancel(PurchaseOrder $purchaseOrder, PurchaseOrderService $service): RedirectResponse
     {
-        abort_unless(user_can('inventory.po.pending'), 403);
+        abort_unless(user_can('inventory.po.cancel'), 403);
 
         $service->cancel($purchaseOrder);
 

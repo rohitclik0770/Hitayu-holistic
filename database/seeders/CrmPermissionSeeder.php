@@ -23,6 +23,8 @@ class CrmPermissionSeeder extends Seeder
             'orders.view' => ['Orders', 'View orders'],
             'orders.verify' => ['Orders', 'Verify orders'],
             'orders.assign' => ['Orders', 'Assign orders to staff'],
+            'orders.edit' => ['Orders', 'Edit orders', 'edit'],
+            'orders.delete' => ['Orders', 'Delete orders', 'delete'],
             'shipments.view' => ['Shipments', 'View shipments'],
             'shipments.manage' => ['Shipments', 'Manage Shiprocket shipments'],
             'inventory.current_stock' => ['Inventory', 'View current stock'],
@@ -36,15 +38,24 @@ class CrmPermissionSeeder extends Seeder
             'products.edit' => ['Products', 'Edit products'],
             'products.sync' => ['Products', 'Sync products with Shopify'],
             'masters.vendor' => ['Masters', 'Manage vendors'],
+            'masters.vendor.create' => ['Masters', 'Create vendors', 'create'],
+            'masters.vendor.edit' => ['Masters', 'Edit vendors', 'edit'],
+            'masters.vendor.delete' => ['Masters', 'Delete vendors', 'delete'],
             'masters.warehouse' => ['Masters', 'Manage warehouses'],
+            'masters.warehouse.create' => ['Masters', 'Create warehouses', 'create'],
+            'masters.warehouse.edit' => ['Masters', 'Edit warehouses', 'edit'],
+            'masters.warehouse.delete' => ['Masters', 'Delete warehouses', 'delete'],
             'masters.company_settings' => ['Masters', 'Manage company settings'],
             'inventory.po.generate' => ['Purchase', 'Create purchase orders'],
-            'inventory.po.pending' => ['Purchase', 'Approve or cancel pending purchase orders'],
+            'inventory.po.pending' => ['Purchase', 'View pending purchase orders'],
+            'inventory.po.approve' => ['Purchase', 'Approve pending purchase orders', 'approve'],
+            'inventory.po.cancel' => ['Purchase', 'Cancel pending purchase orders', 'delete'],
             'inventory.po.generated' => ['Purchase', 'View approved purchase orders in progress'],
             'inventory.po.partial' => ['Purchase', 'View partially received purchase orders'],
             'inventory.po.complete' => ['Purchase', 'View fully received purchase orders'],
             'inventory.po.purchases' => ['Purchase', 'View the full purchase register'],
-            'inventory.po.mrn' => ['Purchase', 'Record material receipt notes (MRN)'],
+            'inventory.po.mrn' => ['Purchase', 'View material receipt notes (MRN)'],
+            'inventory.po.mrn.create' => ['Purchase', 'Record material receipt notes (MRN)', 'create'],
             'inventory.po.mrn_product_wise' => ['Purchase', 'View product-wise MRN report'],
             'inventory.purchase_return.add' => ['Purchase', 'Record purchase returns'],
             'inventory.purchase_return.challan' => ['Purchase', 'View purchase return challans'],
@@ -91,6 +102,7 @@ class CrmPermissionSeeder extends Seeder
             'support.assign' => ['Support', 'Assign support tickets'],
             'support.resolve' => ['Support', 'Resolve or close support tickets'],
             'support.staff.manage' => ['Support', 'Manage support staff and IVR numbers'],
+            'support.staff.view' => ['Support', 'View support staff and IVR numbers', 'view'],
         ];
 
         $adminRoles = collect([
@@ -100,10 +112,13 @@ class CrmPermissionSeeder extends Seeder
         $orderStaffRole = Role::firstOrCreate(['name' => 'order_staff'], ['label' => 'Order Staff']);
         $supportStaffRole = Role::firstOrCreate(['name' => 'support_staff'], ['label' => 'Support Staff']);
 
-        foreach ($permissions as $name => [$module, $label]) {
+        foreach ($permissions as $name => $definition) {
+            [$module, $label] = $definition;
+            $action = $definition[2] ?? 'view';
+
             $permission = Permission::firstOrCreate(
                 ['name' => $name],
-                ['module' => $module, 'label' => $label]
+                ['module' => $module, 'label' => $label, 'action' => $action]
             );
 
             $adminRoles->each(fn (Role $role) => $role->permissions()->syncWithoutDetaching([$permission->id]));
@@ -146,7 +161,20 @@ class CrmPermissionSeeder extends Seeder
         $this->grantToRolesHoldingAnyOf(['dashboard.view', 'shipments.view'], 'dashboard.shiprocket');
         $this->grantToRolesHoldingAnyOf(['dashboard.view', 'inventory.current_stock', 'inventory.stock_ledger', 'inventory.stock_audit', 'orders.view'], 'dashboard.inventory');
         $this->grantToRolesHoldingAnyOf(['inventory.current_stock', 'inventory.stock_ledger', 'inventory.manage'], 'inventory.stock_audit');
+        $this->grantToRolesHoldingAnyOf(['orders.verify'], 'orders.edit');
+        $this->grantToRolesHoldingAnyOf(['orders.verify'], 'orders.delete');
+        $this->grantToRolesHoldingAnyOf(['masters.vendor'], 'masters.vendor.create');
+        $this->grantToRolesHoldingAnyOf(['masters.vendor'], 'masters.vendor.edit');
+        $this->grantToRolesHoldingAnyOf(['masters.vendor'], 'masters.vendor.delete');
+        $this->grantToRolesHoldingAnyOf(['masters.warehouse'], 'masters.warehouse.create');
+        $this->grantToRolesHoldingAnyOf(['masters.warehouse'], 'masters.warehouse.edit');
+        $this->grantToRolesHoldingAnyOf(['masters.warehouse'], 'masters.warehouse.delete');
+        $this->grantToRolesHoldingAnyOf(['inventory.po.pending'], 'inventory.po.approve');
+        $this->grantToRolesHoldingAnyOf(['inventory.po.pending'], 'inventory.po.cancel');
+        $this->grantToRolesHoldingAnyOf(['inventory.po.mrn'], 'inventory.po.mrn.create');
+        $this->grantToRolesHoldingAnyOf(['support.staff.manage'], 'support.staff.view');
         $this->removeFromRole('support_staff', 'dashboard.ivr');
+        $this->removeFromRole('order_staff', 'dashboard.ivr');
 
         foreach ([
             ['whatsapp', 'order_created', 'Order Created', 'Thank you for your order {{ order_number }}. Our team will verify it shortly.'],

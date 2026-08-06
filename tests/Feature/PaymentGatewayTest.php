@@ -971,7 +971,7 @@ class PaymentGatewayTest extends TestCase
             'status' => 'sent',
         ]);
         Http::assertSent(fn ($request): bool => str_starts_with($request->url(), 'https://sms.test/send')
-            && str_contains($request['msg'], Str::limit($productName, 50, '...')));
+            && str_contains($request['msg'], Str::limit($productName, 30, '...')));
     }
 
     public function test_cashfree_webhook_requires_valid_signature(): void

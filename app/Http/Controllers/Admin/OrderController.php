@@ -63,7 +63,7 @@ class OrderController extends Controller
     public function edit(Order $order): View
     {
         $this->authorize('view', $order);
-        abort_unless(user_can('orders.verify'), 403);
+        abort_unless(user_can('orders.edit'), 403);
 
         return view('crm.orders.edit', [
             'order' => $order->load(['customer', 'shippingAddress', 'items.product', 'items.productVariant', 'shipment', 'paymentLinks' => fn ($query) => $query->latest('id')]),
@@ -84,7 +84,7 @@ class OrderController extends Controller
     public function update(Order $order, UpdateOrderRequest $request, OrderEditService $orderEditService): RedirectResponse
     {
         $this->authorize('view', $order);
-        abort_unless(user_can('orders.verify'), 403);
+        abort_unless(user_can('orders.edit'), 403);
 
         try {
             $updated = $orderEditService->update($order, $request->orderData());
@@ -169,7 +169,7 @@ class OrderController extends Controller
     public function reject(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse
     {
         $this->authorize('view', $order);
-        abort_unless(user_can('orders.verify'), 403);
+        abort_unless(user_can('orders.delete'), 403);
         $orderActionService->reject($order, $request->remarks('Rejected by customer.'));
 
         return back()->with('success', 'Order rejected with customer remarks.');

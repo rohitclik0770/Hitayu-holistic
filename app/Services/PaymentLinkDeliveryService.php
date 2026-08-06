@@ -113,7 +113,6 @@ class PaymentLinkDeliveryService
             ->where('event', 'payment_link')
             ->where('recipient', $recipient)
             ->where('payload->payment_link_id', $payload['payment_link_id'])
-            ->where('created_at', '>=', now()->subMinutes(2))
             ->exists();
 
         if ($alreadyLogged && ! $force) {

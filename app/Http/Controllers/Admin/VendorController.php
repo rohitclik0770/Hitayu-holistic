@@ -59,7 +59,7 @@ class VendorController extends Controller
 
     public function syncProducts(Request $request, Vendor $vendor): RedirectResponse
     {
-        abort_unless(user_can('masters.vendor'), 403);
+        abort_unless(user_can('masters.vendor.edit'), 403);
 
         $productIds = collect($request->input('product_id', []))
             ->filter(fn ($id): bool => Product::whereKey($id)->exists())
