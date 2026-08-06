@@ -11,9 +11,29 @@ deploy_production:
   script:
     - eval $(ssh-agent -s)
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
-    - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd $DEPLOY_PATH && git pull origin main && php artisan migrate && php artisan db:seed && php artisan optimize:clear && php artisan optimize"
+
+    - |
+      ssh \
+      -o StrictHostKeyChecking=no \
+      -o UserKnownHostsFile=/dev/null \
+      -p $PORT \
+      $SSH_USER@$HOST "
+
+      cd $DEPLOY_PATH &&
+      
+      git pull origin master &&
+      
+      composer install --no-dev --optimize-autoloader &&
+      
+      
+      php artisan optimize:clear &&
+      
+      php artisan optimize
+
+      "
 
   only:
     - main
