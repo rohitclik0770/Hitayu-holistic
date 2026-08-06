@@ -44,7 +44,7 @@ payu_verify_links:
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
-    - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd /home/u778473432/domains/clikzopdevp.com/public_html/hitayu && php artisan payu:verify-links --limit=200 --batch=20 --commit"
+    - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd /home/u926994069/websites/FQat8eYVt/public_html && php artisan payu:verify-links --limit=200 --batch=20 --commit"
 
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TASK == "payu_verify_links"'
