@@ -8,9 +8,7 @@ use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
 use App\Models\OrderAssignment;
-use App\Models\Payment;
 use App\Models\PaymentLink;
-use App\Models\PaymentTransaction;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -62,7 +60,7 @@ class OrderActionService
         });
     }
 
-    public function payPartial(Order $order, float $amount, string $remarks): PaymentTransaction
+    public function payPartial(Order $order, float $amount, string $remarks): PaymentLink
     {
         if ($this->paymentValue($order) === PaymentStatus::Paid->value) {
             throw new InvalidArgumentException('This order is already paid.');
@@ -74,55 +72,45 @@ class OrderActionService
             throw new InvalidArgumentException($validationMessage);
         }
 
-        return DB::transaction(function () use ($order, $amount, $remarks): PaymentTransaction {
-            $payment = Payment::create([
-                'order_id' => $order->id,
-                'provider' => 'manual_collection',
-                'provider_payment_id' => 'manual_'.$order->id.'_'.Str::lower(Str::random(12)),
-                'status' => PaymentStatus::Authorized,
-                'amount' => $amount,
-                'currency' => $order->currency ?: 'INR',
-                'raw_payload' => [
-                    'payment_option' => 'pay_partial',
-                    'remarks' => $remarks,
-                    'recorded_by' => auth()->id(),
-                ],
-                'paid_at' => now(),
+        return DB::transaction(function () use ($order, $amount, $remarks): PaymentLink {
+            $confirmed = $this->markConverted($order->refresh(), $remarks, [
+                'payment_option' => 'partial_payment',
             ]);
+            $paymentLink = $this->paymentLinkDeliveryService->create($confirmed->fresh(), $amount);
 
-            $transaction = PaymentTransaction::create([
-                'order_id' => $order->id,
-                'payment_id' => $payment->id,
-                'provider' => 'manual_collection',
-                'transaction_id' => $payment->provider_payment_id,
-                'payment_mode' => 'partial_cod_collection',
-                'status' => PaymentStatus::Authorized->value,
-                'amount' => $amount,
-                'currency' => $order->currency ?: 'INR',
-                'gateway_response' => [
-                    'remarks' => $remarks,
-                    'recorded_by' => auth()->id(),
-                ],
-                'transaction_at' => now(),
-            ]);
-
-            $order->forceFill([
-                'payment_status' => PaymentStatus::Authorized,
-                'raw_payload' => array_merge((array) $order->raw_payload, [
-                    'payment_option' => 'pay_partial',
-                    'partial_paid_amount' => $amount,
-                    'balance_amount' => max(0, (float) $order->grand_total - $amount),
+            $confirmed->forceFill([
+                'payment_status' => PaymentStatus::Pending,
+                'raw_payload' => array_merge((array) $confirmed->raw_payload, [
+                    'payment_option' => 'partial_payment',
+                    'payment_link_id' => $paymentLink->id,
+                    'payment_link_amount' => (float) $paymentLink->amount,
+                    'payment_link_status' => $paymentLink->status,
+                    'partial_payment_requested_amount' => (float) $paymentLink->amount,
+                    'balance_amount' => max(0, round((float) $confirmed->grand_total - (float) $paymentLink->amount, 2)),
                 ]),
             ])->save();
-            $confirmed = $this->markConverted($order->refresh(), $remarks, [
-                'payment_option' => 'pay_partial',
-                'payment_mode' => 'partial_cod_collection',
-                'partial_amount' => $amount,
-            ]);
-            $this->createShipmentHandoff($confirmed, 'COD partial payment confirmed. Shipment handoff created.');
+            $this->paymentLinkDeliveryService->send($paymentLink->order ?: $confirmed->fresh(['customer', 'items.productVariant']), $paymentLink, 'partial_payment');
 
-            return $transaction->fresh();
+            return $paymentLink->fresh();
         });
+    }
+
+    public function resendPaymentLink(Order $order, ?int $paymentLinkId = null): PaymentLink
+    {
+        $paymentLink = $order->paymentLinks()
+            ->whereIn('status', ['created', 'sent'])
+            ->when($paymentLinkId, fn ($query, int $id) => $query->whereKey($id))
+            ->latest('id')
+            ->first();
+
+        if (! $paymentLink instanceof PaymentLink) {
+            throw new InvalidArgumentException('No active payment link was found for this order.');
+        }
+
+        $paymentType = (float) $paymentLink->amount + 0.01 < (float) $order->grand_total ? 'partial_payment' : 'full_payment';
+        $this->paymentLinkDeliveryService->send($paymentLink->order ?: $order->fresh(['customer', 'items.productVariant']), $paymentLink, $paymentType, force: true);
+
+        return $paymentLink->fresh();
     }
 
     public function pushToShiprocket(Order $order, string $remarks): Order

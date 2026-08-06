@@ -45,7 +45,7 @@ class PaymentLinkDeliveryService
         };
     }
 
-    public function send(Order $order, PaymentLink $paymentLink, string $paymentType = 'full_payment'): void
+    public function send(Order $order, PaymentLink $paymentLink, string $paymentType = 'full_payment', bool $force = false): void
     {
         if (! $this->notificationEnabled('payment_links_enabled', (bool) config('services.notifications.payment_links_enabled', false))) {
             return;
@@ -83,16 +83,16 @@ class PaymentLinkDeliveryService
         $delivered = false;
 
         if ($customer->phone && $this->notificationEnabled('payment_links_whatsapp_enabled', (bool) config('services.notifications.payment_links_whatsapp_enabled', true))) {
-            $delivered = $this->deliverOnce('whatsapp', $order, $customer, $customer->phone, $payload);
+            $delivered = $this->deliverOnce('whatsapp', $order, $customer, $customer->phone, $payload, $force);
         }
 
         if ($customer->phone && $this->notificationEnabled('payment_links_sms_enabled', (bool) config('services.notifications.payment_links_sms_enabled', true))) {
-            $smsDelivered = $this->deliverOnce('sms', $order, $customer, $customer->phone, $payload);
+            $smsDelivered = $this->deliverOnce('sms', $order, $customer, $customer->phone, $payload, $force);
             $delivered = $delivered || $smsDelivered;
         }
 
         if ($customer->email && $this->notificationEnabled('payment_links_email_enabled', (bool) config('services.notifications.payment_links_email_enabled', true))) {
-            $emailDelivered = $this->deliverOnce('email', $order, $customer, $customer->email, $payload);
+            $emailDelivered = $this->deliverOnce('email', $order, $customer, $customer->email, $payload, $force);
             $delivered = $delivered || $emailDelivered;
         }
 
@@ -104,7 +104,7 @@ class PaymentLinkDeliveryService
     /**
      * @param  array<string, mixed>  $payload
      */
-    private function deliverOnce(string $channel, Order $order, Customer $customer, string $recipient, array $payload): bool
+    private function deliverOnce(string $channel, Order $order, Customer $customer, string $recipient, array $payload, bool $force = false): bool
     {
         $alreadyLogged = NotificationLog::query()
             ->where('order_id', $order->id)
@@ -116,7 +116,7 @@ class PaymentLinkDeliveryService
             ->where('created_at', '>=', now()->subMinutes(2))
             ->exists();
 
-        if ($alreadyLogged) {
+        if ($alreadyLogged && ! $force) {
             return false;
         }
 

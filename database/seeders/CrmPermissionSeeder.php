@@ -110,7 +110,7 @@ class CrmPermissionSeeder extends Seeder
         }
 
         Permission::query()
-            ->whereIn('name', ['dashboard.view', 'orders.view', 'leads.view', 'leads.ivr.view', 'leads.followups.manage'])
+            ->whereIn('name', ['dashboard.view', 'orders.view', 'orders.verify', 'leads.view', 'leads.ivr.view', 'leads.followups.manage'])
             ->pluck('id')
             ->whenNotEmpty(fn ($permissionIds) => $orderStaffRole->permissions()->syncWithoutDetaching($permissionIds->all()));
 

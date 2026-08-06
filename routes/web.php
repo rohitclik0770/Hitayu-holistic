@@ -164,6 +164,7 @@ Route::middleware(['auth', 'record.activity'])->group(function (): void {
     Route::post('/orders/{order}/pay-now', [OrderController::class, 'payNow'])->middleware('permission:orders.verify')->name('orders.pay-now');
     Route::post('/orders/{order}/pay-later', [OrderController::class, 'payLater'])->middleware('permission:orders.verify')->name('orders.pay-later');
     Route::post('/orders/{order}/pay-partial', [OrderController::class, 'payPartial'])->middleware('permission:orders.verify')->name('orders.pay-partial');
+    Route::post('/orders/{order}/resend-payment-link', [OrderController::class, 'resendPaymentLink'])->middleware('permission:orders.verify')->name('orders.resend-payment-link');
     Route::post('/orders/{order}/reject', [OrderController::class, 'reject'])->middleware('permission:orders.verify')->name('orders.reject');
     Route::post('/orders/{order}/call-customer', [OrderController::class, 'callCustomer'])->middleware('permission:orders.verify')->name('orders.call-customer');
     Route::post('/orders/{order}/push-shiprocket', [OrderController::class, 'pushShiprocket'])->middleware('permission:shipments.manage')->name('orders.push-shiprocket');

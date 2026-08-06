@@ -64,11 +64,21 @@
                 <button type="button" class="dropdown-item text-danger js-order-reject" data-action-url="{{ route('orders.reject', $order) }}">
                     <i class="ti ti-ban me-1"></i>Rejected by Customer
                 </button>
-            @elseif ($openPaymentLink)
+            @endif
+            @if ($openPaymentLink)
                 <div class="dropdown-divider"></div>
                 <a href="{{ $openPaymentLink->url }}" target="_blank" class="dropdown-item">
                     <i class="ti ti-link me-1"></i>Pay Link
                 </a>
+                @if ($canManageOrder)
+                    <form method="POST" action="{{ route('orders.resend-payment-link', $order) }}">
+                        @csrf
+                        <input type="hidden" name="payment_link_id" value="{{ $openPaymentLink->id }}">
+                        <button type="submit" class="dropdown-item">
+                            <i class="ti ti-send me-1"></i>Resend Payment Link
+                        </button>
+                    </form>
+                @endif
             @endif
             @if ($canPushShiprocket)
                 <div class="dropdown-divider"></div>

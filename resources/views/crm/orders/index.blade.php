@@ -174,7 +174,7 @@
                 <form method="POST" id="partialPaymentForm">
                     @csrf
                     <div class="modal-header">
-                        <h5 class="modal-title">Record Partial Payment</h5>
+                        <h5 class="modal-title">Send Partial Payment Link</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
@@ -185,12 +185,12 @@
                         </div>
                         <div>
                             <label class="form-label">Remarks</label>
-                            <textarea name="remarks" class="form-control" rows="3" placeholder="Amount collected and confirmation details."></textarea>
+                            <textarea name="remarks" class="form-control" rows="3" placeholder="Partial payment link request details."></textarea>
                         </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary">Record & Confirm</button>
+                        <button type="submit" class="btn btn-primary">Generate & Send Link</button>
                     </div>
                 </form>
             </div>

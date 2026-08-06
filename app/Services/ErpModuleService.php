@@ -190,13 +190,7 @@ class ErpModuleService
 
     private function orderSegmentCount(string $segment): int
     {
-        return match ($segment) {
-            'paid-orders' => $this->orderQuery()->where('payment_status', PaymentStatus::Paid->value)->count(),
-            'unpaid-orders' => $this->orderQuery()->where('payment_status', PaymentStatus::Pending->value)->count(),
-            'assigned-orders' => $this->orderQuery()->whereNotNull('assigned_to')->count(),
-            'rejected-orders' => $this->ordersByStatus(OrderStatus::Cancelled->value),
-            default => $this->orderQuery()->count(),
-        };
+        return $this->orderSegmentQuery($segment)->count();
     }
 
     /**
@@ -204,7 +198,7 @@ class ErpModuleService
      */
     private function orderRows(string $segment): array
     {
-        $orders = $this->orderQuery()
+        $orders = $this->orderSegmentQuery($segment)
             ->with('customer')
             ->latest()
             ->limit(10)
@@ -275,6 +269,22 @@ class ErpModuleService
     private function orderQuery(): Builder
     {
         return $this->staffDataScope->applyAssignedScope(Order::query(), 'orders', createdColumn: null);
+    }
+
+    /**
+     * @return Builder<Order>
+     */
+    private function orderSegmentQuery(string $segment): Builder
+    {
+        return match ($segment) {
+            'shopify-orders' => $this->orderQuery()->where('source', 'shopify'),
+            'manual-orders' => $this->orderQuery()->whereIn('source', ['manual', 'crm_manual']),
+            'paid-orders' => $this->orderQuery()->where('payment_status', PaymentStatus::Paid->value),
+            'unpaid-orders' => $this->orderQuery()->where('payment_status', PaymentStatus::Pending->value),
+            'assigned-orders' => $this->orderQuery()->whereNotNull('assigned_to'),
+            'rejected-orders' => $this->orderQuery()->where('status', OrderStatus::Cancelled->value),
+            default => $this->orderQuery(),
+        };
     }
 
     /**

@@ -13,7 +13,6 @@ use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
 use App\Models\OrderItem;
-use App\Models\PaymentTransaction;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Role;
@@ -1076,24 +1075,8 @@ class OrderPageArchitectureTest extends TestCase
         ]);
     }
 
-    public function test_cod_partial_payment_records_collection_and_creates_shipment_handoff(): void
+    public function test_cod_partial_payment_confirms_order_and_sends_payment_link(): void
     {
-        config()->set('services.shiprocket.base_url', 'https://shiprocket.test/v1/external');
-        config()->set('services.shiprocket.email', 'api@example.com');
-        config()->set('services.shiprocket.password', 'secret');
-        config()->set('services.shiprocket.pickup_location', 'Home');
-        config()->set('services.shiprocket.create_orders_enabled', true);
-
-        Http::fake([
-            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
-            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
-                'order_id' => 56565656,
-                'shipment_id' => 57575757,
-                'status' => 'NEW',
-                'status_code' => 1,
-            ]),
-        ]);
-
         $user = $this->crmAdminUser();
         $customer = Customer::create(['name' => 'Partial COD Customer', 'phone' => '+919876543210']);
         $address = CustomerAddress::create([
@@ -1138,27 +1121,21 @@ class OrderPageArchitectureTest extends TestCase
 
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
-            'payment_status' => 'authorized',
-            'status' => 'SHIPMENT_CREATED',
+            'payment_status' => 'pending',
+            'status' => 'CONFIRMED',
         ]);
-        $this->assertDatabaseHas('payments', [
+        $this->assertDatabaseHas('payment_links', [
             'order_id' => $order->id,
-            'provider' => 'manual_collection',
-            'status' => 'authorized',
+            'provider' => 'payu',
+            'status' => 'sent',
             'amount' => 500.00,
         ]);
-        $this->assertSame(1, PaymentTransaction::where('order_id', $order->id)->where('amount', 500.00)->count());
-        $this->assertDatabaseHas('shipments', [
+        $this->assertDatabaseMissing('payments', [
             'order_id' => $order->id,
-            'current_status' => 'created',
-            'shiprocket_order_id' => '56565656',
-            'shipment_id' => '57575757',
         ]);
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc'
-            && $request['payment_method'] === 'COD'
-            && (float) $request['sub_total'] === 1000.00
-            && str_contains((string) $request['comment'], 'Advance paid: Rs.500')
-            && str_contains((string) $request['comment'], 'Balance to collect (COD): Rs.1000'));
+        $this->assertDatabaseMissing('shipments', [
+            'order_id' => $order->id,
+        ]);
     }
 
     private function crmAdminUser(): User

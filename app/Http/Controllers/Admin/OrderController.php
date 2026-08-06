@@ -141,12 +141,29 @@ class OrderController extends Controller
         abort_unless(user_can('orders.verify'), 403);
 
         try {
-            $transaction = $orderActionService->payPartial($order, $request->amount(), $request->remarks('Customer confirmed order with partial payment.'));
+            $paymentLink = $orderActionService->payPartial($order, $request->amount(), $request->remarks('Customer requested partial payment link.'));
         } catch (InvalidArgumentException $exception) {
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Partial payment recorded: '.($transaction->currency ?: 'INR').' '.number_format((float) $transaction->amount, 2).'. Shipment handoff created.');
+        return back()->with('success', 'Partial payment link sent: '.($order->currency ?: 'INR').' '.number_format((float) $paymentLink->amount, 2).'.');
+    }
+
+    public function resendPaymentLink(Order $order, Request $request, OrderActionService $orderActionService): RedirectResponse
+    {
+        $this->authorize('view', $order);
+        abort_unless(user_can('orders.verify'), 403);
+
+        try {
+            $paymentLink = $orderActionService->resendPaymentLink(
+                $order,
+                $request->filled('payment_link_id') && is_numeric($request->input('payment_link_id')) ? (int) $request->input('payment_link_id') : null,
+            );
+        } catch (InvalidArgumentException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Payment link resent: '.($order->currency ?: 'INR').' '.number_format((float) $paymentLink->amount, 2).'.');
     }
 
     public function reject(Order $order, OrderRemarksRequest $request, OrderActionService $orderActionService): RedirectResponse

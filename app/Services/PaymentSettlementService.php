@@ -19,7 +19,7 @@ class PaymentSettlementService
 
     public function settleSuccessfulPayment(Order $order, Payment $payment): Order
     {
-        $order = $order->fresh(['payments']) ?: $order;
+        $order = $order->fresh(['payments', 'assignee.reportingManager']) ?: $order;
         $collected = $order->collectedAmount();
         $received = (float) $payment->amount;
         $total = (float) $order->grand_total;
