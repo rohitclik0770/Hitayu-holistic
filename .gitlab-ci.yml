@@ -27,7 +27,7 @@ deploy_production:
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
-    - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd /home/u778473432/domains/clikzopdevp.com/public_html/hitayu && git pull origin master && rm -f bootstrap/cache/packages.php bootstrap/cache/services.php bootstrap/cache/config.php bootstrap/cache/routes-v7.php bootstrap/cache/events.php && composer install --no-dev --optimize-autoloader && php artisan migrate && php artisan db:seed && php artisan queue:restart && php artisan route:cache && php artisan optimize:clear && php artisan optimize"
+    - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd $DEPLOY_PATH && git pull origin master && rm -f bootstrap/cache/packages.php bootstrap/cache/services.php bootstrap/cache/config.php bootstrap/cache/routes-v7.php bootstrap/cache/events.php && composer install --no-dev --optimize-autoloader && php artisan migrate && php artisan db:seed && php artisan queue:restart && php artisan route:cache && php artisan optimize:clear && php artisan optimize"
 
   rules:
     - if: '$CI_COMMIT_BRANCH == "master" && $CI_PIPELINE_SOURCE != "schedule"'
@@ -44,7 +44,7 @@ payu_verify_links:
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - mkdir -p ~/.ssh
     - chmod 700 ~/.ssh
-    - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd /home/u778473432/domains/clikzopdevp.com/public_html/hitayu && php artisan payu:verify-links --limit=200 --batch=20 --commit"
+    - ssh -o StrictHostKeyChecking=no -p $PORT $SSH_USER@$HOST "cd $DEPLOY_PATH && php artisan payu:verify-links --limit=200 --batch=20 --commit"
 
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $SCHEDULE_TASK == "payu_verify_links"'
