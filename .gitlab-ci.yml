@@ -1,8 +1,10 @@
 stages:
+  - quality
   - deploy
   - maintenance
 
 quality_checks:
+  stage: quality
   image: composer:2
 
   script:
