@@ -1,22 +1,51 @@
 image: alpine:latest
 
 stages:
-  - test
+  - deploy
 
-test_ssh:
-  stage: test
+deploy_production:
+  stage: deploy
+
+  only:
+    - main
 
   before_script:
-    - apk add --no-cache openssh-client
+    - apk add --no-cache openssh-client rsync
 
     - eval "$(ssh-agent -s)"
+
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
 
   script:
+
+    # Upload files to Hostinger
+    - |
+      rsync -az --delete \
+      --exclude ".git" \
+      --exclude ".gitlab-ci.yml" \
+      --exclude ".env" \
+      --exclude "node_modules" \
+      --exclude "storage" \
+      -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p $PORT" \
+      ./ \
+      $SSH_USER@$HOST:$DEPLOY_PATH/
+
+
+    # Run Laravel commands
     - |
       ssh \
-        -o StrictHostKeyChecking=no \
-        -o UserKnownHostsFile=/dev/null \
-        -p $PORT \
-        $SSH_USER@$HOST \
-        "whoami && pwd && php -v"
+      -o StrictHostKeyChecking=no \
+      -o UserKnownHostsFile=/dev/null \
+      -p $PORT \
+      $SSH_USER@$HOST "
+      
+      cd $DEPLOY_PATH &&
+      
+      composer install \
+      --no-dev \
+      --prefer-dist \
+      --optimize-autoloader &&
+      php artisan optimize:clear &&
+      php artisan optimize || true
+      
+      "
