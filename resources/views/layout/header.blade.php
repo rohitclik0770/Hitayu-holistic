@@ -1525,11 +1525,11 @@
                                             class="ti ti-headset fs-16 me-2"></i><span>Orders</span><span
                                             class="menu-arrow"></span></a>
                                     <ul>
-                                       <li><a href="{{ route('sales.confirmed-orders') }}">Confirmed Orders</a></li>
-                                        <li><a href="{{ route('sales.abandoned-only') }}">Abandoned Orders</a></li>
-                                        <li><a href="{{ route('sales.cod-orders') }}">COD Orders</a></li>
-                                        <li><a href="{{ route('sales.customer-rejected') }}">Rejected By Customer</a></li>
-                                     <li><a href="{{ route('sales.cancelled-with-remarks') }}">Cancelled With Remarks</a></li>
+                                        <li><a href="{{ \Illuminate\Support\Facades\Route::has('sales.confirmed-orders') ? route('sales.confirmed-orders') : route('erp.orders.segment', 'confirmed-orders') }}">Confirmed Orders</a></li>
+                                        <li><a href="{{ \Illuminate\Support\Facades\Route::has('sales.abandoned-only') ? route('sales.abandoned-only') : route('erp.orders.segment', 'abandoned-only') }}">Abandoned Orders</a></li>
+                                        <li><a href="{{ \Illuminate\Support\Facades\Route::has('sales.cod-orders') ? route('sales.cod-orders') : route('erp.orders.segment', 'cod-orders') }}">COD Orders</a></li>
+                                        <li><a href="{{ \Illuminate\Support\Facades\Route::has('sales.customer-rejected') ? route('sales.customer-rejected') : route('erp.orders.segment', 'customer-rejected') }}">Rejected By Customer</a></li>
+                                        <li><a href="{{ \Illuminate\Support\Facades\Route::has('sales.cancelled-with-remarks') ? route('sales.cancelled-with-remarks') : route('erp.orders.segment', 'cancelled-with-remarks') }}">Cancelled With Remarks</a></li>
                                     </ul>
                                 </li>
                                 @endif
