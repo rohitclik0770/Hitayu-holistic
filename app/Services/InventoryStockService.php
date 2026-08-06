@@ -19,17 +19,7 @@ use RuntimeException;
 
 class InventoryStockService
 {
-    /**
-     * Reconciles an order's hold on stock against its current status.
-     *
-     * Every variant on the order is placed into exactly one bucket based on
-     * order status: Reserved (pre-pickup), Out (pickup/manifest through
-     * delivery/RTO-in-transit), released back to Available (cancelled,
-     * refunded, or RTO received), or permanently consumed out of Total
-     * (delivered).
-     *
-     * @param  array<string, mixed>  $meta
-     */
+    /** @param  array<string, mixed>  $meta */
     public function syncOrder(Order $order, ?string $sourceChannel = null, ?string $note = null, array $meta = []): void
     {
         $order->loadMissing(['items.product', 'items.productVariant.product', 'channel']);
@@ -98,11 +88,7 @@ class InventoryStockService
         );
     }
 
-    /**
-     * Applies a warehouse count and moves Total Stock by the same delta.
-     *
-     * @param  array<string, mixed>  $meta
-     */
+    /** @param  array<string, mixed>  $meta */
     public function setWarehouseStock(ProductVariant $variant, Warehouse $warehouse, int $updatedStock, string $sourceChannel, ?string $note = null, array $meta = [], string $actorType = 'system', ?string $referenceId = null): ?StockLedger
     {
         return DB::transaction(function () use ($variant, $warehouse, $updatedStock, $sourceChannel, $note, $meta, $actorType, $referenceId): ?StockLedger {
@@ -197,9 +183,6 @@ class InventoryStockService
         });
     }
 
-    /**
-     * Maps an order status to the bucket its reserved stock should sit in.
-     */
     private function targetBucket(OrderStatus $status): string
     {
         return match ($status) {
@@ -211,12 +194,7 @@ class InventoryStockService
         };
     }
 
-    /**
-     * Moves a single variant's hold on an order into the desired bucket,
-     * updating Reserved/Out/Total as needed and writing one ledger entry.
-     *
-     * @param  array<string, mixed>  $meta
-     */
+    /** @param  array<string, mixed>  $meta */
     private function applyReservation(ProductVariant $variant, Order $order, string $bucket, int $desiredQuantity, string $sourceChannel, ?string $note, array $meta, string $actorType): void
     {
         DB::transaction(function () use ($variant, $order, $bucket, $desiredQuantity, $sourceChannel, $note, $meta, $actorType): void {
@@ -231,10 +209,7 @@ class InventoryStockService
             $currentStatus = $reservation->status ?? 'none';
             $currentQuantity = $reservation ? (int) $reservation->quantity : 0;
 
-            $targetStatus = $desiredQuantity > 0 && in_array($bucket, ['reserved', 'out'], true)
-                ? $bucket
-                : ($bucket === 'consume' ? 'consumed' : 'released');
-            $targetQuantity = in_array($targetStatus, ['reserved', 'out'], true) ? $desiredQuantity : 0;
+            [$targetStatus, $targetQuantity] = $this->targetReservation($bucket, $desiredQuantity);
 
             if ($currentStatus === $targetStatus && $currentQuantity === $targetQuantity) {
                 return;
@@ -254,25 +229,19 @@ class InventoryStockService
                 $newOut = max(0, $newOut - $currentQuantity);
             }
 
-            if ($targetStatus === 'reserved') {
-                $availableForReservation = $previousTotal - $previousOut - ($previousReserved - ($currentStatus === 'reserved' ? $currentQuantity : 0));
-
-                if ($targetQuantity > $availableForReservation) {
-                    throw new RuntimeException("Insufficient stock for {$variant->product?->name}. Requested {$targetQuantity}, available {$availableForReservation}.");
-                }
-
-                $newReserved += $targetQuantity;
-            } elseif ($targetStatus === 'out') {
-                $availableForOutStock = $previousTotal - $newReserved - $newOut;
-
-                if ($targetQuantity > $availableForOutStock) {
-                    throw new RuntimeException("Insufficient stock for {$variant->product?->name}. Requested {$targetQuantity}, available {$availableForOutStock}.");
-                }
-
-                $newOut += $targetQuantity;
-            } elseif ($targetStatus === 'consumed') {
-                $newTotal = max(0, $newTotal - $currentQuantity);
-            }
+            [$newReserved, $newOut, $newTotal] = $this->applyStockBucket(
+                $variant,
+                $targetStatus,
+                $targetQuantity,
+                $currentStatus,
+                $currentQuantity,
+                $previousReserved,
+                $previousOut,
+                $previousTotal,
+                $newReserved,
+                $newOut,
+                $newTotal
+            );
 
             $variant->forceFill([
                 'reserved_stock' => $newReserved,
@@ -280,51 +249,115 @@ class InventoryStockService
                 'total_stock' => $newTotal,
             ])->save();
 
-            if ($targetQuantity > 0) {
-                $reservation ??= new StockReservation([
-                    'order_id' => $order->id,
-                    'product_variant_id' => $variant->id,
-                ]);
-                $reservation->forceFill(['quantity' => $targetQuantity, 'status' => $targetStatus, 'released_at' => null])->save();
-            } else {
-                $reservation ??= new StockReservation([
-                    'order_id' => $order->id,
-                    'product_variant_id' => $variant->id,
-                ]);
-                $reservation->forceFill(['quantity' => 0, 'status' => $targetStatus, 'released_at' => now()])->save();
-            }
-
-            [$ledgerPrevious, $ledgerUpdated] = match (true) {
-                $targetStatus === 'reserved' => [$previousReserved, $newReserved],
-                $targetStatus === 'out' => [$previousOut, $newOut],
-                $targetStatus === 'consumed' => [$previousTotal, $newTotal],
-                $currentStatus === 'reserved' => [$previousReserved, $newReserved],
-                $currentStatus === 'out' => [$previousOut, $newOut],
-                default => [0, 0],
-            };
-
-            if ($ledgerPrevious === $ledgerUpdated) {
-                return;
-            }
-
-            $movementType = $targetStatus === 'released' ? 'credit' : 'debit';
-            $quantity = abs($ledgerUpdated - $ledgerPrevious);
-
-            $this->ledger(
+            $this->saveReservation($reservation, $order, $variant, $targetStatus, $targetQuantity);
+            $this->writeReservationLedger(
                 $variant,
-                $ledgerPrevious,
-                $ledgerUpdated,
-                $ledgerUpdated - $ledgerPrevious,
-                $sourceChannel,
                 $order,
-                $note ?: $this->bucketNote($targetStatus, $quantity, $sourceChannel, $order),
-                $meta + ['previous_status' => $currentStatus, 'new_status' => $targetStatus, 'previous_quantity' => $currentQuantity, 'new_quantity' => $targetQuantity],
-                $actorType,
-                null,
-                null,
-                $movementType
+                $targetStatus,
+                $targetQuantity,
+                $currentStatus,
+                $currentQuantity,
+                [$previousReserved, $newReserved],
+                [$previousOut, $newOut],
+                [$previousTotal, $newTotal],
+                $sourceChannel,
+                $note,
+                $meta,
+                $actorType
             );
         });
+    }
+
+    /**
+     * @return array{string, int}
+     */
+    private function targetReservation(string $bucket, int $desiredQuantity): array
+    {
+        $targetStatus = $desiredQuantity > 0 && in_array($bucket, ['reserved', 'out'], true)
+            ? $bucket
+            : ($bucket === 'consume' ? 'consumed' : 'released');
+
+        return [$targetStatus, in_array($targetStatus, ['reserved', 'out'], true) ? $desiredQuantity : 0];
+    }
+
+    /**
+     * @return array{int, int, int}
+     */
+    private function applyStockBucket(ProductVariant $variant, string $targetStatus, int $targetQuantity, string $currentStatus, int $currentQuantity, int $previousReserved, int $previousOut, int $previousTotal, int $newReserved, int $newOut, int $newTotal): array
+    {
+        if ($targetStatus === 'reserved') {
+            $available = $previousTotal - $previousOut - ($previousReserved - ($currentStatus === 'reserved' ? $currentQuantity : 0));
+
+            if ($targetQuantity > $available) {
+                throw new RuntimeException("Insufficient stock for {$variant->product?->name}. Requested {$targetQuantity}, available {$available}.");
+            }
+
+            $newReserved += $targetQuantity;
+        } elseif ($targetStatus === 'out') {
+            $available = $previousTotal - $newReserved - $newOut;
+
+            if ($targetQuantity > $available) {
+                throw new RuntimeException("Insufficient stock for {$variant->product?->name}. Requested {$targetQuantity}, available {$available}.");
+            }
+
+            $newOut += $targetQuantity;
+        } elseif ($targetStatus === 'consumed') {
+            $newTotal = max(0, $newTotal - $currentQuantity);
+        }
+
+        return [$newReserved, $newOut, $newTotal];
+    }
+
+    private function saveReservation(?StockReservation $reservation, Order $order, ProductVariant $variant, string $targetStatus, int $targetQuantity): void
+    {
+        $reservation ??= new StockReservation([
+            'order_id' => $order->id,
+            'product_variant_id' => $variant->id,
+        ]);
+
+        $reservation->forceFill([
+            'quantity' => $targetQuantity,
+            'status' => $targetStatus,
+            'released_at' => $targetQuantity > 0 ? null : now(),
+        ])->save();
+    }
+
+    /**
+     * @param  array{int, int}  $reserved
+     * @param  array{int, int}  $out
+     * @param  array{int, int}  $total
+     * @param  array<string, mixed>  $meta
+     */
+    private function writeReservationLedger(ProductVariant $variant, Order $order, string $targetStatus, int $targetQuantity, string $currentStatus, int $currentQuantity, array $reserved, array $out, array $total, string $sourceChannel, ?string $note, array $meta, string $actorType): void
+    {
+        [$ledgerPrevious, $ledgerUpdated] = match (true) {
+            $targetStatus === 'reserved' => $reserved,
+            $targetStatus === 'out' => $out,
+            $targetStatus === 'consumed' => $total,
+            $currentStatus === 'reserved' => $reserved,
+            $currentStatus === 'out' => $out,
+            default => [0, 0],
+        };
+
+        if ($ledgerPrevious === $ledgerUpdated) {
+            return;
+        }
+
+        $quantity = abs($ledgerUpdated - $ledgerPrevious);
+        $this->ledger(
+            $variant,
+            $ledgerPrevious,
+            $ledgerUpdated,
+            $ledgerUpdated - $ledgerPrevious,
+            $sourceChannel,
+            $order,
+            $note ?: $this->bucketNote($targetStatus, $quantity, $sourceChannel, $order),
+            $meta + ['previous_status' => $currentStatus, 'new_status' => $targetStatus, 'previous_quantity' => $currentQuantity, 'new_quantity' => $targetQuantity],
+            $actorType,
+            null,
+            null,
+            $targetStatus === 'released' ? 'credit' : 'debit'
+        );
     }
 
     private function bucketNote(string $targetStatus, int $quantity, string $sourceChannel, Order $order): string

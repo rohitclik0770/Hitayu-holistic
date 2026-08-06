@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DestroyVendorRequest;
 use App\Http\Requests\StoreVendorRequest;
 use App\Models\Product;
 use App\Models\Vendor;
@@ -36,10 +37,8 @@ class VendorController extends Controller
         return back()->with('success', 'Vendor updated successfully.');
     }
 
-    public function destroy(Vendor $vendor): RedirectResponse
+    public function destroy(DestroyVendorRequest $request, Vendor $vendor): RedirectResponse
     {
-        abort_unless(user_can('masters.vendor'), 403);
-
         $vendor->delete();
 
         return back()->with('success', 'Vendor removed successfully.');

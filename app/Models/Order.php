@@ -102,11 +102,42 @@ class Order extends Model
         return $this->hasMany(Payment::class);
     }
 
+    /**
+     * @return HasMany<PaymentRefund, $this>
+     */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(PaymentRefund::class);
+    }
+
     public function collectedAmount(): float
     {
         return round((float) $this->payments()
             ->whereIn('status', [PaymentStatus::Paid->value, PaymentStatus::Authorized->value])
             ->sum('amount'), 2);
+    }
+
+    public function paidBaselineAmount(): float
+    {
+        $collected = $this->collectedAmount();
+
+        if ($collected > 0.01) {
+            return $collected;
+        }
+
+        $paymentStatus = $this->payment_status instanceof PaymentStatus
+            ? $this->payment_status->value
+            : (string) $this->payment_status;
+
+        if (! in_array($paymentStatus, [PaymentStatus::Paid->value, PaymentStatus::Authorized->value], true)) {
+            return 0.0;
+        }
+
+        $importedItemTotal = $this->relationLoaded('items')
+            ? (float) $this->items->sum('line_total')
+            : (float) $this->items()->sum('line_total');
+
+        return round(max((float) $this->grand_total, $importedItemTotal), 2);
     }
 
     public function pendingAmount(): float

@@ -11,6 +11,7 @@ use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\IvrCallDetailService;
 use App\Services\IvrCallPageOptionsService;
 use App\Services\IvrCallQueueFilterService;
 use App\Services\IvrCallSearchSuggestionService;
@@ -22,7 +23,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -232,67 +232,19 @@ class IvrCallingController extends Controller
             ->get(['id', 'name', 'email']);
     }
 
-    public function callDetail(Request $request, IvrCall $ivrCall)
+    public function callDetail(Request $request, IvrCall $ivrCall, IvrCallDetailService $detailService)
     {
         abort_unless(user_can(['leads.ivr.view', 'leads.view']), 403);
 
-        $call = IvrCall::query()
-            ->with([
-                'customer.orders.items.product',
-                'customer.orders.items.productVariant',
-                'customer.orders.payments',
-                'customer.orders.paymentLinks',
-                'customer.orders.shippingAddress',
-                'customer.orders.shipment.trackingEvents',
-                'order.items.product',
-                'order.items.productVariant',
-                'order.payments',
-                'order.paymentLinks',
-                'assignee',
-                'fallbackFrom',
-                'actions.user',
-                'actions.paymentLink',
-                'order.shipment.trackingEvents',
-            ])
-            ->findOrFail($ivrCall->id);
-
-        $callHistory = $this->customerCallHistory($call);
+        $detail = $detailService->detail($ivrCall);
 
         if ($request->ajax() || $request->wantsJson()) {
-            $html = view('admin.ivr.partials.call-detail', ['call' => $call, 'callHistory' => $callHistory])->render();
+            $html = view('admin.ivr.partials.call-detail', $detail)->render();
 
             return response()->json(['html' => $html]);
         }
 
-        return view('admin.ivr.detail', ['call' => $call, 'callHistory' => $callHistory]);
-    }
-
-    /**
-     * @return Collection<int, IvrCall>
-     */
-    private function customerCallHistory(IvrCall $call): Collection
-    {
-        if (! $call->customer_number) {
-            return collect();
-        }
-
-        // Match calls by the last 10 digits of the customer number so different
-        // formats (+91, spaces, dashes) of the same number are treated as one customer.
-        $normalized = preg_replace('/\D/', '', $call->customer_number) ?? '';
-        $last10 = substr($normalized, -10);
-
-        if ($last10 === '') {
-            return collect();
-        }
-
-        $phoneExpr = "SUBSTR(REPLACE(REPLACE(REPLACE(COALESCE(customer_number, ''), '+', ''), '-', ''), ' ', ''), -10)";
-
-        return IvrCall::query()
-            ->with(['assignee'])
-            ->whereRaw("{$phoneExpr} = ?", [$last10])
-            ->orderByDesc('started_at')
-            ->orderByDesc('id')
-            ->get();
+        return view('admin.ivr.detail', $detail);
     }
 
     /**

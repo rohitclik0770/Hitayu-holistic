@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\PaymentLink;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 class PayUService
 {
@@ -153,5 +155,55 @@ class PayUService
             ])
             ->throw()
             ->json();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function refundRequestPayload(Payment $payment, float $amount, string $refundToken, string $callbackUrl): array
+    {
+        $mihpayid = $payment->mihpayid();
+
+        if ($mihpayid === '') {
+            throw new InvalidArgumentException('PayU mihpayid is required before issuing a refund.');
+        }
+
+        $key = (string) config('services.payu.key');
+        $salt = (string) config('services.payu.salt');
+        $command = 'cancel_refund_transaction';
+
+        return [
+            'key' => $key,
+            'command' => $command,
+            'var1' => $mihpayid,
+            'var2' => substr($refundToken, 0, 23),
+            'var3' => number_format($amount, 2, '.', ''),
+            'var5' => $callbackUrl,
+            'hash' => hash('sha512', $key.'|'.$command.'|'.$mihpayid.'|'.$salt),
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $payload
+     * @return array<string, mixed>
+     */
+    public function refundTransaction(array $payload): array
+    {
+        return Http::asForm()
+            ->acceptJson()
+            ->timeout(30)
+            ->retry(2, 500, throw: false)
+            ->post((string) config('services.payu.postservice_url', 'https://info.payu.in/merchant/postservice.php?form=2'), $payload)
+            ->throw()
+            ->json();
+    }
+
+    /**
+     * @param  array<string, mixed>  $response
+     */
+    public function refundResponseIsAccepted(array $response): bool
+    {
+        return (string) data_get($response, 'status') === '1'
+            || (string) data_get($response, 'error_code') === '102';
     }
 }

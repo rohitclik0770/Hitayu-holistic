@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DestroyWarehouseRequest;
 use App\Http\Requests\StoreWarehouseRequest;
 use App\Models\Warehouse;
 use App\Services\WarehouseService;
@@ -33,10 +34,8 @@ class WarehouseController extends Controller
         return back()->with('success', 'Warehouse updated successfully.');
     }
 
-    public function destroy(Warehouse $warehouse): RedirectResponse
+    public function destroy(DestroyWarehouseRequest $request, Warehouse $warehouse): RedirectResponse
     {
-        abort_unless(user_can('masters.warehouse'), 403);
-
         $warehouse->delete();
 
         return back()->with('success', 'Warehouse removed successfully.');

@@ -10,3 +10,6 @@
 <span class="badge {{ $isCod ? 'bg-warning text-dark' : 'bg-success' }}">
     {{ $isCod ? 'COD' : str($paymentStatus)->replace('_', ' ')->title() }}
 </span>
+@if ((float) data_get($order?->raw_payload, 'refund_due_amount', 0) > 0)
+    <div class="small text-danger mt-1">Refund due Rs. {{ number_format((float) data_get($order?->raw_payload, 'refund_due_amount'), 2) }}</div>
+@endif

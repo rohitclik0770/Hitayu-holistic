@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BootstrapCrmStockRequest;
+use App\Http\Requests\StoreStockAuditRequest;
+use App\Http\Requests\UpdateStockAuditRequest;
 use App\Models\ProductVariant;
 use App\Models\StockAudit;
 use App\Models\Warehouse;
@@ -121,14 +123,9 @@ class InventoryController extends Controller
         return back()->with('success', "Synced {$result['synced']} warehouse location(s) across {$result['channels']} channel(s).");
     }
 
-    public function storeStockAudit(Request $request): RedirectResponse
+    public function storeStockAudit(StoreStockAuditRequest $request): RedirectResponse
     {
-        abort_unless(user_can(['inventory.stock_audit', 'inventory.manage']), 403);
-
-        $data = $request->validate([
-            'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $data = $request->validated();
 
         $audit = DB::transaction(function () use ($data): StockAudit {
             $warehouse = Warehouse::query()->findOrFail((int) $data['warehouse_id']);
@@ -172,16 +169,11 @@ class InventoryController extends Controller
             ->with('success', "Stock audit {$audit->audit_number} created.");
     }
 
-    public function updateStockAudit(Request $request, StockAudit $stockAudit): RedirectResponse
+    public function updateStockAudit(UpdateStockAuditRequest $request, StockAudit $stockAudit): RedirectResponse
     {
-        abort_unless(user_can(['inventory.stock_audit', 'inventory.manage']), 403);
         abort_if($stockAudit->status === 'completed', 422, 'Completed audits cannot be changed.');
 
-        $data = $request->validate([
-            'items' => ['array'],
-            'items.*.counted_quantity' => ['nullable', 'integer', 'min:0', 'max:1000000'],
-            'items.*.remarks' => ['nullable', 'string', 'max:1000'],
-        ]);
+        $data = $request->validated();
 
         foreach (($data['items'] ?? []) as $itemId => $itemData) {
             $item = $stockAudit->items()->whereKey((int) $itemId)->first();

@@ -1526,7 +1526,8 @@
                                             class="menu-arrow"></span></a>
                                     <ul>
                                        <li><a href="{{ route('sales.confirmed-orders') }}">Confirmed Orders</a></li>
-                                        <li><a href="{{ route('sales.abandoned-orders') }}">Abandoned & COD Orders</a></li>
+                                        <li><a href="{{ route('sales.abandoned-only') }}">Abandoned Orders</a></li>
+                                        <li><a href="{{ route('sales.cod-orders') }}">COD Orders</a></li>
                                         <li><a href="{{ route('sales.customer-rejected') }}">Rejected By Customer</a></li>
                                      <li><a href="{{ route('sales.cancelled-with-remarks') }}">Cancelled With Remarks</a></li>
                                     </ul>
