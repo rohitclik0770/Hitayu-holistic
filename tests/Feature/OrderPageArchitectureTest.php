@@ -196,6 +196,39 @@ class OrderPageArchitectureTest extends TestCase
             ->assertSee($order->order_number);
     }
 
+    public function test_shipment_summary_distinguishes_local_placeholder_from_real_shiprocket_order(): void
+    {
+        $user = $this->crmAdminUser();
+
+        $unpushedOrder = Order::factory()->create(['order_number' => '#9050']);
+        Shipment::create([
+            'order_id' => $unpushedOrder->id,
+            'current_status' => ShipmentStatus::Created,
+        ]);
+
+        $pushedOrder = Order::factory()->create(['order_number' => '#9051']);
+        Shipment::create([
+            'order_id' => $pushedOrder->id,
+            'shiprocket_order_id' => '123456',
+            'awb_code' => 'AWB123',
+            'current_status' => ShipmentStatus::AwbAssigned,
+        ]);
+
+        $noShipmentOrder = Order::factory()->create(['order_number' => '#9052']);
+
+        $response = $this->actingAs($user)
+            ->getJson(route('orders', ['draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->json('data');
+
+        $rowFor = fn (string $orderNumber): array => collect($response)
+            ->first(fn (array $row): bool => str_contains($row['order_summary'], $orderNumber));
+
+        $this->assertSame('Not Pushed', $rowFor('#9050')['shipment_summary']);
+        $this->assertSame('Awb Assigned', $rowFor('#9051')['shipment_summary']);
+        $this->assertSame('Not Pushed', $rowFor('#9052')['shipment_summary']);
+    }
+
     public function test_confirmed_orders_show_only_paid_orders(): void
     {
         $user = $this->crmAdminUser();

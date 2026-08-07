@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DTOs\OrderFilterData;
 use App\Models\Order;
+use App\Models\Shipment;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -27,7 +28,7 @@ class OrderDataTableService
             ->addColumn('customer_summary', fn (Order $order): string => view('crm.orders.partials.customer-summary', compact('order'))->render())
             ->addColumn('status_badge', fn (Order $order): string => $this->badge($this->value($order->status), $this->statusClass($this->value($order->status))))
             ->addColumn('payment_badge', fn (Order $order): string => $this->badge($this->value($order->payment_status), $this->paymentClass($this->value($order->payment_status))))
-            ->addColumn('shipment_summary', fn (Order $order): string => str($this->value($order->shipment?->current_status) ?: 'Not created')->replace('_', ' ')->title()->toString())
+            ->addColumn('shipment_summary', fn (Order $order): string => $this->shipmentSummary($order->shipment))
             ->addColumn('assigned_summary', fn (Order $order): string => view('crm.orders.partials.assigned-summary', ['order' => $order])->render())
             ->addColumn('total_summary', fn (Order $order): string => ($order->currency ?: 'INR').' '.number_format((float) $order->grand_total, 2))
             ->addColumn('ordered_summary', fn (Order $order): string => $this->formatDate($order->ordered_at))
@@ -45,6 +46,21 @@ class OrderDataTableService
             })
             ->rawColumns(['order_summary', 'customer_summary', 'status_badge', 'payment_badge', 'assigned_summary', 'actions'])
             ->toJson();
+    }
+
+    /**
+     * A shipment row with no shiprocket_order_id is only ever the CRM's local
+     * placeholder (createShipmentPlaceholder never calls the Shiprocket API) —
+     * "Created" is reserved for once Shiprocket has actually confirmed the order,
+     * so the two aren't shown under the same ambiguous label.
+     */
+    private function shipmentSummary(?Shipment $shipment): string
+    {
+        if (! $shipment instanceof Shipment || blank($shipment->shiprocket_order_id)) {
+            return 'Not Pushed';
+        }
+
+        return str($this->value($shipment->current_status) ?: 'Created')->replace('_', ' ')->title()->toString();
     }
 
     private function badge(?string $value, string $class): string
