@@ -81,7 +81,7 @@ class OrderController extends Controller
         ]);
     }
 
-    public function update(Order $order, UpdateOrderRequest $request, OrderEditService $orderEditService): RedirectResponse
+    public function update(Order $order, UpdateOrderRequest $request, OrderEditService $orderEditService): RedirectResponse|JsonResponse
     {
         $this->authorize('view', $order);
         abort_unless(user_can('orders.edit'), 403);
@@ -89,6 +89,13 @@ class OrderController extends Controller
         try {
             $updated = $orderEditService->update($order, $request->orderData());
         } catch (InvalidArgumentException $exception) {
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'errors' => ['payment_amount' => [$exception->getMessage()]],
+                ], 422);
+            }
+
             return back()->with('error', $exception->getMessage())->withInput();
         }
 
@@ -99,6 +106,26 @@ class OrderController extends Controller
             'pay_later' => 'Order updated as COD / Pay Later.',
             default => 'Order updated successfully.',
         };
+
+        if ($request->wantsJson()) {
+            $latestPaymentLink = $updated->paymentLinks()->latest('id')->first();
+
+            return response()->json([
+                'success' => true,
+                'message' => $message,
+                'paymentLink' => $latestPaymentLink ? [
+                    'reference' => $latestPaymentLink->providerReference(),
+                    'amount' => (float) $latestPaymentLink->amount,
+                    'currency' => $latestPaymentLink->currency ?: ($updated->currency ?: 'INR'),
+                    'statusLabel' => $latestPaymentLink->statusLabel(),
+                    'statusClass' => $latestPaymentLink->statusClass(),
+                    'statusText' => str($latestPaymentLink->effectiveStatus())->title()->toString(),
+                    'url' => $latestPaymentLink->url,
+                    'canOpen' => $latestPaymentLink->canOpenForPayment(),
+                    'generatedAt' => $latestPaymentLink->created_at?->format('d M Y h:i A'),
+                ] : null,
+            ]);
+        }
 
         return redirect()->route('orders.show', $updated)->with('success', $message);
     }

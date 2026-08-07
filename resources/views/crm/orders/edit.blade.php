@@ -187,6 +187,12 @@
                                             <span class="form-check-label">Send payment link by enabled WhatsApp/SMS/email channels</span>
                                         </label>
                                     </div>
+                                    <div class="col-12 d-flex align-items-center gap-2">
+                                        <button type="button" class="btn btn-outline-success btn-sm" id="sendPaymentLinkBtn">
+                                            <i class="ti ti-send me-1"></i>Send Link
+                                        </button>
+                                        <div class="small" id="sendPaymentLinkFeedback"></div>
+                                    </div>
                                 </div>
 
                                 <div class="border rounded p-3 mt-3 small bg-light" id="orderPaymentSummary">
@@ -197,32 +203,28 @@
                                     </div>
                                 </div>
 
-                                @if ($latestPaymentLink)
-                                    <div class="border rounded p-3 mt-3 bg-light">
-                                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-                                            <div>
-                                                <strong>Latest Payment Link</strong>
-                                                <div class="text-muted small">{{ $latestPaymentLink->providerReference() }}</div>
-                                            </div>
-                                            <span class="badge bg-{{ $latestPaymentLink->statusClass() }}">{{ $latestPaymentLink->statusLabel() }}</span>
+                                <div class="border rounded p-3 mt-3 bg-light {{ $latestPaymentLink ? '' : 'd-none' }}" id="latestPaymentLinkPanel">
+                                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                                        <div>
+                                            <strong>Latest Payment Link</strong>
+                                            <div class="text-muted small" id="paymentLinkReference">{{ $latestPaymentLink?->providerReference() }}</div>
                                         </div>
-                                        <div class="row g-2 mt-2 small">
-                                            <div class="col-md-4"><strong>Amount:</strong> {{ $latestPaymentLink->currency ?: ($order->currency ?: 'INR') }} {{ number_format((float) $latestPaymentLink->amount, 2) }}</div>
-                                            <div class="col-md-4"><strong>Status:</strong> {{ str($latestPaymentLink->effectiveStatus())->title() }}</div>
-                                            <div class="col-md-4"><strong>Generated:</strong> {{ $latestPaymentLink->created_at?->format('d M Y h:i A') }}</div>
-                                        </div>
-                                        <div class="d-flex flex-wrap gap-2 mt-3">
-                                            @if ($latestPaymentLink->canOpenForPayment())
-                                                <a href="{{ $latestPaymentLink->url }}" target="_blank" class="btn btn-sm btn-outline-success">
-                                                    <i class="ti ti-link me-1"></i>Open Link
-                                                </a>
-                                            @endif
-                                            <button type="submit" form="verifyPayuPaymentForm" class="btn btn-sm btn-outline-primary">
-                                                <i class="ti ti-credit-card-check me-1"></i>Verify Payment
-                                            </button>
-                                        </div>
+                                        <span class="badge bg-{{ $latestPaymentLink?->statusClass() ?? 'info' }}" id="paymentLinkStatusBadge">{{ $latestPaymentLink?->statusLabel() }}</span>
                                     </div>
-                                @endif
+                                    <div class="row g-2 mt-2 small">
+                                        <div class="col-md-4"><strong>Amount:</strong> {{ $latestPaymentLink?->currency ?: ($order->currency ?: 'INR') }} <span id="paymentLinkAmountText">{{ number_format((float) ($latestPaymentLink?->amount ?? 0), 2) }}</span></div>
+                                        <div class="col-md-4"><strong>Status:</strong> <span id="paymentLinkStatusText">{{ $latestPaymentLink ? str($latestPaymentLink->effectiveStatus())->title() : '' }}</span></div>
+                                        <div class="col-md-4"><strong>Generated:</strong> <span id="paymentLinkGeneratedText">{{ $latestPaymentLink?->created_at?->format('d M Y h:i A') }}</span></div>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2 mt-3">
+                                        <a href="{{ $latestPaymentLink?->url }}" target="_blank" class="btn btn-sm btn-outline-success {{ $latestPaymentLink?->canOpenForPayment() ? '' : 'd-none' }}" id="paymentLinkOpenBtn">
+                                            <i class="ti ti-link me-1"></i>Open Link
+                                        </a>
+                                        <button type="submit" form="verifyPayuPaymentForm" class="btn btn-sm btn-outline-primary">
+                                            <i class="ti ti-credit-card-check me-1"></i>Verify Payment
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -241,11 +243,9 @@
                     </div>
                 </div>
             </form>
-            @if ($latestPaymentLink)
-                <form method="POST" action="{{ route('ivr.verify-payu-payment', ['order' => $order->id]) }}" id="verifyPayuPaymentForm">
-                    @csrf
-                </form>
-            @endif
+            <form method="POST" action="{{ route('ivr.verify-payu-payment', ['order' => $order->id]) }}" id="verifyPayuPaymentForm">
+                @csrf
+            </form>
         </div>
     </div>
 
@@ -271,6 +271,16 @@
             const editedOrderTotal = document.getElementById('editedOrderTotal');
             const alreadyPaidAmount = document.getElementById('alreadyPaidAmount');
             const unpaidBalanceAmount = document.getElementById('unpaidBalanceAmount');
+            const orderEditForm = document.getElementById('orderEditForm');
+            const sendPaymentLinkBtn = document.getElementById('sendPaymentLinkBtn');
+            const sendPaymentLinkFeedback = document.getElementById('sendPaymentLinkFeedback');
+            const latestPaymentLinkPanel = document.getElementById('latestPaymentLinkPanel');
+            const paymentLinkReference = document.getElementById('paymentLinkReference');
+            const paymentLinkStatusBadge = document.getElementById('paymentLinkStatusBadge');
+            const paymentLinkAmountText = document.getElementById('paymentLinkAmountText');
+            const paymentLinkStatusText = document.getElementById('paymentLinkStatusText');
+            const paymentLinkGeneratedText = document.getElementById('paymentLinkGeneratedText');
+            const paymentLinkOpenBtn = document.getElementById('paymentLinkOpenBtn');
             let nextIndex = {{ $formItems->count() }};
 
             function money(value) {
@@ -412,7 +422,12 @@
                     return;
                 }
 
-                paymentPanel?.classList.toggle('d-none', !['pay_now', 'partial_payment'].includes(selected));
+                const requiresPayment = ['pay_now', 'partial_payment'].includes(selected);
+                paymentPanel?.classList.toggle('d-none', !requiresPayment);
+
+                if (!requiresPayment) {
+                    resetSendPaymentLinkState();
+                }
 
                 if (!paymentAmountInput) return;
 
@@ -477,6 +492,94 @@
                 row.querySelectorAll('input, select').forEach((input) => {
                     input.addEventListener('input', syncPaymentAction);
                     input.addEventListener('change', syncPaymentAction);
+                });
+            }
+
+            function resetSendPaymentLinkState() {
+                if (!sendPaymentLinkBtn) return;
+
+                sendPaymentLinkBtn.disabled = false;
+                sendPaymentLinkBtn.dataset.sent = '';
+                sendPaymentLinkBtn.innerHTML = '<i class="ti ti-send me-1"></i>Send Link';
+
+                if (sendPaymentLinkFeedback) {
+                    sendPaymentLinkFeedback.textContent = '';
+                    sendPaymentLinkFeedback.className = 'small';
+                }
+            }
+
+            function showSendLinkFeedback(message, isError) {
+                if (!sendPaymentLinkFeedback) return;
+
+                sendPaymentLinkFeedback.textContent = message;
+                sendPaymentLinkFeedback.className = 'small ' + (isError ? 'text-danger' : 'text-success');
+            }
+
+            function updateLatestPaymentLinkPanel(paymentLink) {
+                if (!latestPaymentLinkPanel || !paymentLink) return;
+
+                latestPaymentLinkPanel.classList.remove('d-none');
+                if (paymentLinkReference) paymentLinkReference.textContent = paymentLink.reference || '';
+                if (paymentLinkAmountText) paymentLinkAmountText.textContent = money(paymentLink.amount);
+                if (paymentLinkStatusText) paymentLinkStatusText.textContent = paymentLink.statusText || '';
+
+                if (paymentLinkStatusBadge) {
+                    paymentLinkStatusBadge.textContent = paymentLink.statusLabel || '';
+                    paymentLinkStatusBadge.className = 'badge bg-' + (paymentLink.statusClass || 'info');
+                }
+
+                if (paymentLinkGeneratedText) paymentLinkGeneratedText.textContent = paymentLink.generatedAt || '';
+
+                if (paymentLinkOpenBtn) {
+                    if (paymentLink.canOpen && paymentLink.url) {
+                        paymentLinkOpenBtn.href = paymentLink.url;
+                        paymentLinkOpenBtn.classList.remove('d-none');
+                    } else {
+                        paymentLinkOpenBtn.classList.add('d-none');
+                    }
+                }
+            }
+
+            if (sendPaymentLinkBtn && orderEditForm) {
+                sendPaymentLinkBtn.addEventListener('click', async function () {
+                    if (!orderEditForm.reportValidity()) return;
+
+                    sendPaymentLinkBtn.disabled = true;
+                    sendPaymentLinkBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Sending…';
+
+                    try {
+                        const response = await fetch(orderEditForm.getAttribute('action'), {
+                            method: 'POST',
+                            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            body: new FormData(orderEditForm),
+                        });
+
+                        const data = await response.json().catch(() => ({}));
+
+                        if (!response.ok) {
+                            const errors = data.errors
+                                ? Object.values(data.errors).flat().join(' ')
+                                : (data.message || 'Unable to send the payment link.');
+                            showSendLinkFeedback(errors, true);
+                            sendPaymentLinkBtn.disabled = false;
+                            sendPaymentLinkBtn.innerHTML = sendPaymentLinkBtn.dataset.sent === '1'
+                                ? '<i class="ti ti-rotate me-1"></i>Resend Link'
+                                : '<i class="ti ti-send me-1"></i>Send Link';
+                            return;
+                        }
+
+                        updateLatestPaymentLinkPanel(data.paymentLink);
+                        showSendLinkFeedback(data.message || 'Payment link sent successfully.', false);
+                        sendPaymentLinkBtn.dataset.sent = '1';
+                        sendPaymentLinkBtn.disabled = false;
+                        sendPaymentLinkBtn.innerHTML = '<i class="ti ti-rotate me-1"></i>Resend Link';
+                    } catch (error) {
+                        showSendLinkFeedback('Unable to send the payment link. Please try again.', true);
+                        sendPaymentLinkBtn.disabled = false;
+                        sendPaymentLinkBtn.innerHTML = sendPaymentLinkBtn.dataset.sent === '1'
+                            ? '<i class="ti ti-rotate me-1"></i>Resend Link'
+                            : '<i class="ti ti-send me-1"></i>Send Link';
+                    }
                 });
             }
 
