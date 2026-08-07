@@ -95,7 +95,8 @@ class OrderReadService
                     ->orWhere(function (Builder $query): void {
                         $this->codOrderScope($query);
                     });
-            });
+            })
+            ->hasContactInfo();
     }
 
     private function codOrderScope(Builder $query): Builder

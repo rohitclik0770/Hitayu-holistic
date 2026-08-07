@@ -302,20 +302,30 @@ class OrderPageArchitectureTest extends TestCase
     public function test_abandoned_orders_show_shopify_abandoned_checkout_rows(): void
     {
         $user = $this->crmAdminUser();
+        $checkoutCustomer = Customer::create(['name' => 'Checkout Customer', 'email' => 'checkout@example.com']);
+        $codCustomer = Customer::create(['name' => 'COD Customer', 'phone' => '9999900000']);
         $checkoutOrder = Order::factory()->create([
             'order_number' => 'CHK-token-123',
             'source' => 'shopify_abandoned_checkout',
             'source_reference' => 'token-123',
             'payment_status' => 'pending',
+            'customer_id' => $checkoutCustomer->id,
         ]);
         $codOrder = Order::factory()->create([
             'order_number' => '#COD-9201',
             'source' => 'shopify',
             'payment_status' => 'pending',
+            'customer_id' => $codCustomer->id,
             'raw_payload' => [
                 'financial_status' => 'pending',
                 'payment_gateway_names' => ['Cash on Delivery (COD)'],
             ],
+        ]);
+        $noContactOrder = Order::factory()->create([
+            'order_number' => 'CHK-token-999',
+            'source' => 'shopify_abandoned_checkout',
+            'source_reference' => 'token-999',
+            'payment_status' => 'pending',
         ]);
         $pendingOrder = Order::factory()->create([
             'order_number' => '#9201',
@@ -343,6 +353,7 @@ class OrderPageArchitectureTest extends TestCase
             ->assertOk()
             ->assertSee($checkoutOrder->order_number)
             ->assertSee($codOrder->order_number)
+            ->assertDontSee($noContactOrder->order_number)
             ->assertDontSee($pendingOrder->order_number)
             ->assertDontSee($paidOrder->order_number);
 
@@ -400,10 +411,12 @@ class OrderPageArchitectureTest extends TestCase
     public function test_cod_recovery_row_exposes_customer_response_actions(): void
     {
         $user = $this->crmAdminUser();
+        $codCustomer = Customer::create(['name' => 'COD Recovery Customer', 'phone' => '9999911111']);
         $codOrder = Order::factory()->create([
             'order_number' => '#COD-9301',
             'source' => 'shopify',
             'payment_status' => 'pending',
+            'customer_id' => $codCustomer->id,
             'raw_payload' => [
                 'financial_status' => 'pending',
                 'payment_gateway_names' => ['Cash on Delivery (COD)'],

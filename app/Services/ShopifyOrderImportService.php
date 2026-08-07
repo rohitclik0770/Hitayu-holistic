@@ -27,6 +27,7 @@ class ShopifyOrderImportService
             $address = $this->resolveShippingAddress($customer, $payload);
             $order = $this->upsertOrder($payload, $customer, $address, $channel);
 
+            $this->resolveAbandonedCheckout($payload, $order, $channel);
             $this->syncLineItems($order, $payload);
             app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), null, null, [
                 'webhook_log_id' => $webhookLog->id,
@@ -122,6 +123,44 @@ class ShopifyOrderImportService
                 'ordered_at' => $createdAt ? Carbon::parse($createdAt) : now(),
             ]
         );
+    }
+
+    /**
+     * Once Shopify converts a checkout into a real order, drop the recovery
+     * order we created for its abandoned checkout so it stops showing up
+     * as a separate, still-pending order alongside the real one.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function resolveAbandonedCheckout(array $payload, Order $order, ?EcommerceChannel $channel): void
+    {
+        $checkoutToken = $this->nullableString(Arr::get($payload, 'checkout_token') ?: Arr::get($payload, 'cart_token'));
+
+        if ($checkoutToken === null) {
+            return;
+        }
+
+        $abandonedOrder = Order::query()
+            ->where('source', 'shopify_abandoned_checkout')
+            ->where('source_reference', $checkoutToken)
+            ->where('channel_id', $channel?->id)
+            ->first();
+
+        if (! $abandonedOrder instanceof Order) {
+            return;
+        }
+
+        app(ShiprocketService::class)->cancelOrderShipment($abandonedOrder, 'Converted to Shopify order '.$order->order_number.'.');
+
+        $abandonedOrder->forceFill([
+            'notes' => trim(implode("\n", array_filter([
+                $abandonedOrder->notes,
+                now()->format('d M Y H:i').' - Converted to Shopify order '.$order->order_number.'.',
+            ]))),
+        ])->save();
+        $abandonedOrder->delete();
+
+        app(ActivityLogService::class)->record('converted', $abandonedOrder, 'Abandoned checkout converted to order '.$order->order_number.'.', ['order_id' => $order->id]);
     }
 
     /**

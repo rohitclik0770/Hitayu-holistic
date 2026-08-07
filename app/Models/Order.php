@@ -201,4 +201,21 @@ class Order extends Model
     {
         return $query->whereNotIn('status', [OrderStatus::Delivered->value, OrderStatus::Cancelled->value, OrderStatus::Refunded->value]);
     }
+
+    /**
+     * Orders whose customer has no email or phone can't be followed up on
+     * (typically checkouts abandoned before any contact detail was entered),
+     * so they should be excluded from abandoned-order listings and stats.
+     *
+     * @param  Builder<$this>  $query
+     * @return Builder<$this>
+     */
+    public function scopeHasContactInfo(Builder $query): Builder
+    {
+        return $query->whereHas('customer', function (Builder $query): void {
+            $query
+                ->where(fn (Builder $query): Builder => $query->whereNotNull('email')->where('email', '!=', ''))
+                ->orWhere(fn (Builder $query): Builder => $query->whereNotNull('phone')->where('phone', '!=', ''));
+        });
+    }
 }

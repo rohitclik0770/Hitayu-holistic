@@ -130,6 +130,41 @@ class CrmWebhookTest extends TestCase
         ]);
     }
 
+    public function test_shopify_order_webhook_resolves_matching_abandoned_checkout(): void
+    {
+        Queue::fake();
+        config(['services.shopify.webhook_queue_enabled' => false]);
+
+        $abandonedOrder = Order::factory()->create([
+            'source' => 'shopify_abandoned_checkout',
+            'source_reference' => 'checkout-token-321',
+            'order_number' => 'CHK-checkout-token-321',
+            'payment_status' => 'pending',
+        ]);
+
+        $payload = [
+            'id' => 125,
+            'name' => '#1003',
+            'checkout_token' => 'checkout-token-321',
+            'email' => 'customer@example.com',
+            'total_price' => '1200.00',
+            'line_items' => [],
+        ];
+
+        $this->postJson('/api/webhooks/shopify/orders/create', $payload, [
+            'X-Shopify-Webhook-Id' => 'hook-125',
+        ])->assertOk()
+            ->assertJson(['status' => 'processed']);
+
+        $this->assertDatabaseHas('orders', [
+            'shopify_order_id' => '125',
+            'order_number' => '#1003',
+        ]);
+        $this->assertSoftDeleted('orders', [
+            'id' => $abandonedOrder->id,
+        ]);
+    }
+
     public function test_shopify_product_webhook_is_queued_for_ingestion(): void
     {
         Queue::fake();

@@ -46,6 +46,7 @@ class ShopifyDashboardService
                     ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
                     ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
                     ->where('source', 'shopify_abandoned_checkout')
+                    ->hasContactInfo()
                     ->count(),
                 'cancelled' => (clone $orders)->where('status', OrderStatus::Cancelled->value)->count(),
                 'customers' => Customer::query()
