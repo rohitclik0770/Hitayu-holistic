@@ -552,6 +552,96 @@ class OrderPageArchitectureTest extends TestCase
             && $request['billing_pincode'] === '411001');
     }
 
+    public function test_cod_pay_later_reuses_existing_shiprocket_order_instead_of_duplicating(): void
+    {
+        config()->set('services.shiprocket.base_url', 'https://shiprocket.test/v1/external');
+        config()->set('services.shiprocket.email', 'api@example.com');
+        config()->set('services.shiprocket.password', 'secret');
+        config()->set('services.shiprocket.pickup_location', 'Home');
+        config()->set('services.shiprocket.create_orders_enabled', true);
+
+        Http::fake([
+            'https://shiprocket.test/v1/external/auth/login' => Http::response(['token' => 'test-token']),
+            'https://shiprocket.test/v1/external/orders*' => Http::response([
+                'data' => [
+                    [
+                        'id' => 27272727,
+                        'channel_order_id' => 'COD-9402',
+                        'status' => 'NEW',
+                        'shipments' => [
+                            [
+                                'id' => 26262626,
+                                'awb' => 'AWBEXISTING1',
+                                'courier' => 'Delhivery',
+                                'status' => 'AWB Assigned',
+                            ],
+                        ],
+                    ],
+                ],
+            ]),
+            'https://shiprocket.test/v1/external/orders/create/adhoc' => Http::response([
+                'order_id' => 99999999,
+                'shipment_id' => 88888888,
+                'status' => 'NEW',
+            ]),
+        ]);
+
+        $user = $this->crmAdminUser();
+        $customer = Customer::create([
+            'name' => 'Suresh Kumar',
+            'email' => 'suresh@example.com',
+            'phone' => '9876500000',
+        ]);
+        $address = CustomerAddress::create([
+            'customer_id' => $customer->id,
+            'name' => 'Suresh Kumar',
+            'phone' => '9876500000',
+            'address1' => 'FC Road',
+            'city' => 'Pune',
+            'state' => 'Maharashtra',
+            'country' => 'India',
+            'pincode' => '411004',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'shipping_address_id' => $address->id,
+            'order_number' => '#COD-9402',
+            'payment_status' => 'pending',
+            'subtotal' => 499,
+            'grand_total' => 499,
+            'source' => 'shopify',
+            'raw_payload' => [
+                'payment_gateway_names' => ['Cash on Delivery (COD)'],
+            ],
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'name' => 'Herbal Tea',
+            'sku' => 'TEA-1',
+            'quantity' => 1,
+            'unit_price' => 499,
+            'line_total' => 499,
+            'raw_payload' => ['grams' => 200],
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('orders.pay-later', $order), [
+                'remarks' => 'Customer confirmed COD.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('shipments', [
+            'order_id' => $order->id,
+            'shiprocket_order_id' => '27272727',
+            'shipment_id' => '26262626',
+            'awb_code' => 'AWBEXISTING1',
+            'courier_name' => 'Delhivery',
+        ]);
+
+        Http::assertNotSent(fn ($request): bool => $request->url() === 'https://shiprocket.test/v1/external/orders/create/adhoc');
+    }
+
     public function test_order_cancellation_calls_shiprocket_cancel_and_marks_shipment_cancelled(): void
     {
         config()->set('services.shiprocket.base_url', 'https://shiprocket.test/v1/external');

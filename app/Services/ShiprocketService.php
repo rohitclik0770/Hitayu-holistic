@@ -14,6 +14,7 @@ class ShiprocketService
         private readonly ShiprocketApiClient $client,
         private readonly ShiprocketTrackingService $trackingService,
         private readonly ShiprocketOrderPayloadBuilder $payloadBuilder,
+        private readonly ShiprocketSyncService $syncService,
     ) {}
 
     public function createShipmentHandoff(Order $order): Shipment
@@ -28,6 +29,16 @@ class ShiprocketService
 
         if (! $this->shouldCreateShiprocketOrder()) {
             return $this->createShipmentPlaceholder($order);
+        }
+
+        // Another integration (e.g. Shopify's own Shiprocket connection) may have
+        // already pushed this order directly, without ever touching our local
+        // `shipments` table. Check Shiprocket itself before creating a new order,
+        // otherwise we'd hand the same shipment two AWBs.
+        $remoteShipment = $this->syncService->findRemoteOrder($order);
+
+        if ($remoteShipment instanceof Shipment) {
+            return $remoteShipment;
         }
 
         $shipment = $this->createShipmentPlaceholder($order);

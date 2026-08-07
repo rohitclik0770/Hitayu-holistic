@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\ShipmentStatus;
+use App\Models\EcommerceChannel;
 use App\Models\Order;
 use App\Models\Shipment;
 use Illuminate\Support\Collection;
@@ -89,6 +90,43 @@ class ShiprocketSyncService
         return $result;
     }
 
+    /**
+     * Looks up Shiprocket for an order already carrying this CRM order's reference as
+     * its channel_order_id, and links it locally if found. This catches orders that
+     * were pushed to Shiprocket by a source other than this CRM (e.g. Shopify's own
+     * native Shiprocket integration), so the CRM doesn't create a duplicate shipment.
+     */
+    public function findRemoteOrder(Order $order): ?Shipment
+    {
+        if (! $this->client->configured()) {
+            return null;
+        }
+
+        $reference = ltrim((string) $order->order_number, "# \t\n\r\0\x0B") ?: (string) $order->id;
+
+        if ($reference === '') {
+            return null;
+        }
+
+        try {
+            $response = $this->client->orders(['search' => $reference, 'per_page' => 10]);
+        } catch (Throwable) {
+            return null;
+        }
+
+        $match = collect(data_get($response, 'data', []))
+            ->first(fn (mixed $shiprocketOrder): bool => is_array($shiprocketOrder)
+                && $this->stringValue(data_get($shiprocketOrder, 'channel_order_id')) === $reference);
+
+        if (! is_array($match)) {
+            return null;
+        }
+
+        $channel = app(EcommerceChannelService::class)->resolveForShiprocketOrder($match);
+
+        return $this->applyShiprocketOrderData($order, $match, $channel);
+    }
+
     public function syncShipment(Shipment $shipment): Shipment
     {
         if (! $this->syncEnabled()) {
@@ -116,6 +154,14 @@ class ShiprocketSyncService
             return null;
         }
 
+        return $this->applyShiprocketOrderData($order, $shiprocketOrder, $channel);
+    }
+
+    /**
+     * @param  array<string, mixed>  $shiprocketOrder
+     */
+    private function applyShiprocketOrderData(Order $order, array $shiprocketOrder, ?EcommerceChannel $channel): Shipment
+    {
         $shipmentData = collect(data_get($shiprocketOrder, 'shipments', []))
             ->filter(fn (mixed $shipment): bool => is_array($shipment))
             ->sortByDesc(fn (array $shipment): int => (int) data_get($shipment, 'id'))
