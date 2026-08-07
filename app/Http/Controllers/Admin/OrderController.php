@@ -116,7 +116,7 @@ class OrderController extends Controller
                 'paymentLink' => $latestPaymentLink ? [
                     'reference' => $latestPaymentLink->providerReference(),
                     'amount' => (float) $latestPaymentLink->amount,
-                    'currency' => $latestPaymentLink->currency ?: ($updated->currency ?: 'INR'),
+                    'currency' => $updated->currency ?: 'INR',
                     'statusLabel' => $latestPaymentLink->statusLabel(),
                     'statusClass' => $latestPaymentLink->statusClass(),
                     'statusText' => str($latestPaymentLink->effectiveStatus())->title()->toString(),
