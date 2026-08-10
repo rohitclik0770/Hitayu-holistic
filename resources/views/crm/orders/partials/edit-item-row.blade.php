@@ -1,8 +1,11 @@
 @php
     $value = fn (string $key, mixed $default = '') => data_get($item, $key, $default);
+    $shopifyLineItemId = $value('shopify_line_item_id');
 @endphp
 
-<div class="border rounded p-3 order-edit-item">
+<div class="border rounded p-3 order-edit-item" data-shopify-imported="{{ $shopifyLineItemId ? 1 : 0 }}" data-shopify-discount-total="{{ number_format((float) $value('shopify_discount_total', 0), 2, '.', '') }}" data-shopify-tax-total="{{ number_format((float) $value('shopify_tax_total', 0), 2, '.', '') }}">
+    <input type="hidden" name="items[{{ $index }}][id]" value="{{ $value('id') }}">
+    <input type="hidden" name="items[{{ $index }}][shopify_line_item_id]" value="{{ $shopifyLineItemId }}">
     <input type="hidden" class="js-order-product" name="items[{{ $index }}][product_id]" value="{{ $value('product_id') }}">
     <input type="hidden" class="js-order-gst-rate" value="{{ number_format((float) $value('gst_rate', 0), 2, '.', '') }}">
     <input type="hidden" class="js-order-tax-included" value="{{ $value('tax_included') ? 1 : 0 }}">

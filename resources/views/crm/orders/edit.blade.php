@@ -10,17 +10,43 @@
         $oldItems = old('items');
         $formItems = is_array($oldItems) && count($oldItems)
             ? collect($oldItems)
-            : $order->items->map(fn ($item) => [
-                'product_id' => $item->product_id,
-                'product_variant_id' => $item->product_variant_id,
-                'name' => $item->name,
-                'sku' => $item->sku,
-                'quantity' => $item->quantity,
-                'unit_price' => $item->unit_price,
-                'discount' => data_get($item->raw_payload, 'discount_percent', 0),
-                'gst_rate' => data_get($item->raw_payload, 'tax_percentage', 0),
-                'tax_included' => (bool) data_get($item->raw_payload, 'tax_included', false),
-            ]);
+            : $order->items->map(function ($item) use ($order) {
+                $shopifyDiscountTotal = data_get($item->raw_payload, 'total_discount');
+
+                if (! is_numeric($shopifyDiscountTotal) || (float) $shopifyDiscountTotal <= 0) {
+                    $shopifyDiscountTotal = collect(data_get($item->raw_payload, 'discount_allocations', []))
+                        ->sum(fn ($discount) => (float) data_get($discount, 'amount', 0));
+                }
+
+                $orderDiscountTotal = (float) ($order->discount_total ?: data_get($order->raw_payload, 'total_discounts', 0));
+                $orderSubtotal = (float) ($order->subtotal ?: data_get($order->raw_payload, 'subtotal_price', data_get($order->raw_payload, 'total_line_items_price', 0)));
+
+                if ((float) $shopifyDiscountTotal <= 0 && $item->shopify_line_item_id && $orderDiscountTotal > 0 && $orderSubtotal > 0) {
+                    $shopifyDiscountTotal = round(((float) $item->line_total / $orderSubtotal) * $orderDiscountTotal, 2);
+                }
+
+                $gstRate = data_get($item->raw_payload, 'tax_percentage', data_get($item->raw_payload, 'tax_lines.0.rate', 0) * 100);
+
+                if ((float) $gstRate <= 0 && (float) $item->tax_total > 0 && (float) $item->line_total > (float) $item->tax_total) {
+                    $gstRate = round(((float) $item->tax_total / ((float) $item->line_total - (float) $item->tax_total)) * 100, 2);
+                }
+
+                return [
+                    'id' => $item->id,
+                    'product_id' => $item->product_id,
+                    'product_variant_id' => $item->product_variant_id,
+                    'shopify_line_item_id' => $item->shopify_line_item_id,
+                    'name' => $item->name,
+                    'sku' => $item->sku,
+                    'quantity' => $item->quantity,
+                    'unit_price' => $item->unit_price,
+                    'discount' => data_get($item->raw_payload, 'discount_percent', 0),
+                    'gst_rate' => $gstRate,
+                    'tax_included' => (bool) data_get($item->raw_payload, 'tax_included', data_get($order->raw_payload, 'taxes_included', true)),
+                    'shopify_discount_total' => $shopifyDiscountTotal,
+                    'shopify_tax_total' => $item->tax_total,
+                ];
+            });
         $variantOptions = $products->flatMap(fn ($product) => $product->variants->map(fn ($variant) => [
             'id' => $variant->id,
             'product_id' => $product->id,
@@ -195,19 +221,20 @@
                                     </div>
                                 </div>
 
+                                    <div class="row g-3 mt-3">
+                                        <div class="col-md-4">
+                                            <label class="form-label">Shipping Charges</label>
+                                            <input type="number" name="shipping_total" id="shippingTotalInput" class="form-control" value="{{ number_format((float) old('shipping_total', $order->shipping_total ?? 0), 2, '.', '') }}" min="0" step="0.01" readonly>
+                                        </div>
+                                    </div>
+
                                 <div class="border rounded p-3 mt-3 small bg-light" id="orderPaymentSummary">
                                     <div class="row g-2">
-                                        <div class="col-md-4"><strong>Edited Order Total:</strong> Rs. <span id="editedOrderTotal">0.00</span></div>
-                                        <div class="col-md-4"><strong>Already Paid:</strong> Rs. <span id="alreadyPaidAmount">0.00</span></div>
-                                        <div class="col-md-4"><strong>Unpaid Balance:</strong> Rs. <span id="unpaidBalanceAmount">0.00</span></div>
-                                    </div>
-                                </div>
-
-                                <div class="border rounded p-3 mt-3 bg-light {{ $latestPaymentLink ? '' : 'd-none' }}" id="latestPaymentLinkPanel">
-                                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-                                        <div>
-                                            <strong>Latest Payment Link</strong>
-                                            <div class="text-muted small" id="paymentLinkReference">{{ $latestPaymentLink?->providerReference() }}</div>
+                                        <div class="col-md-3"><strong>Edited Order Total:</strong> Rs. <span id="editedOrderTotal">0.00</span></div>
+                                        <div class="col-md-3"><strong>Already Paid:</strong> Rs. <span id="alreadyPaidAmount">0.00</span></div>
+                                        <div class="col-md-3"><strong>Cart Discount:</strong> Rs. <span id="cartDiscountAmount">0.00</span></div>
+                                        {{-- <div class="col-md-2"><strong>Shipping Charges:</strong> Rs. <span id="shippingChargesAmount">0.00</span></div> --}}
+                                        <div class="col-md-3"><strong>Unpaid Balance:</strong> Rs. <span id="unpaidBalanceAmount">0.00</span></div>
                                         </div>
                                         <span class="badge bg-{{ $latestPaymentLink?->statusClass() ?? 'info' }}" id="paymentLinkStatusBadge">{{ $latestPaymentLink?->statusLabel() }}</span>
                                     </div>
@@ -270,6 +297,9 @@
             const paidNotice = document.getElementById('paymentPaidNotice');
             const editedOrderTotal = document.getElementById('editedOrderTotal');
             const alreadyPaidAmount = document.getElementById('alreadyPaidAmount');
+            const cartDiscountAmount = document.getElementById('cartDiscountAmount');
+            const shippingTotalInput = document.getElementById('shippingTotalInput');
+            const shippingChargesAmount = document.getElementById('shippingChargesAmount');
             const unpaidBalanceAmount = document.getElementById('unpaidBalanceAmount');
             const orderEditForm = document.getElementById('orderEditForm');
             const sendPaymentLinkBtn = document.getElementById('sendPaymentLinkBtn');
@@ -297,6 +327,21 @@
                 };
             }
 
+            function importedShopifyInput(row) {
+                if (row.dataset.shopifyImported !== '1') {
+                    return null;
+                }
+
+                const input = rowInput(row);
+                const gross = input.quantity * input.price;
+                const lineDiscount = gross * input.discount / 100;
+                const cartDiscount = Math.max(0, Number.parseFloat(row.dataset.shopifyDiscountTotal || '0'));
+                const tax = Math.max(0, Number.parseFloat(row.dataset.shopifyTaxTotal || '0'));
+                const total = Math.max(0, gross - lineDiscount + (input.taxIncluded ? 0 : tax));
+
+                return {input, gross, lineDiscount, cartDiscount, tax, total};
+            }
+
             function itemTax(baseAfterDiscount, gstRate, taxIncluded) {
                 if (gstRate <= 0 || baseAfterDiscount <= 0) {
                     return 0;
@@ -307,8 +352,18 @@
                     : baseAfterDiscount * gstRate / 100;
             }
 
+            function shippingTotalValue() {
+                return Math.max(0, Number.parseFloat(shippingTotalInput?.value || '0'));
+            }
+
             function calculateOrderTotal() {
                 const rows = Array.from(items.querySelectorAll('.order-edit-item')).map((row) => {
+                    const imported = importedShopifyInput(row);
+
+                    if (imported) {
+                        return {row, imported};
+                    }
+
                     const input = rowInput(row);
                     const gross = input.quantity * input.price;
                     const itemDiscount = gross * input.discount / 100;
@@ -317,16 +372,26 @@
                     return {row, input, gross, itemDiscount, baseAfterItemDiscount};
                 });
 
-                const discountedSubtotal = rows.reduce((total, row) => total + row.baseAfterItemDiscount, 0);
+                const crmRows = rows.filter((row) => !row.imported);
+                const discountedSubtotal = crmRows.reduce((total, row) => total + row.baseAfterItemDiscount, 0);
                 const commercialPercent = discountedSubtotal < 4000
                     ? Number.parseFloat(commercialRules.discountBelow4000Percent || 0)
                     : Number.parseFloat(commercialRules.discountAbove4000Percent || 0);
                 const commercialDiscount = discountedSubtotal * Math.max(0, Math.min(100, commercialPercent)) / 100;
                 let remainingCommercialDiscount = commercialDiscount;
                 let grandTotal = 0;
+                let cartDiscountTotal = 0;
 
-                rows.forEach((row, index) => {
-                    const allocatedCommercialDiscount = index === rows.length - 1
+                rows.forEach((row) => {
+                    if (row.imported) {
+                        grandTotal += row.imported.total;
+                        cartDiscountTotal += row.imported.cartDiscount;
+                        updateRowBreakdown(row.row, row.imported.gross, row.imported.lineDiscount, row.imported.input.gstRate, row.imported.input.taxIncluded, row.imported.tax, row.imported.total);
+                    }
+                });
+
+                crmRows.forEach((row, index) => {
+                    const allocatedCommercialDiscount = index === crmRows.length - 1
                         ? remainingCommercialDiscount
                         : (discountedSubtotal > 0 ? row.baseAfterItemDiscount / discountedSubtotal * commercialDiscount : 0);
                     remainingCommercialDiscount -= allocatedCommercialDiscount;
@@ -338,6 +403,9 @@
                     grandTotal += total;
                     updateRowBreakdown(row.row, row.gross, totalDiscount, row.input.gstRate, row.input.taxIncluded, tax, total);
                 });
+
+                grandTotal = Math.max(0, grandTotal - cartDiscountTotal) + shippingTotalValue();
+                if (cartDiscountAmount) cartDiscountAmount.textContent = money(cartDiscountTotal);
 
                 return Math.max(0, grandTotal);
             }
@@ -394,6 +462,7 @@
 
                 if (editedOrderTotal) editedOrderTotal.textContent = money(total);
                 if (alreadyPaidAmount) alreadyPaidAmount.textContent = money(collectedAmount);
+                if (shippingChargesAmount) shippingChargesAmount.textContent = money(shippingTotalValue());
                 if (unpaidBalanceAmount) unpaidBalanceAmount.textContent = money(pending);
 
                 if (payNowRadio) {
@@ -471,8 +540,10 @@
                         skuInput.value = data.sku || '';
                         priceInput.value = Number(data.price || 0).toFixed(2);
                     }
-                    row.querySelector('.js-order-gst-rate').value = Number(data.gst_rate || 0).toFixed(2);
-                    row.querySelector('.js-order-tax-included').value = data.tax_included ? '1' : '0';
+                    if (row.dataset.shopifyImported !== '1') {
+                        row.querySelector('.js-order-gst-rate').value = Number(data.gst_rate || 0).toFixed(2);
+                        row.querySelector('.js-order-tax-included').value = data.tax_included ? '1' : '0';
+                    }
                     updateAllRowBreakdowns();
                 }
 

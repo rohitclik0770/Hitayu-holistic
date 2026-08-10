@@ -45,6 +45,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
             'shipment.trackingEvents',
             'shipment.exceptions',
             'statusHistories',
+            'editHistories.user',
         ]);
     }
 

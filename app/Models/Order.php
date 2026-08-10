@@ -87,6 +87,14 @@ class Order extends Model
     }
 
     /**
+     * @return HasMany<OrderEditHistory, $this>
+     */
+    public function editHistories(): HasMany
+    {
+        return $this->hasMany(OrderEditHistory::class);
+    }
+
+    /**
      * @return HasOne<Shipment, $this>
      */
     public function shipment(): HasOne

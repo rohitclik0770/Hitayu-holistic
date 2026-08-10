@@ -29,6 +29,8 @@ class UpdateOrderRequest extends FormRequest
             'payment_amount' => ['nullable', 'numeric', 'min:1'],
             'send_payment_link' => ['nullable', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
+            'items.*.id' => ['nullable', 'integer', 'exists:order_items,id'],
+            'items.*.shopify_line_item_id' => ['nullable', 'string', 'max:100'],
             'items.*.product_id' => ['nullable', 'integer', 'exists:products,id'],
             'items.*.product_variant_id' => ['nullable', 'integer', 'exists:product_variants,id'],
             'items.*.name' => ['required', 'string', 'max:255'],
@@ -36,6 +38,7 @@ class UpdateOrderRequest extends FormRequest
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:9999'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'shipping_total' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 

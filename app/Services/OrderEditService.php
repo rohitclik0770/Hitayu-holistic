@@ -8,6 +8,7 @@ use App\Enums\ShipmentStatus;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\Order;
+use App\Models\OrderEditHistory;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -41,10 +42,12 @@ class OrderEditService
                 ->firstOrFail();
 
             $paidBaseline = $this->paidBaselineAmount($order);
+            $beforeSnapshot = $this->historySnapshot($order->loadMissing('items'));
             $customer = $this->updateCustomer($order, $data);
             $address = $this->updateAddress($order, $customer, $data);
-            $items = $this->normalizeItems((array) ($data['items'] ?? []));
-            $totals = $this->totalsForItems($items);
+            $items = $this->normalizeItems($order, (array) ($data['items'] ?? []));
+            $shippingTotal = round(max(0, (float) ($data['shipping_total'] ?? $order->shipping_total ?? 0)), 2);
+            $totals = $this->totalsForItems($items, $shippingTotal);
             $amountPaid = $paidBaseline;
             $refundDue = $amountPaid > 0 ? round(max(0, $amountPaid - (float) $totals['grand_total']), 2) : 0.0;
             $rawPayload = array_merge((array) $order->raw_payload, [
@@ -74,6 +77,7 @@ class OrderEditService
             $order->forceFill([
                 'customer_id' => $customer->id,
                 'shipping_address_id' => $address?->id,
+                'shipping_total' => $shippingTotal,
                 'subtotal' => $totals['subtotal'],
                 'discount_total' => $totals['discount_total'],
                 'tax_total' => $totals['tax_total'],
@@ -85,6 +89,7 @@ class OrderEditService
             ])->save();
 
             $this->replaceItems($order, $items);
+            $this->recordEditHistory($order->refresh()->load('items'), $beforeSnapshot, $data);
             app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), 'CRM Order Edit', 'Order edited from CRM.', [
                 'order_id' => $order->id,
                 'user_id' => auth()->id(),
@@ -235,11 +240,12 @@ class OrderEditService
      * @param  array<int, mixed>  $rows
      * @return list<array<string, mixed>>
      */
-    private function normalizeItems(array $rows): array
+    private function normalizeItems(Order $order, array $rows): array
     {
         $items = [];
         $defaultGstRate = $this->defaultGstRate();
         $defaultTaxIncluded = $this->defaultTaxIncluded();
+        $originalItems = $order->items()->get()->keyBy('id');
 
         foreach ($rows as $row) {
             if (! is_array($row)) {
@@ -253,12 +259,28 @@ class OrderEditService
             $quantity = max(1, (int) ($row['quantity'] ?? 1));
             $unitPrice = round(max(0, (float) ($row['unit_price'] ?? $variant->price ?? 0)), 2);
             $discount = min(100, max(0, (float) ($row['discount'] ?? 0)));
+            $originalItem = ! empty($row['id']) ? $originalItems->get((int) $row['id']) : null;
+            $isImportedShopifyItem = $originalItem instanceof OrderItem
+                && filled($originalItem->shopify_line_item_id)
+                && (string) ($row['shopify_line_item_id'] ?? '') === (string) $originalItem->shopify_line_item_id;
             $gstRate = $variant->gst_rate ?? $product->gst_rate ?? $defaultGstRate;
             $taxIncluded = $variant->tax_included ?? $product->tax_included ?? $defaultTaxIncluded;
+
+            if ($isImportedShopifyItem) {
+                $gstRate = (float) (data_get($originalItem->raw_payload, 'tax_percentage', data_get($originalItem->raw_payload, 'tax_lines.0.rate', 0) * 100));
+                $taxIncluded = (bool) data_get($originalItem->raw_payload, 'tax_included', data_get($order->raw_payload, 'taxes_included', true));
+
+                if ($gstRate <= 0 && (float) $originalItem->tax_total > 0 && (float) $originalItem->line_total > (float) $originalItem->tax_total) {
+                    $gstRate = round(((float) $originalItem->tax_total / ((float) $originalItem->line_total - (float) $originalItem->tax_total)) * 100, 2);
+                }
+            }
 
             $items[] = [
                 'product' => $product,
                 'variant' => $variant,
+                'original_item' => $originalItem,
+                'is_shopify_imported' => $isImportedShopifyItem,
+                'shopify_line_item_id' => $isImportedShopifyItem ? $originalItem->shopify_line_item_id : null,
                 'sku' => ($row['sku'] ?? null) ?: $variant?->sku ?: $product?->sku,
                 'name' => trim((string) ($row['name'] ?? $variant->name ?? $product->name ?? 'Manual Order Item')),
                 'quantity' => $quantity,
@@ -268,6 +290,8 @@ class OrderEditService
                 'gst_rate' => (float) $gstRate,
                 'tax_included' => (bool) $taxIncluded,
                 'hsn_code' => $variant?->hsn_code ?: $product?->hsn_code,
+                'shopify_discount_total' => $isImportedShopifyItem ? $this->shopifyLineDiscountTotal($order, $originalItem) : 0.0,
+                'shopify_tax_total' => $isImportedShopifyItem ? round((float) $originalItem->tax_total, 2) : 0.0,
             ];
         }
 
@@ -280,20 +304,35 @@ class OrderEditService
 
     /**
      * @param  list<array<string, mixed>>  $items
-     * @return array{subtotal: float, item_discount_total: float, discount_total: float, tax_total: float, grand_total: float, discount_percent: float}
+     * @param  float  $shippingTotal
+     * @return array{subtotal: float, item_discount_total: float, discount_total: float, tax_total: float, shipping_total: float, grand_total: float, discount_percent: float}
      */
-    private function totalsForItems(array &$items): array
+    private function totalsForItems(array &$items, float $shippingTotal = 0.0): array
     {
         $subtotal = round(array_reduce($items, fn (float $total, array $item): float => $total + (float) $item['line_total'], 0.0), 2);
-        $itemDiscountTotal = array_reduce($items, fn (float $total, array $item): float => $total + $this->itemDiscount($item), 0.0);
-        $commercial = $this->orderCommercialRulesService->totalsForSubtotal(max(0, $subtotal - $itemDiscountTotal));
+        $shopifyItems = array_filter($items, fn (array $item): bool => (bool) ($item['is_shopify_imported'] ?? false));
+        $crmItems = array_filter($items, fn (array $item): bool => ! (bool) ($item['is_shopify_imported'] ?? false));
+        $shopifyDiscountTotal = array_reduce($shopifyItems, fn (float $total, array $item): float => $total + (float) ($item['shopify_discount_total'] ?? 0), 0.0);
+        $crmItemDiscountTotal = array_reduce($crmItems, fn (float $total, array $item): float => $total + $this->itemDiscount($item), 0.0);
+        $commercial = $this->orderCommercialRulesService->totalsForSubtotal(max(0, array_reduce($crmItems, fn (float $total, array $item): float => $total + (float) $item['line_total'], 0.0) - $crmItemDiscountTotal));
         $commercialRemaining = (float) $commercial['discount_total'];
         $taxTotal = 0.0;
         $taxPayableTotal = 0.0;
+        $crmKeys = array_keys($crmItems);
+        $lastCrmKey = $crmKeys === [] ? null : end($crmKeys);
 
         foreach ($items as $index => &$item) {
+            if ((bool) ($item['is_shopify_imported'] ?? false)) {
+                $item['total_discount'] = round((float) ($item['shopify_discount_total'] ?? 0), 2);
+                $item['tax_total'] = round((float) ($item['shopify_tax_total'] ?? 0), 2);
+                $taxTotal += (float) $item['tax_total'];
+                $taxPayableTotal += (bool) ($item['tax_included'] ?? false) ? 0.0 : (float) $item['tax_total'];
+
+                continue;
+            }
+
             $baseAfterItemDiscount = max(0, (float) $item['line_total'] - $this->itemDiscount($item));
-            $commercialDiscount = $index === array_key_last($items)
+            $commercialDiscount = $index === $lastCrmKey
                 ? round($commercialRemaining, 2)
                 : round(((float) $commercial['subtotal'] > 0 ? $baseAfterItemDiscount / (float) $commercial['subtotal'] : 0) * (float) $commercial['discount_total'], 2);
             $commercialRemaining -= $commercialDiscount;
@@ -308,10 +347,11 @@ class OrderEditService
 
         return [
             'subtotal' => $subtotal,
-            'item_discount_total' => round($itemDiscountTotal, 2),
-            'discount_total' => round(max(0, $itemDiscountTotal + (float) $commercial['discount_total']), 2),
+            'item_discount_total' => round($crmItemDiscountTotal, 2),
+            'discount_total' => round(max(0, $shopifyDiscountTotal + $crmItemDiscountTotal + (float) $commercial['discount_total']), 2),
             'tax_total' => $taxTotal,
-            'grand_total' => round(max(0, $subtotal - $itemDiscountTotal - (float) $commercial['discount_total'] + $taxPayableTotal), 2),
+            'shipping_total' => $shippingTotal,
+            'grand_total' => round(max(0, $subtotal - $shopifyDiscountTotal - $crmItemDiscountTotal - (float) $commercial['discount_total'] + $taxPayableTotal + $shippingTotal), 2),
             'discount_percent' => (float) $commercial['discount_percent'],
         ];
     }
@@ -328,6 +368,7 @@ class OrderEditService
                 'order_id' => $order->id,
                 'product_id' => $item['product']?->id,
                 'product_variant_id' => $item['variant']?->id,
+                'shopify_line_item_id' => $item['shopify_line_item_id'] ?? null,
                 'sku' => $item['sku'],
                 'name' => $item['name'],
                 'quantity' => $item['quantity'],
@@ -338,12 +379,151 @@ class OrderEditService
                     'source' => 'crm_order_edit',
                     'discount_percent' => $item['discount'],
                     'total_discount' => round((float) ($item['total_discount'] ?? 0), 2),
+                    'line_discount_total' => (bool) ($item['is_shopify_imported'] ?? false) ? 0.0 : round($this->itemDiscount($item), 2),
+                    'shopify_cart_discount_allocated' => (bool) ($item['is_shopify_imported'] ?? false) ? round((float) ($item['shopify_discount_total'] ?? 0), 2) : 0.0,
                     'tax_percentage' => $item['gst_rate'],
                     'tax_included' => $item['tax_included'],
                     'hsn' => $item['hsn_code'],
+                    'preserved_shopify_commercials' => (bool) ($item['is_shopify_imported'] ?? false),
                 ],
             ]);
         }
+    }
+
+    private function shopifyLineDiscountTotal(Order $order, OrderItem $item): float
+    {
+        $rawDiscountTotal = data_get($item->raw_payload, 'total_discount');
+
+        if (is_numeric($rawDiscountTotal) && (float) $rawDiscountTotal > 0) {
+            return round((float) $rawDiscountTotal, 2);
+        }
+
+        $discountAllocations = data_get($item->raw_payload, 'discount_allocations', []);
+
+        if (! is_iterable($discountAllocations)) {
+            return 0.0;
+        }
+
+        $total = 0.0;
+
+        foreach ($discountAllocations as $allocation) {
+            $total += is_array($allocation) && is_numeric(data_get($allocation, 'amount'))
+                ? (float) data_get($allocation, 'amount')
+                : 0.0;
+        }
+
+        if ($total > 0) {
+            return round($total, 2);
+        }
+
+        $orderDiscountTotal = (float) ($order->discount_total ?: data_get($order->raw_payload, 'total_discounts', 0));
+        $orderSubtotal = (float) ($order->subtotal ?: data_get($order->raw_payload, 'subtotal_price', data_get($order->raw_payload, 'total_line_items_price', 0)));
+
+        if ($orderDiscountTotal <= 0 || $orderSubtotal <= 0) {
+            return 0.0;
+        }
+
+        return round(((float) $item->line_total / $orderSubtotal) * $orderDiscountTotal, 2);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function historySnapshot(Order $order): array
+    {
+        return [
+            'subtotal' => round((float) $order->subtotal, 2),
+            'discount_total' => round((float) $order->discount_total, 2),
+            'shipping_total' => round((float) $order->shipping_total, 2),
+            'tax_total' => round((float) $order->tax_total, 2),
+            'grand_total' => round((float) $order->grand_total, 2),
+            'items' => $order->items->map(fn (OrderItem $item): array => [
+                'id' => $item->id,
+                'shopify_line_item_id' => $item->shopify_line_item_id,
+                'name' => $item->name,
+                'sku' => $item->sku,
+                'quantity' => (int) $item->quantity,
+                'unit_price' => round((float) $item->unit_price, 2),
+                'line_total' => round((float) $item->line_total, 2),
+                'discount_total' => round((float) data_get($item->raw_payload, 'total_discount', 0), 2),
+                'cart_discount' => round((float) data_get($item->raw_payload, 'shopify_cart_discount_allocated', 0), 2),
+                'tax_total' => round((float) $item->tax_total, 2),
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $beforeSnapshot
+     * @param  array<string, mixed>  $data
+     */
+    private function recordEditHistory(Order $order, array $beforeSnapshot, array $data): void
+    {
+        $afterSnapshot = $this->historySnapshot($order);
+        $summary = $this->historyChangeSummary($beforeSnapshot, $afterSnapshot);
+
+        OrderEditHistory::create([
+            'order_id' => $order->id,
+            'user_id' => auth()->id(),
+            'previous_total' => (float) $beforeSnapshot['grand_total'],
+            'new_total' => (float) $afterSnapshot['grand_total'],
+            'previous_shipping_total' => (float) $beforeSnapshot['shipping_total'],
+            'new_shipping_total' => (float) $afterSnapshot['shipping_total'],
+            'previous_discount_total' => (float) $beforeSnapshot['discount_total'],
+            'new_discount_total' => (float) $afterSnapshot['discount_total'],
+            'previous_tax_total' => (float) $beforeSnapshot['tax_total'],
+            'new_tax_total' => (float) $afterSnapshot['tax_total'],
+            'payment_action' => (string) ($data['payment_action'] ?? 'save_only'),
+            'remarks' => trim((string) ($data['remarks'] ?? 'Order edited from CRM.')),
+            'before_snapshot' => $beforeSnapshot,
+            'after_snapshot' => $afterSnapshot,
+            'change_summary' => $summary,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return array<string, mixed>
+     */
+    private function historyChangeSummary(array $before, array $after): array
+    {
+        $beforeItems = collect($before['items'] ?? [])->keyBy(fn (array $item): string => (string) ($item['shopify_line_item_id'] ?: $item['sku'] ?: $item['id']));
+        $afterItems = collect($after['items'] ?? [])->keyBy(fn (array $item): string => (string) ($item['shopify_line_item_id'] ?: $item['sku'] ?: $item['id']));
+        $changedItems = [];
+
+        foreach ($afterItems as $key => $item) {
+            $previous = $beforeItems->get($key);
+
+            if ($previous === null) {
+                $changedItems[] = ['type' => 'added', 'name' => $item['name'], 'quantity' => $item['quantity'], 'total' => $item['line_total']];
+                continue;
+            }
+
+            $changes = [];
+            foreach (['quantity', 'unit_price', 'line_total', 'discount_total', 'cart_discount', 'tax_total'] as $field) {
+                if ((string) ($previous[$field] ?? '') !== (string) ($item[$field] ?? '')) {
+                    $changes[$field] = ['from' => $previous[$field] ?? null, 'to' => $item[$field] ?? null];
+                }
+            }
+
+            if ($changes !== []) {
+                $changedItems[] = ['type' => 'updated', 'name' => $item['name'], 'changes' => $changes];
+            }
+        }
+
+        foreach ($beforeItems as $key => $item) {
+            if (! $afterItems->has($key)) {
+                $changedItems[] = ['type' => 'removed', 'name' => $item['name'], 'quantity' => $item['quantity'], 'total' => $item['line_total']];
+            }
+        }
+
+        return [
+            'total_changed' => (float) $before['grand_total'] !== (float) $after['grand_total'],
+            'shipping_changed' => (float) $before['shipping_total'] !== (float) $after['shipping_total'],
+            'discount_changed' => (float) $before['discount_total'] !== (float) $after['discount_total'],
+            'tax_changed' => (float) $before['tax_total'] !== (float) $after['tax_total'],
+            'items' => $changedItems,
+        ];
     }
 
     /**
