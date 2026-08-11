@@ -78,6 +78,11 @@ class OrderController extends Controller
                 'discountBelow4000Percent' => (float) app(IntegrationSettingsService::class)->value('order_commercials', 'discount_below_4000_percent', '0'),
                 'discountAbove4000Percent' => (float) app(IntegrationSettingsService::class)->value('order_commercials', 'discount_above_4000_percent', '0'),
             ],
+            'shopifyOrderEditSyncEnabled' => app(IntegrationSettingsService::class)->enabled(
+                'shopify',
+                'order_edit_sync_enabled',
+                (bool) config('services.shopify.order_edit_sync_enabled', false),
+            ),
         ]);
     }
 

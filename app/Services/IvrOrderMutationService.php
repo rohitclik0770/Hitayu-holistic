@@ -76,7 +76,7 @@ class IvrOrderMutationService
         $order->forceFill([
             'payment_status' => PaymentStatus::Pending,
             'notes' => $this->appendNote($order, 'COD confirmed from IVR: '.$remarks),
-            'raw_payload' => array_merge((array) $order->raw_payload, ['payment_option' => 'cod']),
+            'raw_payload' => $this->ivrRawPayload($order, ['payment_option' => 'cod']),
         ])->save();
 
         $confirmed = $this->orderWorkflowService->transition($order->refresh(), OrderStatus::PaymentPending, $remarks, ['action' => 'ivr_cod']);
@@ -92,7 +92,7 @@ class IvrOrderMutationService
 
     public function recordPaymentLinkIntent(Order $order, string $action, string $remarks, PaymentLink $paymentLink): Order
     {
-        $pendingBeforeLink = $order->pendingAmount();
+        $pendingBeforeLink = $this->ivrPendingAmount($order);
         $paymentOption = $action === 'partial_payment' ? 'partial_payment' : 'pay_now';
         $linkAmount = (float) $paymentLink->amount;
 
@@ -100,7 +100,7 @@ class IvrOrderMutationService
             throw new InvalidArgumentException('Payment link intent requires a generated payment link for this order.');
         }
 
-        $rawPayload = array_merge((array) $order->raw_payload, [
+        $rawPayload = $this->ivrRawPayload($order, [
             'payment_option' => $paymentOption,
             'payment_link_id' => $paymentLink->id,
             'payment_link_amount' => $linkAmount,
@@ -133,6 +133,31 @@ class IvrOrderMutationService
         return $address instanceof CustomerAddress
             && trim((string) $address->address1) !== ''
             && trim((string) $address->pincode) !== '';
+    }
+
+    private function ivrPendingAmount(Order $order): float
+    {
+        return round(max(0, (float) $order->grand_total - $order->collectedAmount()), 2);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     */
+    private function ivrRawPayload(Order $order, array $attributes = []): array
+    {
+        $payload = array_merge((array) $order->raw_payload, $attributes);
+
+        foreach ([
+            'paid_baseline_amount',
+            'shiprocket_sync_pending_after_payment',
+            'shiprocket_sync_pending_reason',
+            'shiprocket_synced_after_payment_at',
+        ] as $crmEditKey) {
+            unset($payload[$crmEditKey]);
+        }
+
+        return $payload;
     }
 
     public function cancel(Order $order, string $remarks): Order
@@ -203,7 +228,7 @@ class IvrOrderMutationService
         $amountPaid = $order->collectedAmount();
 
         $refundDue = $amountPaid > 0 ? round(max(0, $amountPaid - (float) $totals['grand_total']), 2) : 0.0;
-        $rawPayload = array_merge((array) $order->raw_payload, [
+        $rawPayload = $this->ivrRawPayload($order, [
             'discount_percent' => $totals['discount_percent'],
         ]);
         $tags = (array) $order->tags;

@@ -20,7 +20,7 @@ class PaymentSettlementService
     public function settleSuccessfulPayment(Order $order, Payment $payment): Order
     {
         $order = $order->fresh(['payments', 'assignee.reportingManager']) ?: $order;
-        $collected = $order->collectedAmount();
+        $collected = $this->settlementCollectedAmount($order);
         $received = (float) $payment->amount;
         $total = (float) $order->grand_total;
 
@@ -32,6 +32,7 @@ class PaymentSettlementService
 
             if ($this->hasShiprocketHandoff($existingShipment)) {
                 $order = $order->refresh();
+                $this->syncPendingShiprocketUpdate($order);
                 $this->orderReceivedNotificationService->send($order, $collected, 0.0, $existingShipment);
 
                 return $order;
@@ -39,6 +40,9 @@ class PaymentSettlementService
 
             $shipment = $this->shiprocketService->createShipmentHandoff($order->refresh());
             $order = $order->refresh();
+            if ($this->hasShiprocketHandoff($shipment)) {
+                $this->clearPendingShiprocketUpdateFlag($order);
+            }
             $this->orderReceivedNotificationService->send($order, $collected, 0.0, $shipment);
 
             return $this->orderWorkflowService->transition(
@@ -68,7 +72,16 @@ class PaymentSettlementService
         ])->save();
         $this->paymentReceivedNotificationService->notify($order, $received, $balance, $payment);
 
+        $existingShipment = $order->shipment;
+        $hadShiprocketHandoff = $this->hasShiprocketHandoff($existingShipment);
         $shipment = $this->shiprocketService->createShipmentHandoff($order->refresh());
+
+        if ($hadShiprocketHandoff) {
+            $this->syncPendingShiprocketUpdate($order->refresh());
+        } elseif ($this->hasShiprocketHandoff($shipment)) {
+            $this->clearPendingShiprocketUpdateFlag($order->refresh());
+        }
+
         $order = $order->refresh();
         $this->orderReceivedNotificationService->send($order, $collected, $balance, $shipment);
 
@@ -96,5 +109,49 @@ class PaymentSettlementService
                 || filled($shipment->shipment_id)
                 || filled($shipment->awb_code)
             );
+    }
+
+    private function settlementCollectedAmount(Order $order): float
+    {
+        $collected = $order->collectedAmount();
+        $paidBaseline = data_get($order->raw_payload, 'paid_baseline_amount');
+
+        if (is_numeric($paidBaseline) && (float) $paidBaseline > 0.01) {
+            return round((float) $paidBaseline + $collected, 2);
+        }
+
+        return $collected;
+    }
+
+    private function syncPendingShiprocketUpdate(Order $order): ?Shipment
+    {
+        if (! (bool) data_get($order->raw_payload, 'shiprocket_sync_pending_after_payment', false)) {
+            return $order->shipment;
+        }
+
+        $shipment = $order->shipment ?: $order->loadMissing('shipment')->shipment;
+
+        if (! $this->hasShiprocketHandoff($shipment)) {
+            return $shipment;
+        }
+
+        $shipment = $this->shiprocketService->syncShipmentUpdate($order->fresh(['items', 'customer', 'shippingAddress', 'shipment']));
+        $this->clearPendingShiprocketUpdateFlag($order->refresh());
+
+        return $shipment;
+    }
+
+    private function clearPendingShiprocketUpdateFlag(Order $order): void
+    {
+        if (! array_key_exists('shiprocket_sync_pending_after_payment', (array) $order->raw_payload)) {
+            return;
+        }
+
+        $order->forceFill([
+            'raw_payload' => array_merge((array) $order->raw_payload, [
+                'shiprocket_sync_pending_after_payment' => false,
+                'shiprocket_synced_after_payment_at' => now()->toDateTimeString(),
+            ]),
+        ])->save();
     }
 }

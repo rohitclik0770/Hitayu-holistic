@@ -45,6 +45,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
             'shipment.trackingEvents',
             'shipment.exceptions',
             'statusHistories',
+            'editHistories.user',
         ]);
     }
 
@@ -125,7 +126,8 @@ class EloquentOrderRepository implements OrderRepositoryInterface
                 }),
             'cancelled-with-remarks' => $query
                 ->where('status', OrderStatus::Cancelled->value)
-                ->whereNotNull('notes'),
+                ->whereNotNull('notes')
+                ->where('notes', '<>', ''),
             default => $query,
         };
     }
