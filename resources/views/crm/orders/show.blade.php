@@ -8,66 +8,91 @@
     @php
         $status = $order->status instanceof \BackedEnum ? $order->status->value : $order->status;
         $payment = $order->payment_status instanceof \BackedEnum ? $order->payment_status->value : $order->payment_status;
+        $taxModes = $order->items
+            ->map(fn ($item) => (bool) data_get($item->raw_payload, 'tax_included', data_get($order->raw_payload, 'taxes_included', false)) ? 'Inclusive' : 'Exclusive')
+            ->unique()
+            ->values();
+        $taxModeLabel = $taxModes->count() === 1 ? $taxModes->first() : 'Mixed';
     @endphp
 
     @push('styles')
         <style>
             .order-edit-history-timeline {
                 position: relative;
+                display: grid;
+                gap: 1rem;
             }
 
             .order-edit-history-item {
                 position: relative;
-                padding-left: 1.5rem;
-                padding-bottom: 1.25rem;
+                padding: 1rem 1rem 1rem 2.25rem;
+                border: 1px solid #e6ecf2;
+                border-radius: 8px;
+                background: #fff;
+                box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
             }
 
             .order-edit-history-item::before {
                 content: "";
                 position: absolute;
-                left: .35rem;
-                top: 1.1rem;
-                bottom: 0;
-                border-left: 1px solid #dbe4ef;
-            }
-
-            .order-edit-history-item:last-child {
-                padding-bottom: 0;
-            }
-
-            .order-edit-history-item:last-child::before {
-                display: none;
+                left: 1.1rem;
+                top: 2.35rem;
+                bottom: 1rem;
+                border-left: 1px dashed #d0d8e2;
             }
 
             .order-edit-history-dot {
                 position: absolute;
-                left: 0;
-                top: .35rem;
-                width: .75rem;
-                height: .75rem;
+                left: .78rem;
+                top: 1.15rem;
+                width: .7rem;
+                height: .7rem;
                 border-radius: 50%;
                 background: #84bd32;
-                box-shadow: 0 0 0 4px rgba(132, 189, 50, .14);
+                box-shadow: 0 0 0 5px rgba(132, 189, 50, .14);
             }
 
             .order-edit-history-metric {
                 border: 1px solid #e3eaf2;
                 border-radius: 8px;
-                padding: .55rem .7rem;
-                background: #f8fafc;
+                padding: .75rem;
+                background: #f9fbfd;
+                min-height: 76px;
             }
 
             .order-edit-history-metric span {
                 display: block;
                 color: #667085;
                 font-size: .76rem;
+                margin-bottom: .25rem;
+            }
+
+            .order-edit-history-value {
+                display: flex;
+                align-items: center;
+                gap: .45rem;
+                flex-wrap: wrap;
+                font-weight: 600;
+                color: #101828;
             }
 
             .order-edit-history-change {
-                border-left: 3px solid #84bd32;
+                border: 1px solid #e6ecf2;
                 background: #fbfdf8;
-                padding: .5rem .65rem;
-                border-radius: 6px;
+                padding: .65rem .75rem;
+                border-radius: 8px;
+            }
+
+            .order-edit-history-remark {
+                background: #f8fafc;
+                border-radius: 8px;
+                padding: .65rem .75rem;
+                color: #667085;
+            }
+
+            .order-edit-history-meta {
+                color: #667085;
+                font-size: .82rem;
             }
         </style>
     @endpush
@@ -150,6 +175,104 @@
                             @endforelse
                         </div>
                     </div>
+
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <div>
+                                <h5 class="mb-0">Edit History</h5>
+                                {{-- <div class="text-muted small"></div> --}}
+                            </div>
+                            <span class="badge bg-light text-dark">{{ $order->editHistories->count() }}</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="order-edit-history-timeline">
+                                @forelse ($order->editHistories->sortByDesc('created_at') as $history)
+                                    @php
+                                        $changes = collect(data_get($history->change_summary, 'items', []));
+                                    @endphp
+                                    <div class="order-edit-history-item">
+                                        <span class="order-edit-history-dot"></span>
+                                        <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+                                            <div>
+                                                <div class="fw-semibold">{{ $history->user?->name ?? 'System' }}</div>
+                                                <div class="order-edit-history-meta">
+                                                    {{ $history->created_at?->format('d M Y h:i A') }}
+                                                    <span class="mx-1">/</span>
+                                                    {{ str($history->payment_action ?: 'save_only')->replace('_', ' ')->title() }}
+                                                </div>
+                                            </div>
+                                            <span class="badge bg-success-subtle text-success">CRM Edit</span>
+                                        </div>
+
+                                        <div class="row g-2 mt-3">
+                                            <div class="col-md-3 col-sm-6">
+                                                <div class="order-edit-history-metric">
+                                                    <span>Total</span>
+                                                    <div class="order-edit-history-value">
+                                                        Rs. {{ number_format((float) $history->previous_total, 2) }}
+                                                        <i class="ti ti-arrow-right text-muted"></i>
+                                                        Rs. {{ number_format((float) $history->new_total, 2) }}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3 col-sm-6">
+                                                <div class="order-edit-history-metric">
+                                                    <span>Shipping</span>
+                                                    <div class="order-edit-history-value">
+                                                        Rs. {{ number_format((float) $history->previous_shipping_total, 2) }}
+                                                        <i class="ti ti-arrow-right text-muted"></i>
+                                                        Rs. {{ number_format((float) $history->new_shipping_total, 2) }}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3 col-sm-6">
+                                                <div class="order-edit-history-metric">
+                                                    <span>Discount</span>
+                                                    <div class="order-edit-history-value">
+                                                        Rs. {{ number_format((float) $history->previous_discount_total, 2) }}
+                                                        <i class="ti ti-arrow-right text-muted"></i>
+                                                        Rs. {{ number_format((float) $history->new_discount_total, 2) }}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-3 col-sm-6">
+                                                <div class="order-edit-history-metric">
+                                                    <span>GST / Tax</span>
+                                                    <div class="order-edit-history-value">
+                                                        Rs. {{ number_format((float) $history->previous_tax_total, 2) }}
+                                                        <i class="ti ti-arrow-right text-muted"></i>
+                                                        Rs. {{ number_format((float) $history->new_tax_total, 2) }}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        @if ($changes->isNotEmpty())
+                                            <div class="row g-2 mt-2">
+                                                @foreach ($changes->take(4) as $change)
+                                                    <div class="col-md-6">
+                                                        <div class="order-edit-history-change small h-100">
+                                                            <span class="badge bg-light text-dark me-1">{{ str(data_get($change, 'type'))->title() }}</span>
+                                                            {{ data_get($change, 'name') }}
+                                                        </div>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                            @if ($changes->count() > 4)
+                                                <div class="text-muted small mt-2">+{{ $changes->count() - 4 }} more item change(s)</div>
+                                            @endif
+                                        @endif
+
+                                        @if ($history->remarks)
+                                            <div class="order-edit-history-remark small mt-2">{{ $history->remarks }}</div>
+                                        @endif
+                                    </div>
+                                @empty
+                                    <p class="text-muted mb-0">No order edits recorded yet.</p>
+                                @endforelse
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="col-xl-4">
@@ -158,6 +281,10 @@
                         <div class="card-body">
                             <p><strong>Status:</strong> {{ str($status)->replace('_', ' ')->title() }}</p>
                             <p><strong>Payment:</strong> {{ str($payment)->title() }}</p>
+                            <p><strong>Subtotal:</strong> Rs. {{ number_format((float) $order->subtotal, 2) }}</p>
+                            <p><strong>Cart Discount:</strong> Rs. {{ number_format((float) $order->discount_total, 2) }}</p>
+                            <p><strong>Shipping Charges:</strong> Rs. {{ number_format((float) $order->shipping_total, 2) }}</p>
+                            <p><strong>GST / Tax ({{ $taxModeLabel }}):</strong> Rs. {{ number_format((float) $order->tax_total, 2) }}</p>
                             <p><strong>Total:</strong> Rs. {{ number_format($order->grand_total, 2) }}</p>
                             <p><strong>Phone:</strong> {{ $order->customer?->phone ?? '-' }}</p>
                             <p class="mb-0"><strong>Address:</strong><br>{{ $order->shippingAddress?->address1 }} {{ $order->shippingAddress?->address2 }}<br>{{ $order->shippingAddress?->city }} {{ $order->shippingAddress?->pincode }}</p>
@@ -179,86 +306,6 @@
                         </div>
                     </div>
 
-                    <div class="card">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <h5 class="mb-0">Edit History</h5>
-                            <span class="badge bg-light text-dark">{{ $order->editHistories->count() }}</span>
-                        </div>
-                        <div class="card-body">
-                            <div class="order-edit-history-timeline">
-                                @forelse ($order->editHistories->sortByDesc('created_at') as $history)
-                                    @php
-                                        $changes = collect(data_get($history->change_summary, 'items', []));
-                                    @endphp
-                                    <div class="order-edit-history-item">
-                                        <span class="order-edit-history-dot"></span>
-                                        <div class="d-flex justify-content-between gap-2">
-                                            <div>
-                                                <strong>{{ $history->user?->name ?? 'System' }}</strong>
-                                                <div class="text-muted small">{{ $history->created_at?->format('d M Y h:i A') }} / {{ str($history->payment_action ?: 'save_only')->replace('_', ' ')->title() }}</div>
-                                            </div>
-                                            <span class="badge bg-success-subtle text-success">CRM Edit</span>
-                                        </div>
-
-                                        <div class="row g-2 mt-2">
-                                            <div class="col-6">
-                                                <div class="order-edit-history-metric">
-                                                    <span>Total</span>
-                                                    <strong>Rs. {{ number_format((float) $history->previous_total, 2) }}</strong>
-                                                    <i class="ti ti-arrow-right mx-1 text-muted"></i>
-                                                    <strong>Rs. {{ number_format((float) $history->new_total, 2) }}</strong>
-                                                </div>
-                                            </div>
-                                            <div class="col-6">
-                                                <div class="order-edit-history-metric">
-                                                    <span>Shipping</span>
-                                                    <strong>Rs. {{ number_format((float) $history->previous_shipping_total, 2) }}</strong>
-                                                    <i class="ti ti-arrow-right mx-1 text-muted"></i>
-                                                    <strong>Rs. {{ number_format((float) $history->new_shipping_total, 2) }}</strong>
-                                                </div>
-                                            </div>
-                                            <div class="col-6">
-                                                <div class="order-edit-history-metric">
-                                                    <span>Discount</span>
-                                                    <strong>Rs. {{ number_format((float) $history->previous_discount_total, 2) }}</strong>
-                                                    <i class="ti ti-arrow-right mx-1 text-muted"></i>
-                                                    <strong>Rs. {{ number_format((float) $history->new_discount_total, 2) }}</strong>
-                                                </div>
-                                            </div>
-                                            <div class="col-6">
-                                                <div class="order-edit-history-metric">
-                                                    <span>GST / Tax</span>
-                                                    <strong>Rs. {{ number_format((float) $history->previous_tax_total, 2) }}</strong>
-                                                    <i class="ti ti-arrow-right mx-1 text-muted"></i>
-                                                    <strong>Rs. {{ number_format((float) $history->new_tax_total, 2) }}</strong>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        @if ($history->remarks)
-                                            <div class="text-muted small mt-2">{{ $history->remarks }}</div>
-                                        @endif
-
-                                        @if ($changes->isNotEmpty())
-                                            <div class="d-grid gap-2 mt-2">
-                                                @foreach ($changes->take(3) as $change)
-                                                    <div class="order-edit-history-change small">
-                                                        <strong>{{ str(data_get($change, 'type'))->title() }}:</strong>
-                                                        {{ data_get($change, 'name') }}
-                                                    </div>
-                                                @endforeach
-                                                @if ($changes->count() > 3)
-                                                    <div class="text-muted small">+{{ $changes->count() - 3 }} more item change(s)</div>
-                                                @endif
-                                            </div>
-                                        @endif
-                                    </div>
-                                @empty
-                                    <p class="text-muted mb-0">No order edits recorded yet.</p>
-                                @endforelse
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </div>
         </div>

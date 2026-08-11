@@ -141,16 +141,64 @@ class Order extends Model
             return 0.0;
         }
 
-        $importedItemTotal = $this->relationLoaded('items')
+        $storedPaidBaseline = data_get($this->raw_payload, 'paid_baseline_amount');
+        $importedPaidTotal = data_get($this->raw_payload, 'current_total_price', data_get($this->raw_payload, 'total_price'));
+
+        if (is_numeric($importedPaidTotal) && (float) $importedPaidTotal > 0.01) {
+            $importedPaidTotal = round((float) $importedPaidTotal, 2);
+
+            if (is_numeric($storedPaidBaseline) && (float) $storedPaidBaseline > 0.01) {
+                return min(round((float) $storedPaidBaseline, 2), $importedPaidTotal);
+            }
+
+            return $importedPaidTotal;
+        }
+
+        if (is_numeric($storedPaidBaseline) && (float) $storedPaidBaseline > 0.01) {
+            return round((float) $storedPaidBaseline, 2);
+        }
+
+        $importedItemTotal = $this->importedShopifyItemPaidTotal();
+
+        if ($importedItemTotal > 0.01) {
+            return $importedItemTotal;
+        }
+
+        $discountedTotal = (float) $this->grand_total;
+
+        if ($discountedTotal > 0.01) {
+            return round($discountedTotal, 2);
+        }
+
+        $itemTotal = $this->relationLoaded('items')
             ? (float) $this->items->sum('line_total')
             : (float) $this->items()->sum('line_total');
 
-        return round(max((float) $this->grand_total, $importedItemTotal), 2);
+        return round($itemTotal, 2);
     }
 
     public function pendingAmount(): float
     {
-        return round(max(0, (float) $this->grand_total - $this->collectedAmount()), 2);
+        return round(max(0, (float) $this->grand_total - $this->paidBaselineAmount()), 2);
+    }
+
+    private function importedShopifyItemPaidTotal(): float
+    {
+        $items = $this->relationLoaded('items')
+            ? $this->items
+            : $this->items()->get();
+
+        return round((float) $items->reduce(function (float $total, OrderItem $item): float {
+            if (! filled($item->shopify_line_item_id)) {
+                return $total;
+            }
+
+            $discount = (float) data_get($item->raw_payload, 'total_discount', data_get($item->raw_payload, 'shopify_cart_discount_allocated', 0));
+            $taxIncluded = (bool) data_get($item->raw_payload, 'tax_included', data_get($this->raw_payload, 'taxes_included', true));
+            $taxPayable = $taxIncluded ? 0.0 : (float) $item->tax_total;
+
+            return $total + max(0, (float) $item->line_total - $discount + $taxPayable);
+        }, 0.0), 2);
     }
 
     /**

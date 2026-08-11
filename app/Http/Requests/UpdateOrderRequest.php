@@ -28,6 +28,7 @@ class UpdateOrderRequest extends FormRequest
             'payment_action' => ['required', 'string', 'in:save_only,pay_now,partial_payment,pay_later'],
             'payment_amount' => ['nullable', 'numeric', 'min:1'],
             'send_payment_link' => ['nullable', 'boolean'],
+            'sync_shopify' => ['nullable', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['nullable', 'integer', 'exists:order_items,id'],
             'items.*.shopify_line_item_id' => ['nullable', 'string', 'max:100'],

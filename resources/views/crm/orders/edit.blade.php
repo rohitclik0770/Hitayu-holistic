@@ -11,6 +11,8 @@
         $formItems = is_array($oldItems) && count($oldItems)
             ? collect($oldItems)
             : $order->items->map(function ($item) use ($order) {
+                $shopifyLineItem = collect(data_get($order->raw_payload, 'line_items', []))
+                    ->first(fn ($lineItem) => (string) data_get($lineItem, 'id') === (string) $item->shopify_line_item_id);
                 $shopifyDiscountTotal = data_get($item->raw_payload, 'total_discount');
 
                 if (! is_numeric($shopifyDiscountTotal) || (float) $shopifyDiscountTotal <= 0) {
@@ -36,6 +38,10 @@
                     'product_id' => $item->product_id,
                     'product_variant_id' => $item->product_variant_id,
                     'shopify_line_item_id' => $item->shopify_line_item_id,
+                    'original_shopify_product_id' => data_get($shopifyLineItem, 'product_id'),
+                    'original_shopify_variant_id' => data_get($shopifyLineItem, 'variant_id'),
+                    'original_product_id' => $item->product_id,
+                    'original_product_variant_id' => $item->product_variant_id,
                     'name' => $item->name,
                     'sku' => $item->sku,
                     'quantity' => $item->quantity,
@@ -52,16 +58,23 @@
             'product_id' => $product->id,
             'label' => trim($product->name.' - '.($variant->name ?: $variant->sku ?: 'Default')),
             'name' => $product->name,
+            'variant_name' => $variant->name ?: $variant->sku ?: 'Default',
             'sku' => $variant->sku ?: $product->sku,
             'price' => (float) $variant->price,
             'gst_rate' => (float) ($variant->gst_rate ?? $product->gst_rate ?? 0),
             'tax_included' => (bool) ($variant->tax_included ?? $product->tax_included ?? false),
         ]))->values();
+        $productOptions = $products->map(fn ($product) => [
+            'id' => $product->id,
+            'name' => $product->name,
+            'sku' => $product->sku,
+        ])->values();
         $paidBaselineAmount = $order->paidBaselineAmount();
         $latestPaymentLink = $order->paymentLinks->first();
         $paymentOption = old('payment_action', data_get($order->raw_payload, 'payment_option', 'save_only'));
         $paymentOption = in_array($paymentOption, ['pay_now', 'partial_payment', 'pay_later'], true) ? $paymentOption : 'save_only';
         $partialAmount = old('payment_amount', data_get($order->raw_payload, 'partial_payment_requested_amount', data_get($order->raw_payload, 'partial_paid_amount')));
+        $syncShopify = (bool) old('sync_shopify', false);
     @endphp
 
     <div class="page-wrapper">
@@ -154,7 +167,7 @@
                             <div class="card-body">
                                 <div id="orderItems" class="d-grid gap-3">
                                     @foreach ($formItems as $index => $item)
-                                        @include('crm.orders.partials.edit-item-row', ['index' => $index, 'item' => $item, 'variantOptions' => $variantOptions])
+                                        @include('crm.orders.partials.edit-item-row', ['index' => $index, 'item' => $item, 'productOptions' => $productOptions, 'variantOptions' => $variantOptions])
                                     @endforeach
                                 </div>
                             </div>
@@ -199,6 +212,17 @@
                                         </label>
                                     </div>
                                 </div>
+
+                                @if ($order->shopify_order_id && $shopifyOrderEditSyncEnabled)
+                                    <div class="border rounded p-3 mt-3 bg-light">
+                                        <label class="form-check mb-0">
+                                            <input type="hidden" name="sync_shopify" value="0">
+                                            <input type="checkbox" name="sync_shopify" value="1" class="form-check-input" @checked($syncShopify)>
+                                            <span class="form-check-label fw-semibold">Sync Order Changes to Shopify</span>
+                                        </label>
+                                        <div class="text-muted small mt-1">Applies product and quantity changes to the Shopify order without changing payment status.</div>
+                                    </div>
+                                @endif
 
                                 <div class="row g-3 mt-2 payment-link-panel d-none">
                                     <div class="col-md-4">
@@ -277,7 +301,7 @@
     </div>
 
     <template id="orderItemTemplate">
-        @include('crm.orders.partials.edit-item-row', ['index' => '__INDEX__', 'item' => [], 'variantOptions' => $variantOptions])
+        @include('crm.orders.partials.edit-item-row', ['index' => '__INDEX__', 'item' => [], 'productOptions' => $productOptions, 'variantOptions' => $variantOptions])
     </template>
 
     <script>
@@ -318,7 +342,13 @@
             }
 
             function rowInput(row) {
+                const variantSelect = row.querySelector('.js-order-variant');
+                const variant = variants[variantSelect?.value] || {};
+
                 return {
+                    productId: String(row.querySelector('.js-order-product')?.value || variant.product_id || ''),
+                    variantId: String(variantSelect?.value || ''),
+                    sku: String(row.querySelector('.js-order-sku')?.value || ''),
                     quantity: Math.max(1, Number.parseFloat(row.querySelector('input[name$="[quantity]"]')?.value || '1')),
                     price: Math.max(0, Number.parseFloat(row.querySelector('input[name$="[unit_price]"]')?.value || '0')),
                     discount: Math.max(0, Math.min(100, Number.parseFloat(row.querySelector('input[name$="[discount]"]')?.value || '0'))),
@@ -333,6 +363,17 @@
                 }
 
                 const input = rowInput(row);
+                const originalProductId = String(row.dataset.originalProductId || '');
+                const originalVariantId = String(row.dataset.originalVariantId || '');
+                const originalSku = String(row.dataset.originalSku || '');
+                const productChanged = originalProductId && input.productId && input.productId !== originalProductId;
+                const variantChanged = originalVariantId && input.variantId && input.variantId !== originalVariantId;
+                const skuChanged = originalSku && input.sku && input.sku !== originalSku;
+
+                if (productChanged || variantChanged || skuChanged) {
+                    return null;
+                }
+
                 const gross = input.quantity * input.price;
                 const lineDiscount = gross * input.discount / 100;
                 const cartDiscount = Math.max(0, Number.parseFloat(row.dataset.shopifyDiscountTotal || '0'));
@@ -524,34 +565,137 @@
                 });
             }
 
+            function initSearchSelect(select) {
+                if (!select || !window.jQuery || !jQuery.fn.select2) {
+                    return;
+                }
+
+                const $select = jQuery(select);
+
+                if ($select.hasClass('select2-hidden-accessible')) {
+                    $select.select2('destroy');
+                }
+
+                $select.select2({
+                    width: '100%',
+                    placeholder: select.dataset.placeholder || 'Search',
+                    allowClear: true,
+                    dropdownParent: $select.closest('.order-edit-item'),
+                });
+            }
+
+            function filterVariantOptions(row) {
+                const productSelect = row.querySelector('.js-order-product');
+                const variantSelect = row.querySelector('.js-order-variant');
+                const selectedProductId = String(productSelect?.value || '');
+                const currentVariantId = String(variantSelect?.value || '');
+                let currentStillVisible = false;
+
+                if (!variantSelect) return;
+
+                if (window.jQuery && jQuery.fn.select2 && jQuery(variantSelect).hasClass('select2-hidden-accessible')) {
+                    jQuery(variantSelect).select2('destroy');
+                }
+
+                variantSelect.innerHTML = '<option value="">Manual item</option>';
+
+                Object.values(variants).forEach((variant) => {
+                    if (selectedProductId !== '' && String(variant.product_id || '') !== selectedProductId) {
+                        return;
+                    }
+
+                    const option = document.createElement('option');
+                    option.value = String(variant.id);
+                    option.dataset.productId = String(variant.product_id || '');
+                    option.textContent = variant.variant_name || variant.sku || variant.label || 'Default';
+                    variantSelect.appendChild(option);
+
+                    if (option.value === currentVariantId) {
+                        currentStillVisible = true;
+                    }
+                });
+
+                if (!currentStillVisible) {
+                    variantSelect.value = '';
+                } else {
+                    variantSelect.value = currentVariantId;
+                }
+
+                initSearchSelect(variantSelect);
+            }
+
             function bindRow(row) {
+                const productSelect = row.querySelector('.js-order-product');
                 const variantSelect = row.querySelector('.js-order-variant');
                 const nameInput = row.querySelector('.js-order-name');
                 const skuInput = row.querySelector('.js-order-sku');
                 const priceInput = row.querySelector('.js-order-price');
-                const productInput = row.querySelector('.js-order-product');
+                const shopifyLineItemInput = row.querySelector('.js-shopify-line-item-id');
+
+                initSearchSelect(productSelect);
+                filterVariantOptions(row);
 
                 function applyVariantData(overwriteTextAndPrice) {
                     const data = variants[variantSelect?.value];
                     if (!data) return;
-                    productInput.value = data.product_id || '';
+                    if (productSelect && String(productSelect.value || '') !== String(data.product_id || '')) {
+                        productSelect.value = data.product_id || '';
+                        if (window.jQuery && jQuery.fn.select2) {
+                            jQuery(productSelect).trigger('change.select2');
+                        }
+                    }
                     if (overwriteTextAndPrice) {
                         nameInput.value = data.name || '';
                         skuInput.value = data.sku || '';
                         priceInput.value = Number(data.price || 0).toFixed(2);
                     }
+                    if (overwriteTextAndPrice && row.dataset.shopifyImported === '1') {
+                        row.dataset.shopifyImported = '0';
+                        row.dataset.shopifyDiscountTotal = '0.00';
+                        row.dataset.shopifyTaxTotal = '0.00';
+                        if (shopifyLineItemInput) {
+                            shopifyLineItemInput.value = '';
+                        }
+                    }
                     if (row.dataset.shopifyImported !== '1') {
                         row.querySelector('.js-order-gst-rate').value = Number(data.gst_rate || 0).toFixed(2);
                         row.querySelector('.js-order-tax-included').value = data.tax_included ? '1' : '0';
                     }
-                    updateAllRowBreakdowns();
+                    syncPaymentAction();
+                }
+
+                function applyProductData() {
+                    if (variantSelect) {
+                        variantSelect.value = '';
+                    }
+
+                    filterVariantOptions(row);
+
+                    const visibleVariants = Array.from(variantSelect?.options || []).filter((option) => option.value !== '' && !option.disabled);
+
+                    if (!variantSelect?.value && visibleVariants.length > 0) {
+                        variantSelect.value = visibleVariants[0].value;
+                    }
+
+                    applyVariantData(true);
+                    syncPaymentAction();
                 }
 
                 applyVariantData(false);
 
-                variantSelect?.addEventListener('change', function () {
-                    applyVariantData(true);
-                });
+                if (window.jQuery && jQuery.fn.select2 && variantSelect) {
+                    jQuery(variantSelect).on('change.select2Variant select2:select', function () {
+                        applyVariantData(true);
+                    });
+                    jQuery(productSelect).on('change.select2Product select2:select select2:clear', function () {
+                        applyProductData();
+                    });
+                } else {
+                    variantSelect?.addEventListener('change', function () {
+                        applyVariantData(true);
+                    });
+                    productSelect?.addEventListener('change', applyProductData);
+                }
 
                 row.querySelector('.js-remove-order-item')?.addEventListener('click', function () {
                     if (items.querySelectorAll('.order-edit-item').length <= 1) return;

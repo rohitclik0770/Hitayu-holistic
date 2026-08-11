@@ -13,6 +13,8 @@ use App\Models\IvrAgentProfile;
 use App\Models\IvrCall;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Payment;
+use App\Models\PaymentLink;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Role;
@@ -20,7 +22,13 @@ use App\Models\Shipment;
 use App\Models\User;
 use App\Services\IvrCallService;
 use App\Services\IvrOrderMutationService;
+use App\Services\OrderEditService;
 use App\Services\OrderItemPriceDisplayService;
+use App\Services\PaymentLinkDeliveryService;
+use App\Services\PaymentSettlementService;
+use App\Services\ShiprocketService;
+use App\Services\ShopifyGraphqlClient;
+use App\Services\ShopifyOrderEditSyncService;
 use App\Services\OrderWorkflowService;
 use Database\Seeders\CrmPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -47,6 +55,574 @@ class OrderPageArchitectureTest extends TestCase
             ->getJson(route('orders', ['draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()
             ->assertSee($order->order_number);
+    }
+
+    public function test_cancelled_with_remarks_segment_only_shows_cancelled_orders_with_notes(): void
+    {
+        $user = $this->crmAdminUser();
+        $cancelledWithRemarks = Order::factory()->create([
+            'order_number' => '#CANCEL-REMARKS',
+            'status' => OrderStatus::Cancelled,
+            'notes' => 'Customer cancelled after follow-up call.',
+        ]);
+        $cancelledWithoutRemarks = Order::factory()->create([
+            'order_number' => '#CANCEL-EMPTY',
+            'status' => OrderStatus::Cancelled,
+            'notes' => '',
+        ]);
+        $confirmedWithRemarks = Order::factory()->create([
+            'order_number' => '#CONFIRMED-REMARKS',
+            'status' => OrderStatus::Confirmed,
+            'notes' => 'Customer confirmed order.',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->getJson(route('sales.cancelled-with-remarks', ['draw' => 1, 'start' => 0, 'length' => 10]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk();
+
+        $response->assertSee($cancelledWithRemarks->order_number);
+        $response->assertDontSee($cancelledWithoutRemarks->order_number);
+        $response->assertDontSee($confirmedWithRemarks->order_number);
+    }
+
+    public function test_paid_shopify_order_without_payment_records_uses_discounted_total_as_paid_baseline(): void
+    {
+        $order = Order::factory()->create([
+            'payment_status' => PaymentStatus::Paid,
+            'subtotal' => 799.00,
+            'discount_total' => 79.90,
+            'grand_total' => 719.10,
+        ]);
+
+        $this->assertSame(719.10, $order->paidBaselineAmount());
+    }
+
+    public function test_paid_shopify_order_edit_only_treats_new_items_as_unpaid_balance(): void
+    {
+        $customer = Customer::create([
+            'name' => 'Paid Shopify Buyer',
+            'phone' => '+919876543210',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'source' => 'shopify',
+            'payment_status' => PaymentStatus::Paid,
+            'subtotal' => 799.00,
+            'discount_total' => 79.90,
+            'grand_total' => 719.10,
+            'raw_payload' => [
+                'financial_status' => 'paid',
+                'total_price' => '719.10',
+                'total_discounts' => '79.90',
+                'taxes_included' => true,
+            ],
+        ]);
+        $paidItem = OrderItem::create([
+            'order_id' => $order->id,
+            'shopify_line_item_id' => 'shopify-line-1',
+            'name' => 'Already Paid Product',
+            'sku' => 'PAID-1',
+            'quantity' => 1,
+            'unit_price' => 799.00,
+            'line_total' => 799.00,
+            'tax_total' => 34.24,
+            'raw_payload' => [
+                'total_discount' => 79.90,
+                'tax_percentage' => 5,
+                'tax_included' => true,
+            ],
+        ]);
+
+        $updated = app(OrderEditService::class)->update($order, [
+            'customer_name' => 'Paid Shopify Buyer',
+            'customer_phone' => '+919876543210',
+            'payment_action' => 'save_only',
+            'remarks' => 'Added one new product.',
+            'shipping_total' => 0,
+            'items' => [
+                [
+                    'id' => $paidItem->id,
+                    'shopify_line_item_id' => 'shopify-line-1',
+                    'name' => 'Already Paid Product',
+                    'sku' => 'PAID-1',
+                    'quantity' => 1,
+                    'unit_price' => 799.00,
+                    'discount' => 0,
+                ],
+                [
+                    'name' => 'New Added Product',
+                    'sku' => 'NEW-1',
+                    'quantity' => 1,
+                    'unit_price' => 200.00,
+                    'discount' => 0,
+                ],
+            ],
+        ]);
+
+        $this->assertSame(919.10, (float) $updated->grand_total);
+        $this->assertSame(719.10, $updated->paidBaselineAmount());
+        $this->assertSame(200.00, $updated->pendingAmount());
+    }
+
+    public function test_paid_shopify_order_uses_imported_paid_total_when_stored_baseline_was_overwritten(): void
+    {
+        $order = Order::factory()->create([
+            'source' => 'shopify',
+            'payment_status' => PaymentStatus::Paid,
+            'grand_total' => 1678.95,
+            'raw_payload' => [
+                'financial_status' => 'paid',
+                'total_price' => '679.95',
+                'paid_baseline_amount' => 1678.95,
+            ],
+        ]);
+
+        $this->assertSame(679.95, $order->paidBaselineAmount());
+        $this->assertSame(999.00, $order->pendingAmount());
+    }
+
+    public function test_paid_shopify_order_uses_discounted_current_total_as_paid_baseline_before_line_gross(): void
+    {
+        $order = Order::factory()->create([
+            'source' => 'shopify',
+            'payment_status' => PaymentStatus::Paid,
+            'subtotal' => 1298.00,
+            'discount_total' => 129.80,
+            'grand_total' => 1168.20,
+            'raw_payload' => [
+                'financial_status' => 'paid',
+                'current_total_price' => '1168.20',
+                'total_price' => '1168.20',
+            ],
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'shopify_line_item_id' => 'discounted-shopify-line',
+            'name' => '3-in-1 Ayurvedic Hair Oil',
+            'sku' => 'HAIROIL-2',
+            'quantity' => 1,
+            'unit_price' => 1298.00,
+            'line_total' => 1298.00,
+            'tax_total' => 55.63,
+            'raw_payload' => [
+                'discount_allocations' => [
+                    ['amount' => '129.80'],
+                ],
+            ],
+        ]);
+
+        $this->assertSame(1168.20, $order->paidBaselineAmount());
+        $this->assertSame(0.00, $order->pendingAmount());
+    }
+
+    public function test_order_edit_partial_payment_defers_shiprocket_update_until_payment_is_captured(): void
+    {
+        config(['services.notifications.payment_links_enabled' => false]);
+
+        $customer = Customer::create([
+            'name' => 'Deferred Shiprocket Buyer',
+            'phone' => '+919876543210',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'source' => 'shopify',
+            'payment_status' => PaymentStatus::Paid,
+            'subtotal' => 1000.00,
+            'grand_total' => 1000.00,
+            'raw_payload' => [
+                'financial_status' => 'paid',
+                'current_total_price' => '1000.00',
+                'total_price' => '1000.00',
+            ],
+        ]);
+        $paidItem = OrderItem::create([
+            'order_id' => $order->id,
+            'shopify_line_item_id' => 'paid-shopify-line',
+            'name' => 'Paid Shopify Product',
+            'sku' => 'PAID-SKU',
+            'quantity' => 1,
+            'unit_price' => 1000.00,
+            'line_total' => 1000.00,
+            'raw_payload' => [
+                'tax_included' => true,
+            ],
+        ]);
+        $shipment = Shipment::create([
+            'order_id' => $order->id,
+            'shiprocket_order_id' => 'SR-EDIT-1001',
+            'current_status' => ShipmentStatus::Created,
+        ]);
+        $newProduct = Product::create([
+            'name' => 'New Paid Later Product',
+            'sku' => 'NEW-SKU',
+            'status' => 'active',
+        ]);
+        $newVariant = ProductVariant::create([
+            'product_id' => $newProduct->id,
+            'sku' => 'NEW-SKU',
+            'name' => 'Default',
+            'price' => 500.00,
+            'total_stock' => 10,
+        ]);
+        $paymentLink = PaymentLink::create([
+            'order_id' => $order->id,
+            'customer_id' => $customer->id,
+            'provider' => 'payu',
+            'url' => 'https://pay.test/link',
+            'amount' => 450.00,
+            'status' => 'created',
+        ]);
+
+        $this->mock(PaymentLinkDeliveryService::class, function ($mock) use ($paymentLink): void {
+            $mock->shouldReceive('create')->once()->andReturn($paymentLink);
+            $mock->shouldReceive('send')->zeroOrMoreTimes();
+        });
+        $shiprocketService = $this->spy(ShiprocketService::class);
+
+        $updated = app(OrderEditService::class)->update($order, [
+            'customer_name' => 'Deferred Shiprocket Buyer',
+            'customer_phone' => '+919876543210',
+            'payment_action' => 'partial_payment',
+            'payment_amount' => 450.00,
+            'send_payment_link' => false,
+            'remarks' => 'Added product, collect advance first.',
+            'shipping_total' => 0,
+            'items' => [
+                [
+                    'id' => $paidItem->id,
+                    'shopify_line_item_id' => 'paid-shopify-line',
+                    'name' => 'Paid Shopify Product',
+                    'sku' => 'PAID-SKU',
+                    'quantity' => 1,
+                    'unit_price' => 1000.00,
+                    'discount' => 0,
+                ],
+                [
+                    'product_id' => $newProduct->id,
+                    'product_variant_id' => $newVariant->id,
+                    'name' => 'New Paid Later Product',
+                    'sku' => 'NEW-SKU',
+                    'quantity' => 1,
+                    'unit_price' => 500.00,
+                    'discount' => 0,
+                ],
+            ],
+        ]);
+
+        $shiprocketService->shouldNotHaveReceived('syncShipmentUpdate');
+        $this->assertTrue((bool) data_get($updated->raw_payload, 'shiprocket_sync_pending_after_payment'));
+
+        $payment = Payment::create([
+            'order_id' => $updated->id,
+            'provider' => 'payu',
+            'provider_payment_id' => 'PAYU-EDIT-1001',
+            'amount' => 450.00,
+            'currency' => 'INR',
+            'status' => PaymentStatus::Paid,
+            'paid_at' => now(),
+        ]);
+
+        $shiprocketService->shouldReceive('createShipmentHandoff')->once()->andReturn($shipment->refresh());
+        $shiprocketService->shouldReceive('syncShipmentUpdate')->once()->andReturn($shipment->refresh());
+
+        app(PaymentSettlementService::class)->settleSuccessfulPayment($updated->refresh(), $payment);
+
+        $settled = $updated->refresh();
+
+        $this->assertFalse((bool) data_get($settled->raw_payload, 'shiprocket_sync_pending_after_payment'));
+        $this->assertSame(50.00, (float) data_get($settled->raw_payload, 'balance_amount'));
+        $this->assertSame(PaymentStatus::Authorized, $settled->payment_status);
+    }
+
+    public function test_deferred_shiprocket_sync_stays_pending_after_payment_when_creation_toggle_is_off(): void
+    {
+        config([
+            'services.notifications.payment_links_enabled' => false,
+            'services.shiprocket.create_orders_enabled' => false,
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'Toggle Off Buyer',
+            'phone' => '+919876543210',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'source' => 'shopify',
+            'payment_status' => PaymentStatus::Pending,
+            'subtotal' => 1500.00,
+            'grand_total' => 1500.00,
+            'raw_payload' => [
+                'shiprocket_sync_pending_after_payment' => true,
+            ],
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'name' => 'Toggle Off Product',
+            'sku' => 'TOGGLE-OFF',
+            'quantity' => 1,
+            'unit_price' => 1500.00,
+            'line_total' => 1500.00,
+        ]);
+        $payment = Payment::create([
+            'order_id' => $order->id,
+            'provider' => 'payu',
+            'provider_payment_id' => 'PAYU-TOGGLE-OFF',
+            'amount' => 1500.00,
+            'currency' => 'INR',
+            'status' => PaymentStatus::Paid,
+            'paid_at' => now(),
+        ]);
+
+        app(PaymentSettlementService::class)->settleSuccessfulPayment($order, $payment);
+
+        $settled = $order->refresh();
+        $shipment = $settled->shipment()->first();
+
+        $this->assertTrue((bool) data_get($settled->raw_payload, 'shiprocket_sync_pending_after_payment'));
+        $this->assertInstanceOf(Shipment::class, $shipment);
+        $this->assertNull($shipment->shiprocket_order_id);
+        $this->assertNull($shipment->shipment_id);
+        $this->assertNull($shipment->awb_code);
+    }
+
+    public function test_deferred_shiprocket_sync_updates_existing_shiprocket_order_even_when_creation_toggle_is_off(): void
+    {
+        config([
+            'services.notifications.payment_links_enabled' => false,
+            'services.shiprocket.create_orders_enabled' => false,
+        ]);
+
+        $customer = Customer::create([
+            'name' => 'Existing Shiprocket Buyer',
+            'phone' => '+919876543210',
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'source' => 'shopify',
+            'payment_status' => PaymentStatus::Pending,
+            'subtotal' => 1500.00,
+            'grand_total' => 1500.00,
+            'raw_payload' => [
+                'shiprocket_sync_pending_after_payment' => true,
+            ],
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'name' => 'Existing Shiprocket Product',
+            'sku' => 'EXIST-SR',
+            'quantity' => 1,
+            'unit_price' => 1500.00,
+            'line_total' => 1500.00,
+        ]);
+        $shipment = Shipment::create([
+            'order_id' => $order->id,
+            'shiprocket_order_id' => 'SR-EXISTING-1001',
+            'shipment_id' => 'SHIP-EXISTING-1001',
+            'current_status' => ShipmentStatus::Created,
+        ]);
+        $payment = Payment::create([
+            'order_id' => $order->id,
+            'provider' => 'payu',
+            'provider_payment_id' => 'PAYU-EXISTING-SR',
+            'amount' => 1500.00,
+            'currency' => 'INR',
+            'status' => PaymentStatus::Paid,
+            'paid_at' => now(),
+        ]);
+
+        $shiprocketService = $this->mock(ShiprocketService::class);
+        $shiprocketService->shouldReceive('syncShipmentUpdate')->once()->andReturn($shipment);
+        $shiprocketService->shouldNotReceive('createShipmentHandoff');
+
+        app(PaymentSettlementService::class)->settleSuccessfulPayment($order, $payment);
+
+        $settled = $order->refresh();
+
+        $this->assertFalse((bool) data_get($settled->raw_payload, 'shiprocket_sync_pending_after_payment'));
+        $this->assertNotNull(data_get($settled->raw_payload, 'shiprocket_synced_after_payment_at'));
+        $this->assertSame('SR-EXISTING-1001', $shipment->refresh()->shiprocket_order_id);
+    }
+
+    public function test_order_edit_does_not_sync_shopify_when_toggle_is_off(): void
+    {
+        $customer = Customer::create(['name' => 'Shopify Toggle Off', 'phone' => '+919876543210']);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'source' => 'shopify',
+            'shopify_order_id' => '8432451387692',
+            'payment_status' => PaymentStatus::Paid,
+            'subtotal' => 1000,
+            'grand_total' => 1000,
+            'raw_payload' => [
+                'financial_status' => 'paid',
+                'current_total_price' => '1000.00',
+                'total_price' => '1000.00',
+            ],
+        ]);
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'shopify_line_item_id' => '24335590195500',
+            'name' => 'Paid Shopify Product',
+            'sku' => 'PAID-SHOPIFY',
+            'quantity' => 1,
+            'unit_price' => 1000,
+            'line_total' => 1000,
+            'raw_payload' => ['tax_included' => true],
+        ]);
+
+        $this->mock(ShopifyOrderEditSyncService::class, function ($mock): void {
+            $mock->shouldNotReceive('sync');
+        });
+
+        app(OrderEditService::class)->update($order, [
+            'customer_name' => 'Shopify Toggle Off',
+            'customer_phone' => '+919876543210',
+            'payment_action' => 'save_only',
+            'sync_shopify' => false,
+            'remarks' => 'Local CRM edit only.',
+            'shipping_total' => 0,
+            'items' => [[
+                'id' => $item->id,
+                'shopify_line_item_id' => '24335590195500',
+                'name' => 'Paid Shopify Product',
+                'sku' => 'PAID-SHOPIFY',
+                'quantity' => 1,
+                'unit_price' => 1000,
+                'discount' => 0,
+            ]],
+        ]);
+
+        $this->assertNull(data_get($order->refresh()->raw_payload, 'shopify_order_edit_sync'));
+    }
+
+    public function test_order_edit_syncs_shopify_when_toggle_is_on(): void
+    {
+        config(['services.shopify.order_edit_sync_enabled' => true]);
+
+        $customer = Customer::create(['name' => 'Shopify Toggle On', 'phone' => '+919876543210']);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'source' => 'shopify',
+            'shopify_order_id' => '8432451387692',
+            'payment_status' => PaymentStatus::Paid,
+            'subtotal' => 1000,
+            'grand_total' => 1000,
+            'raw_payload' => [
+                'financial_status' => 'paid',
+                'current_total_price' => '1000.00',
+                'total_price' => '1000.00',
+            ],
+        ]);
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'shopify_line_item_id' => '24335590195500',
+            'name' => 'Paid Shopify Product',
+            'sku' => 'PAID-SHOPIFY',
+            'quantity' => 1,
+            'unit_price' => 1000,
+            'line_total' => 1000,
+            'raw_payload' => ['tax_included' => true],
+        ]);
+
+        $this->mock(ShopifyOrderEditSyncService::class, function ($mock) use ($order): void {
+            $mock->shouldReceive('sync')->once()->andReturn($order->refresh());
+        });
+
+        app(OrderEditService::class)->update($order, [
+            'customer_name' => 'Shopify Toggle On',
+            'customer_phone' => '+919876543210',
+            'payment_action' => 'save_only',
+            'sync_shopify' => true,
+            'remarks' => 'Sync CRM edit to Shopify.',
+            'shipping_total' => 0,
+            'items' => [[
+                'id' => $item->id,
+                'shopify_line_item_id' => '24335590195500',
+                'name' => 'Paid Shopify Product',
+                'sku' => 'PAID-SHOPIFY',
+                'quantity' => 1,
+                'unit_price' => 1000,
+                'discount' => 0,
+            ]],
+        ]);
+    }
+
+    public function test_shopify_order_edit_sync_uses_graphql_order_edit_without_payment_mutations(): void
+    {
+        config(['services.shopify.order_edit_sync_enabled' => true]);
+
+        $customer = Customer::create(['name' => 'GraphQL Sync Buyer', 'phone' => '+919876543210']);
+        $product = Product::create(['name' => 'GraphQL Product', 'sku' => 'GQL', 'status' => 'active']);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'shopify_variant_id' => '50682350272812',
+            'name' => 'Default',
+            'sku' => 'GQL-1',
+            'price' => 500,
+            'total_stock' => 10,
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'source' => 'shopify',
+            'shopify_order_id' => '8432451387692',
+            'payment_status' => PaymentStatus::Pending,
+            'subtotal' => 1500,
+            'grand_total' => 1500,
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'shopify_line_item_id' => '24335590195500',
+            'name' => 'Existing Shopify Product',
+            'sku' => 'EXISTING',
+            'quantity' => 2,
+            'unit_price' => 500,
+            'line_total' => 1000,
+            'raw_payload' => ['preserved_shopify_commercials' => true],
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_variant_id' => $variant->id,
+            'name' => 'GraphQL Product',
+            'sku' => 'GQL-1',
+            'quantity' => 1,
+            'unit_price' => 500,
+            'line_total' => 500,
+            'raw_payload' => ['source' => 'crm_order_edit'],
+        ]);
+
+        $queries = [];
+        $this->mock(ShopifyGraphqlClient::class, function ($mock) use (&$queries): void {
+            $mock->shouldReceive('query')->times(4)->andReturnUsing(function (string $query, array $variables) use (&$queries): array {
+                $queries[] = $query;
+
+                if (str_contains($query, 'orderEditBegin')) {
+                    return ['data' => ['orderEditBegin' => ['calculatedOrder' => ['id' => 'gid://shopify/CalculatedOrder/1'], 'userErrors' => []]]];
+                }
+
+                if (str_contains($query, 'orderEditSetQuantity')) {
+                    return ['data' => ['orderEditSetQuantity' => ['calculatedLineItem' => ['id' => 'gid://shopify/CalculatedLineItem/1', 'quantity' => $variables['quantity']], 'userErrors' => []]]];
+                }
+
+                if (str_contains($query, 'orderEditAddVariant')) {
+                    return ['data' => ['orderEditAddVariant' => ['calculatedLineItem' => ['id' => 'gid://shopify/CalculatedLineItem/2', 'quantity' => $variables['quantity']], 'userErrors' => []]]];
+                }
+
+                return ['data' => ['orderEditCommit' => ['order' => ['id' => 'gid://shopify/Order/8432451387692', 'name' => '#H61713', 'displayFinancialStatus' => 'PENDING'], 'userErrors' => []]]];
+            });
+        });
+
+        app(ShopifyOrderEditSyncService::class)->sync($order);
+
+        $result = $order->refresh()->raw_payload['shopify_order_edit_sync'] ?? [];
+
+        $this->assertSame('synced', $result['status']);
+        $this->assertStringContainsString('orderEditBegin', implode("\n", $queries));
+        $this->assertStringContainsString('orderEditSetQuantity', implode("\n", $queries));
+        $this->assertStringContainsString('orderEditAddVariant', implode("\n", $queries));
+        $this->assertStringContainsString('orderEditCommit', implode("\n", $queries));
+        $this->assertStringNotContainsString('markAsPaid', implode("\n", $queries));
+        $this->assertStringNotContainsString('payment', strtolower(implode("\n", $queries)));
     }
 
     public function test_order_item_price_display_respects_gst_included_and_excluded_prices(): void

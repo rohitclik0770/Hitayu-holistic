@@ -23,6 +23,7 @@ class OrderEditService
         private readonly ShiprocketService $shiprocketService,
         private readonly PaymentLinkDeliveryService $paymentLinkDeliveryService,
         private readonly OrderWorkflowService $orderWorkflowService,
+        private readonly ShopifyOrderEditSyncService $shopifyOrderEditSyncService,
     ) {}
 
     /**
@@ -34,7 +35,7 @@ class OrderEditService
             throw new InvalidArgumentException('This order has already shipped and cannot be edited.');
         }
 
-        return DB::transaction(function () use ($order, $data): Order {
+        $updated = DB::transaction(function () use ($order, $data): Order {
             $order = Order::query()
                 ->with(['customer', 'shippingAddress', 'shipment'])
                 ->whereKey($order->id)
@@ -51,6 +52,7 @@ class OrderEditService
             $amountPaid = $paidBaseline;
             $refundDue = $amountPaid > 0 ? round(max(0, $amountPaid - (float) $totals['grand_total']), 2) : 0.0;
             $rawPayload = array_merge((array) $order->raw_payload, [
+                'paid_baseline_amount' => $paidBaseline,
                 'discount_percent' => $totals['discount_percent'],
                 'item_discount_total' => $totals['item_discount_total'],
                 'edited_from_crm_at' => now()->toDateTimeString(),
@@ -97,12 +99,18 @@ class OrderEditService
 
             $this->applyPaymentAction($order->refresh()->load(['customer', 'items', 'paymentLinks', 'shipment']), $data, $paidBaseline);
 
-            if ($this->hasShiprocketOrder($order)) {
+            if ($this->shouldSyncShiprocketAfterEdit((string) ($data['payment_action'] ?? 'save_only')) && $this->hasShiprocketOrder($order)) {
                 $this->shiprocketService->syncShipmentUpdate($order->fresh(['items', 'customer', 'shippingAddress', 'shipment']));
             }
 
             return $order->fresh(['items.product', 'items.productVariant', 'customer', 'shippingAddress', 'shipment', 'paymentLinks']);
         });
+
+        if ((bool) ($data['sync_shopify'] ?? false)) {
+            $updated = $this->shopifyOrderEditSyncService->sync($updated);
+        }
+
+        return $updated->fresh(['items.product', 'items.productVariant', 'customer', 'shippingAddress', 'shipment', 'paymentLinks']);
     }
 
     /**
@@ -167,6 +175,8 @@ class OrderEditService
             'payment_link_id' => $paymentLink->id,
             'payment_link_amount' => $linkAmount,
             'payment_link_status' => $paymentLink->status,
+            'shiprocket_sync_pending_after_payment' => true,
+            'shiprocket_sync_pending_reason' => 'crm_order_edit_payment_pending',
         ]);
 
         if ($action === 'partial_payment') {
@@ -260,9 +270,16 @@ class OrderEditService
             $unitPrice = round(max(0, (float) ($row['unit_price'] ?? $variant->price ?? 0)), 2);
             $discount = min(100, max(0, (float) ($row['discount'] ?? 0)));
             $originalItem = ! empty($row['id']) ? $originalItems->get((int) $row['id']) : null;
+            $productIdentityChanged = $originalItem instanceof OrderItem
+                && (
+                    (int) ($row['product_variant_id'] ?? 0) !== (int) ($originalItem->product_variant_id ?? 0)
+                    || (int) ($row['product_id'] ?? 0) !== (int) ($originalItem->product_id ?? 0)
+                    || ((string) ($row['sku'] ?? '') !== '' && (string) ($row['sku'] ?? '') !== (string) ($originalItem->sku ?? ''))
+                );
             $isImportedShopifyItem = $originalItem instanceof OrderItem
                 && filled($originalItem->shopify_line_item_id)
-                && (string) ($row['shopify_line_item_id'] ?? '') === (string) $originalItem->shopify_line_item_id;
+                && (string) ($row['shopify_line_item_id'] ?? '') === (string) $originalItem->shopify_line_item_id
+                && ! $productIdentityChanged;
             $gstRate = $variant->gst_rate ?? $product->gst_rate ?? $defaultGstRate;
             $taxIncluded = $variant->tax_included ?? $product->tax_included ?? $defaultTaxIncluded;
 
@@ -597,6 +614,11 @@ class OrderEditService
         $shipment = $order->shipment ?: $order->loadMissing('shipment')->shipment;
 
         return $shipment instanceof Shipment && filled($shipment->shiprocket_order_id);
+    }
+
+    private function shouldSyncShiprocketAfterEdit(string $paymentAction): bool
+    {
+        return ! in_array($paymentAction, ['pay_now', 'partial_payment'], true);
     }
 
     private function hasShiprocketHandoff(?Shipment $shipment): bool
