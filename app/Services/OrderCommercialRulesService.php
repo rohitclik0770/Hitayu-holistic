@@ -39,7 +39,7 @@ class OrderCommercialRulesService
         return $this->percentageAmount($total, $this->minimumPartialPercent($total));
     }
 
-    public function validatePartialAmount(Order $order, float $amount): ?string
+    public function validatePartialAmount(Order $order, float $amount, ?float $pendingAmount = null): ?string
     {
         $total = (float) $order->grand_total;
 
@@ -47,7 +47,7 @@ class OrderCommercialRulesService
             return 'Partial payment is not available for orders of INR 5,000.00 or above. Use Pay Now for full payment.';
         }
 
-        $pending = $order->pendingAmount();
+        $pending = $pendingAmount ?? $order->pendingAmount();
 
         if ($pending <= 0.01) {
             return 'This order is already fully paid.';

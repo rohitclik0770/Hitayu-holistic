@@ -438,14 +438,14 @@ class IvrCallService
 
     private function paymentLinkForAction(Order $order, string $action, float $requestedAmount): PaymentLink
     {
-        $pending = $order->pendingAmount();
+        $pending = $this->ivrPendingAmount($order);
 
         if ($pending <= 0.01) {
             throw new InvalidArgumentException('This order is already fully paid; no further payment link is required.');
         }
 
         if ($action === 'partial_payment') {
-            $validationMessage = $this->orderCommercialRulesService->validatePartialAmount($order, $requestedAmount);
+            $validationMessage = $this->orderCommercialRulesService->validatePartialAmount($order, $requestedAmount, $pending);
 
             if ($validationMessage !== null) {
                 throw new InvalidArgumentException($validationMessage);
@@ -459,6 +459,11 @@ class IvrCallService
         $amount = $pending < (float) $order->grand_total ? $pending : null;
 
         return $this->paymentLinkDeliveryService->create($order, $amount);
+    }
+
+    private function ivrPendingAmount(Order $order): float
+    {
+        return round(max(0, (float) $order->grand_total - $order->collectedAmount()), 2);
     }
 
     private function queuePaymentLinkNotifications(Order $order, ?Customer $customer, PaymentLink $paymentLink, string $action): void

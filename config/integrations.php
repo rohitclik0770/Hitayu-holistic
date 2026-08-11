@@ -17,6 +17,11 @@ return [
                     'description' => 'Allow Shopify order webhooks and admin order import.',
                     'default' => false,
                 ],
+                'order_edit_sync_enabled' => [
+                    'label' => 'Sync Edited Orders',
+                    'description' => 'Allow CRM order edits to be pushed back to Shopify when staff selects Sync Order Changes to Shopify.',
+                    'default' => false,
+                ],
                 'customer_sync_enabled' => [
                     'label' => 'Customer Sync',
                     'description' => 'Allow Shopify customer webhooks and admin customer import.',
