@@ -91,7 +91,7 @@ class OrderReadService
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
             ->where(function (Builder $query): void {
                 $query
-                    ->where('source', 'shopify_abandoned_checkout')
+                    ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
                     ->orWhere(function (Builder $query): void {
                         $this->codOrderScope($query);
                     });

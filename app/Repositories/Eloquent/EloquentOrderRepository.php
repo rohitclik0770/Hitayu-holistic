@@ -7,6 +7,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use App\Repositories\Contracts\OrderRepositoryInterface;
+use App\Services\SrCheckoutAbandonedCheckoutService;
 use App\Services\StaffDataScopeService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -105,14 +106,14 @@ class EloquentOrderRepository implements OrderRepositoryInterface
                 ->where('payment_status', PaymentStatus::Pending->value)
                 ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
                 ->where(function (Builder $query): void {
-                    $query->where('source', 'shopify_abandoned_checkout')
+                    $query->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
                         ->orWhere(fn (Builder $query): Builder => $this->codOrderScope($query));
                 })
                 ->hasContactInfo(),
             'abandoned-only' => $query
                 ->where('payment_status', PaymentStatus::Pending->value)
                 ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
-                ->where('source', 'shopify_abandoned_checkout')
+                ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
                 ->hasContactInfo(),
             'cod-orders' => $this->codOrderScope($query
                 ->where('payment_status', PaymentStatus::Pending->value)
@@ -139,7 +140,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
     private function applyRecoveryType(Builder $query, string $recoveryType): Builder
     {
         return match ($recoveryType) {
-            'abandoned' => $query->where('source', 'shopify_abandoned_checkout'),
+            'abandoned' => $query->where('source', SrCheckoutAbandonedCheckoutService::SOURCE),
             'cod' => $this->codOrderScope($query),
             default => $query,
         };

@@ -11,6 +11,7 @@ use App\Services\LeadManagementService;
 use App\Services\PaymentGatewayService;
 use App\Services\ShiprocketTrackingDispatchService;
 use App\Services\ShopifyWebhookService;
+use App\Services\SrCheckoutAbandonedCheckoutService;
 use App\Services\SupportTicketService;
 use App\Services\WebhookLogService;
 use Illuminate\Http\JsonResponse;
@@ -199,6 +200,44 @@ class WebhookController extends Controller
         }
 
         return response()->json(['status' => $status, 'webhook_log_id' => $log->id]);
+    }
+
+    public function srCheckoutAbandoned(
+        WebhookRequest $request,
+        WebhookLogService $webhookLogService,
+        SrCheckoutAbandonedCheckoutService $service
+    ): JsonResponse {
+        if (! app(IntegrationSettingsService::class)->enabled(
+            'shiprocket',
+            'sr_checkout_sync_enabled',
+            (bool) config('services.shiprocket.sr_checkout_sync_enabled', false),
+        )) {
+            return response()->json(['status' => 'disabled']);
+        }
+
+        if (! $this->validShiprocketToken($request)) {
+            return response()->json(['status' => 'unauthorized'], 401);
+        }
+
+        $log = $webhookLogService->record($request, 'shiprocket', 'sr-checkout-abandoned');
+
+        try {
+            $order = $service->importWebhook($log);
+        } catch (Throwable $exception) {
+            $log->update([
+                'status' => 'failed',
+                'processed_at' => now(),
+                'error_message' => $exception->getMessage(),
+            ]);
+
+            return response()->json([
+                'status' => 'failed',
+                'webhook_log_id' => $log->id,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->json(['status' => 'processed', 'webhook_log_id' => $log->id, 'order_id' => $order->id]);
     }
 
     private function validShiprocketToken(WebhookRequest $request): bool

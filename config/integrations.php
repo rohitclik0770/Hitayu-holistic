@@ -84,6 +84,11 @@ return [
                     'description' => 'Allow CRM to pull Shiprocket orders, AWB and tracking details.',
                     'default' => false,
                 ],
+                'sr_checkout_sync_enabled' => [
+                    'label' => 'SR Checkout Sync',
+                    'description' => 'Allow Shiprocket/Fastrr checkout abandoned cart webhooks to create CRM recovery orders.',
+                    'default' => false,
+                ],
                 'tracking_webhooks_enabled' => [
                     'label' => 'Tracking Webhooks',
                     'description' => 'Allow incoming Shiprocket tracking/NDR webhooks to update CRM orders.',
