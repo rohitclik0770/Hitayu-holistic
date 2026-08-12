@@ -15,6 +15,7 @@ use App\Models\ProductVariant;
 use App\Models\Shipment;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use RuntimeException;
 
 class OrderEditService
 {
@@ -92,7 +93,7 @@ class OrderEditService
 
             $this->replaceItems($order, $items);
             $this->recordEditHistory($order->refresh()->load('items'), $beforeSnapshot, $data);
-            app(InventoryStockService::class)->syncOrder($order->refresh()->load('items'), 'CRM Order Edit', 'Order edited from CRM.', [
+            $this->syncInventoryAfterEdit($order->refresh()->load('items'), [
                 'order_id' => $order->id,
                 'user_id' => auth()->id(),
             ]);
@@ -403,6 +404,25 @@ class OrderEditService
                     'preserved_shopify_commercials' => (bool) ($item['is_shopify_imported'] ?? false),
                 ],
             ]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    private function syncInventoryAfterEdit(Order $order, array $meta): void
+    {
+        try {
+            app(InventoryStockService::class)->syncOrder($order, 'CRM Order Edit', 'Order edited from CRM.', $meta);
+        } catch (RuntimeException $exception) {
+            $order->forceFill([
+                'notes' => $this->appendNote($order, 'Inventory sync skipped after edit: '.$exception->getMessage()),
+                'raw_payload' => array_merge((array) $order->raw_payload, [
+                    'inventory_sync_status' => 'skipped',
+                    'inventory_sync_error' => $exception->getMessage(),
+                    'inventory_sync_failed_at' => now()->toDateTimeString(),
+                ]),
+            ])->save();
         }
     }
 
