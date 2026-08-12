@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use Illuminate\Support\Facades\DB;
 
 class ShiprocketOrderPayloadBuilder
 {
@@ -270,7 +271,87 @@ class ShiprocketOrderPayloadBuilder
 
     private function shiprocketReference(Order $order): string
     {
+        if ((string) $order->source === SrCheckoutAbandonedCheckoutService::SOURCE) {
+            return $this->abandonedShiprocketReference($order);
+        }
+
         return ltrim((string) $order->order_number, "# \t\n\r\0\x0B") ?: (string) $order->id;
+    }
+
+    private function abandonedShiprocketReference(Order $order): string
+    {
+        $existing = $this->stringValue(data_get($order->raw_payload, 'shiprocket_order_reference'));
+
+        if ($existing !== '') {
+            return $existing;
+        }
+
+        return DB::transaction(function () use ($order): string {
+            $lockedOrder = Order::query()
+                ->whereKey($order->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedOrder instanceof Order) {
+                return $this->formatAbandonedShiprocketReference(max(1, (int) $order->id));
+            }
+
+            $rawPayload = is_array($lockedOrder->raw_payload) ? $lockedOrder->raw_payload : [];
+            $existing = $this->stringValue(data_get($rawPayload, 'shiprocket_order_reference'));
+
+            if ($existing !== '') {
+                $order->raw_payload = $rawPayload;
+
+                return $existing;
+            }
+
+            $sequence = $this->nextAbandonedShiprocketSequence();
+            $reference = $this->formatAbandonedShiprocketReference($sequence);
+
+            $lockedOrder->forceFill([
+                'raw_payload' => array_merge($rawPayload, [
+                    'shiprocket_order_sequence' => $sequence,
+                    'shiprocket_order_reference' => $reference,
+                ]),
+            ])->save();
+
+            $order->raw_payload = $lockedOrder->raw_payload;
+
+            return $reference;
+        });
+    }
+
+    private function nextAbandonedShiprocketSequence(): int
+    {
+        $start = max(1, (int) config('services.shiprocket.abandoned_order_sequence_start', 1));
+        $maxSequence = Order::query()
+            ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
+            ->get(['raw_payload'])
+            ->max(fn (Order $order): int => (int) data_get($order->raw_payload, 'shiprocket_order_sequence', 0));
+
+        $sequence = max($start, ((int) $maxSequence) + 1);
+
+        while ($this->abandonedShiprocketReferenceExists($this->formatAbandonedShiprocketReference($sequence))) {
+            $sequence++;
+        }
+
+        return $sequence;
+    }
+
+    private function abandonedShiprocketReferenceExists(string $reference): bool
+    {
+        return Order::query()
+            ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
+            ->where('raw_payload->shiprocket_order_reference', $reference)
+            ->exists();
+    }
+
+    private function formatAbandonedShiprocketReference(int $sequence): string
+    {
+        $prefix = $this->stringValue(config('services.shiprocket.abandoned_order_prefix', 'AK')) ?: 'AK';
+        $padding = max(0, (int) config('services.shiprocket.abandoned_order_sequence_padding', 6));
+
+        return $prefix.str_pad((string) $sequence, $padding, '0', STR_PAD_LEFT);
     }
 
     private function requiredString(mixed $value, string $fallback): string

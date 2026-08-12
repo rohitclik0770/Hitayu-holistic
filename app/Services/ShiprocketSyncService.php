@@ -102,7 +102,7 @@ class ShiprocketSyncService
             return null;
         }
 
-        $reference = ltrim((string) $order->order_number, "# \t\n\r\0\x0B") ?: (string) $order->id;
+        $reference = $this->shiprocketReference($order);
 
         if ($reference === '') {
             return null;
@@ -298,10 +298,31 @@ class ShiprocketSyncService
         $normalized = ltrim($reference, "# \t\n\r\0\x0B");
         $candidates = Collection::make([$reference, '#'.$normalized, $normalized])->unique()->all();
 
-        return Order::query()
+        $order = Order::query()
             ->when($channelId, fn ($query, int $channelId) => $query->where('channel_id', $channelId))
             ->whereIn('order_number', $candidates)
             ->first();
+
+        if ($order instanceof Order) {
+            return $order;
+        }
+
+        return Order::query()
+            ->when($channelId, fn ($query, int $channelId) => $query->where('channel_id', $channelId))
+            ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
+            ->where('raw_payload->shiprocket_order_reference', $reference)
+            ->first();
+    }
+
+    private function shiprocketReference(Order $order): string
+    {
+        $abandonedReference = $this->stringValue(data_get($order->raw_payload, 'shiprocket_order_reference'));
+
+        if ((string) $order->source === SrCheckoutAbandonedCheckoutService::SOURCE && $abandonedReference !== '') {
+            return $abandonedReference;
+        }
+
+        return ltrim((string) $order->order_number, "# \t\n\r\0\x0B") ?: (string) $order->id;
     }
 
     private function nullableDate(mixed $value, bool $dateOnly = false): ?string
