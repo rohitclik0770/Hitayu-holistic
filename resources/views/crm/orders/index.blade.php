@@ -26,6 +26,7 @@
     @php
         $shiprocketPushSegments = ['confirmed-orders', 'abandoned-orders', 'cod-orders'];
         $showShiprocketPushTabs = in_array(($segment ?? null), $shiprocketPushSegments, true);
+        $showCheckoutStage = in_array(($segment ?? null), ['abandoned-orders', 'abandoned-only'], true);
     @endphp
 
     {{-- <div class="row">
@@ -147,12 +148,15 @@
     <div class="card">
         <div class="card-body p-0">
             <div class="table-responsive">
-                <table class="table datatable align-middle" data-yajra-url="{{ $dataTableUrl }}" data-yajra-filter-form="#ordersTableFilters" data-dt-order-column="8" data-dt-order-direction="desc">
+                <table class="table datatable align-middle" data-yajra-url="{{ $dataTableUrl }}" data-yajra-filter-form="#ordersTableFilters" data-dt-order-column="{{ $showCheckoutStage ? 9 : 8 }}" data-dt-order-direction="desc">
                     <thead class="thead-light">
                         <tr>
                             <th data-column="DT_RowIndex" data-orderable="false" data-searchable="false" style="width: 70px;">S.No</th>
                             <th data-column="order_summary" data-name="order_number">Order</th>
                             <th data-column="customer_summary" data-orderable="false">Customer</th>
+                            @if ($showCheckoutStage)
+                                <th data-column="checkout_stage" data-orderable="false" data-searchable="false">Checkout Stage</th>
+                            @endif
                             <th data-column="status_badge" data-name="status">Status</th>
                             <th data-column="payment_badge" data-name="payment_status">Payment</th>
                             <th data-column="shipment_summary" data-orderable="false">Shipment</th>

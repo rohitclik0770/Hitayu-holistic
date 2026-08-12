@@ -26,6 +26,7 @@ class OrderDataTableService
             ->addIndexColumn()
             ->addColumn('order_summary', fn (Order $order): string => view('crm.orders.partials.order-summary', compact('order'))->render())
             ->addColumn('customer_summary', fn (Order $order): string => view('crm.orders.partials.customer-summary', compact('order'))->render())
+            ->addColumn('checkout_stage', fn (Order $order): string => $this->checkoutStage($order))
             ->addColumn('status_badge', fn (Order $order): string => $this->badge($this->value($order->status), $this->statusClass($this->value($order->status))))
             ->addColumn('payment_badge', fn (Order $order): string => $this->badge($this->value($order->payment_status), $this->paymentClass($this->value($order->payment_status))))
             ->addColumn('shipment_summary', fn (Order $order): string => $this->shipmentSummary($order->shipment))
@@ -44,7 +45,7 @@ class OrderDataTableService
                     ->orWhere('email', 'like', "%{$keyword}%")
                     ->orWhere('phone', 'like', "%{$keyword}%"));
             })
-            ->rawColumns(['order_summary', 'customer_summary', 'status_badge', 'payment_badge', 'assigned_summary', 'actions'])
+            ->rawColumns(['order_summary', 'customer_summary', 'checkout_stage', 'status_badge', 'payment_badge', 'assigned_summary', 'actions'])
             ->toJson();
     }
 
@@ -61,6 +62,21 @@ class OrderDataTableService
         }
 
         return str($this->value($shipment->current_status) ?: 'Created')->replace('_', ' ')->title()->toString();
+    }
+
+    private function checkoutStage(Order $order): string
+    {
+        $stage = data_get($order->raw_payload, 'latest_stage')
+            ?: data_get($order->raw_payload, 'checkout_stage')
+            ?: data_get($order->raw_payload, 'stage');
+
+        if (! is_scalar($stage) || trim((string) $stage) === '') {
+            return '-';
+        }
+
+        $label = str((string) $stage)->replace(['_', '-'], ' ')->title()->toString();
+
+        return '<span class="badge bg-info-transparent text-info">'.e($label).'</span>';
     }
 
     private function badge(?string $value, string $class): string

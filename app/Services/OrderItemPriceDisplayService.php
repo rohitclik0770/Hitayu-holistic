@@ -75,9 +75,9 @@ class OrderItemPriceDisplayService
     {
         $variant = $item->productVariant;
         $product = $item->product;
-        $value = ($variant instanceof ProductVariant ? $variant->gst_rate : null)
+        $value = $this->usesProviderTax($item, $item->order) ? data_get($item->raw_payload, 'tax_percentage') : null;
+        $value ??= ($variant instanceof ProductVariant ? $variant->gst_rate : null)
             ?? ($product instanceof Product ? $product->gst_rate : null)
-            ?? data_get($item->raw_payload, 'tax_percentage')
             ?? app(IntegrationSettingsService::class)->value('product_catalog', 'default_gst_rate', '0');
 
         return is_numeric($value) ? (float) $value : null;
@@ -121,7 +121,7 @@ class OrderItemPriceDisplayService
     {
         $savedTaxTotal = round(max(0, (float) $item->tax_total), 2);
 
-        if ($savedTaxTotal > 0 || $gstRate === null || $gstRate <= 0) {
+        if (($this->usesProviderTax($item, $item->order) && is_numeric(data_get($item->raw_payload, 'tax_total'))) || $savedTaxTotal > 0 || $gstRate === null || $gstRate <= 0) {
             return $savedTaxTotal;
         }
 
@@ -139,5 +139,11 @@ class OrderItemPriceDisplayService
         }
 
         return round(max(0, $amount / (1 + ($gstRate / 100))), 2);
+    }
+
+    private function usesProviderTax(OrderItem $item, ?Order $order): bool
+    {
+        return ($order instanceof Order && $order->source === SrCheckoutAbandonedCheckoutService::SOURCE)
+            || data_get($item->raw_payload, 'source') === SrCheckoutAbandonedCheckoutService::SOURCE;
     }
 }
