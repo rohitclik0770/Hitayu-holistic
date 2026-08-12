@@ -99,21 +99,19 @@ class EloquentOrderRepository implements OrderRepositoryInterface
                 ->where(function (Builder $query): void {
                     $query
                         ->where('payment_status', PaymentStatus::Paid->value)
-                        ->orWhereJsonContains('tags', 'converted_to_order');
+                        ->orWhereJsonContains('tags', 'converted_to_order')
+                        ->orWhere(fn (Builder $query): Builder => $this->fastrrPaymentLinkScope($query));
                 })
                 ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value]),
             'abandoned-orders' => $query
                 ->where('payment_status', PaymentStatus::Pending->value)
                 ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
-                ->where(function (Builder $query): void {
-                    $query->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
-                        ->orWhere(fn (Builder $query): Builder => $this->codOrderScope($query));
-                })
+                ->where(fn (Builder $query): Builder => $this->fastrrRecoveryScope($query))
                 ->hasContactInfo(),
             'abandoned-only' => $query
                 ->where('payment_status', PaymentStatus::Pending->value)
                 ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
-                ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
+                ->where(fn (Builder $query): Builder => $this->fastrrRecoveryScope($query))
                 ->hasContactInfo(),
             'cod-orders' => $this->codOrderScope($query
                 ->where('payment_status', PaymentStatus::Pending->value)
@@ -140,7 +138,7 @@ class EloquentOrderRepository implements OrderRepositoryInterface
     private function applyRecoveryType(Builder $query, string $recoveryType): Builder
     {
         return match ($recoveryType) {
-            'abandoned' => $query->where('source', SrCheckoutAbandonedCheckoutService::SOURCE),
+            'abandoned' => $query->where(fn (Builder $query): Builder => $this->fastrrRecoveryScope($query)),
             'cod' => $this->codOrderScope($query),
             default => $query,
         };
@@ -152,16 +150,63 @@ class EloquentOrderRepository implements OrderRepositoryInterface
      */
     private function codOrderScope(Builder $query): Builder
     {
+        return $query->where(function (Builder $query): void {
+            $query
+                ->where(function (Builder $query): void {
+                    $query->where('source', 'shopify')
+                        ->where(function (Builder $query): void {
+                            $query
+                                ->whereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery (COD)')
+                                ->orWhereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery')
+                                ->orWhereJsonContains('raw_payload->payment_gateway_names', 'COD')
+                                ->orWhere('raw_payload->gateway', 'like', '%cod%')
+                                ->orWhere('raw_payload->gateway', 'like', '%Cash on Delivery%');
+                        });
+                })
+                ->orWhere(fn (Builder $query): Builder => $this->fastrrCodScope($query));
+        });
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    private function fastrrRecoveryScope(Builder $query): Builder
+    {
         return $query
-            ->where('source', 'shopify')
+            ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
+            ->whereNotIn('status', [OrderStatus::ShipmentCreated->value])
+            ->where(function (Builder $query): void {
+                $query->whereNull('raw_payload->payment_option')
+                    ->orWhereNotIn('raw_payload->payment_option', ['cod', 'pay_later', 'pay_now', 'partial_payment']);
+            });
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    private function fastrrCodScope(Builder $query): Builder
+    {
+        return $query
+            ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
             ->where(function (Builder $query): void {
                 $query
-                    ->whereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery (COD)')
-                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery')
-                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'COD')
-                    ->orWhere('raw_payload->gateway', 'like', '%cod%')
-                    ->orWhere('raw_payload->gateway', 'like', '%Cash on Delivery%');
+                    ->whereIn('raw_payload->payment_option', ['cod', 'pay_later'])
+                    ->orWhere('raw_payload->payment_mode', 'cod')
+                    ->orWhere('status', OrderStatus::ShipmentCreated->value);
             });
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    private function fastrrPaymentLinkScope(Builder $query): Builder
+    {
+        return $query
+            ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
+            ->whereIn('raw_payload->payment_option', ['pay_now', 'partial_payment']);
     }
 
     /**

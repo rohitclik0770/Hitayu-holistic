@@ -42,6 +42,7 @@ class OrderEditService
                 ->whereKey($order->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $hadShiprocketOrderBeforeEdit = $this->hasShiprocketOrder($order);
 
             $paidBaseline = $this->paidBaselineAmount($order);
             $beforeSnapshot = $this->historySnapshot($order->loadMissing('items'));
@@ -100,7 +101,7 @@ class OrderEditService
 
             $this->applyPaymentAction($order->refresh()->load(['customer', 'items', 'paymentLinks', 'shipment']), $data, $paidBaseline);
 
-            if ($this->shouldSyncShiprocketAfterEdit((string) ($data['payment_action'] ?? 'save_only')) && $this->hasShiprocketOrder($order)) {
+            if ($hadShiprocketOrderBeforeEdit && $this->shouldSyncShiprocketAfterEdit((string) ($data['payment_action'] ?? 'save_only')) && $this->hasShiprocketOrder($order)) {
                 $this->shiprocketService->syncShipmentUpdate($order->fresh(['items', 'customer', 'shippingAddress', 'shipment']));
             }
 

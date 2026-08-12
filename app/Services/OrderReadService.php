@@ -89,27 +89,22 @@ class OrderReadService
             ->when(true, fn (Builder $query): Builder => $this->staffDataScope->applyAssignedScope($query, 'orders', createdColumn: null))
             ->when($channelId, fn (Builder $query, int $channelId): Builder => $query->where('channel_id', $channelId))
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
-            ->where(function (Builder $query): void {
-                $query
-                    ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
-                    ->orWhere(function (Builder $query): void {
-                        $this->codOrderScope($query);
-                    });
-            })
+            ->where(fn (Builder $query): Builder => $this->fastrrRecoveryScope($query))
             ->hasContactInfo();
     }
 
-    private function codOrderScope(Builder $query): Builder
+    /**
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    private function fastrrRecoveryScope(Builder $query): Builder
     {
         return $query
-            ->where('source', 'shopify')
+            ->where('source', SrCheckoutAbandonedCheckoutService::SOURCE)
+            ->whereNotIn('status', [OrderStatus::ShipmentCreated->value])
             ->where(function (Builder $query): void {
-                $query
-                    ->whereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery (COD)')
-                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'Cash on Delivery')
-                    ->orWhereJsonContains('raw_payload->payment_gateway_names', 'COD')
-                    ->orWhere('raw_payload->gateway', 'like', '%cod%')
-                    ->orWhere('raw_payload->gateway', 'like', '%Cash on Delivery%');
+                $query->whereNull('raw_payload->payment_option')
+                    ->orWhereNotIn('raw_payload->payment_option', ['cod', 'pay_later', 'pay_now', 'partial_payment']);
             });
     }
 
@@ -124,7 +119,7 @@ class OrderReadService
                 'subtitle' => '',
             ],
             'abandoned-orders' => [
-                'title' => 'Abandoned & COD Orders',
+                'title' => 'Abandoned Orders',
                 'subtitle' => '',
             ],
             'abandoned-only' => [
